@@ -7,7 +7,7 @@ import { loadAvatarModel, createAvatar, avatarReady } from './avatar.js';
 import * as TX from './textures.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v3 – csak VR';
+const GAME_VERSION = 'v4 – csak VR';
 const MIRROR_LAYER = 5;          // csak a tükör kamerája látja ezt a réteget
 const HAND_R = 0.05;             // kéz ütköző sugara
 const BODY_OFFSET = 0.45;        // test ütköző a fej alatt ennyivel
@@ -785,8 +785,15 @@ async function setupVRStart() {
   startMsg.textContent = 'Nyomd meg a gombot, és engedélyezd a VR-t.';
   let sup = '?';
   try { sup = (await navigator.xr.isSessionSupported('immersive-vr')) ? 'igen' : 'nem'; } catch (e) { sup = 'hiba'; }
-  diag.push('WebXR: van', 'VR jelzés: ' + sup);
+  const appWindow = window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches);
+  diag.push('WebXR: van', 'VR jelzés: ' + sup, 'Ablak: ' + (appWindow ? 'telepített app' : 'böngésző'));
   startDiag.textContent = diag.join('  |  ');
+  if (sup !== 'igen' && appWindow) {
+    startMsg.innerHTML = 'Ez egy telepített 2D-s app ablak, itt a Quest nem enged VR-t.<br>' +
+      'Zárd be, és nyisd meg a sima <b>Böngésző</b> appban: <b>' + location.host + location.pathname + '</b>';
+  } else if (sup !== 'igen') {
+    startMsg.textContent = 'A böngésző nem jelez VR-t. Próbáld a Meta Quest Böngészőben (nem telepített appként).';
+  }
   // ha a Quest böngésző támogatja, magától felajánlja a VR indítását
   if (navigator.xr.offerSession) {
     navigator.xr.offerSession('immersive-vr', SESSION_INIT).then(onSessionStarted).catch(() => {});
