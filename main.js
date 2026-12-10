@@ -7,16 +7,20 @@ import { loadAvatarModel, createAvatar, avatarReady } from './avatar.js';
 import * as TX from './textures.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v5 – csak VR';
+const GAME_VERSION = 'v6 – csak VR';
 const MIRROR_LAYER = 5;          // csak a tükör kamerája látja ezt a réteget
-const HAND_R = 0.05;             // kéz ütköző sugara
-const BODY_OFFSET = 0.45;        // test ütköző a fej alatt ennyivel
-const BODY_R = 0.35;             // test ütköző sugara
+const HAND_R = 0.055;            // kéz ütköző sugara
+const BODY_OFFSET = 0.5;         // test ütköző a fej alatt ennyivel
+const BODY_R = 0.25;             // test ütköző sugara (kisebb: guggolva sem akad a földbe)
 const HEAD_R = 0.18;
 const GRAVITY = 9.8;
-const MAX_SPEED = 6.5;           // max dobás sebesség
-const VEL_MULT = 1.1;            // dobás erősítés (ugrás)
-const VEL_FRAMES = 6;            // ennyi képkocka átlaga adja a lendületet
+const MAX_SPEED = 7.5;           // max dobás sebesség
+const VEL_MULT = 1.25;           // dobás erősítés (ugrás)
+const VEL_FRAMES = 5;            // ennyi képkocka átlaga adja a lendületet
+const JUMP_MIN = 0.35;           // ennél lassabb elengedésnél nincs extra lökés
+const RELEASE_DIST = 0.003;      // ha a kezet ennyinél jobban elhúzod a felülettől, elenged (a kéz csak tolni tud)
+const SLIDE = 0;                 // csúszás a felület mentén (0 = tapad, mint Gillában)
+const GROUND_FRICTION = 2.5;     // földön csúszás lassulása (kicsi: megmarad a lendület)
 const SNAP_TURN = Math.PI / 4;   // jobb kar botkormány: 45° fordulás (opcionális)
 const NET_HZ = 15;               // hálózati frissítés / mp (kicsi terhelés)
 const MAX_PLAYERS = 10;
@@ -485,8 +489,10 @@ function pressKey(code) {
 // ============================================================
 //  KEZEK / VR KONTROLLEREK
 // ============================================================
-// a kéz ütközőgömbje a kontroller markolatához képest: lejjebb és kicsit előrébb
-const HAND_OFFSET = new THREE.Vector3(0, -0.06, -0.03);
+// a kéz ütközőgömbje a kontroller markolatához képest (grip tér: -Z = hüvelykujj/felső rész,
+// +Z = a markolat alja, -Y = az ujjak/előre). Lejjebb: a markolat alja felé.
+const HAND_OFFSET = new THREE.Vector3(0, -0.02, 0.085);
+const VIS_FRAC = 0.35;   // a látható ököl ennyire van a hitbox és a valódi markolat között (0 = hitboxon)
 const handGeo = new THREE.SphereGeometry(HAND_R, 14, 10);
 const myHandMat = new THREE.MeshLambertMaterial({ color: COLORS[myColor].hex });
 const hands = [0, 1].map(i => {
@@ -495,13 +501,27 @@ const hands = [0, 1].map(i => {
   const mesh = new THREE.Mesh(handGeo, myHandMat); mesh.layers.enable(MIRROR_LAYER); scene.add(mesh);
   const h = {
     grip, mesh, phys: new THREE.Vector3(), target: new THREE.Vector3(),
+    gq: new THREE.Quaternion(), vis: new THREE.Vector3(), fing: [0, 0, 0], normal: new THREE.Vector3(0, 1, 0),
     active: false, touching: false, gamepad: null, side: i === 0 ? 'left' : 'right', inKeys: new Set(), justStarted: true, turnReady: true,
   };
   grip.addEventListener('connected', e => { h.gamepad = e.data.gamepad || null; h.side = e.data.handedness || h.side; h.active = true; h.justStarted = true; });
   grip.addEventListener('disconnected', () => { h.active = false; h.touching = false; h.gamepad = null; });
   return h;
 });
-const handBySide = side => hands.find(h => h.side === side) || (side === 'left' ? hands[0] : hands[1]);
+// ujjak a gombokra (xr-standard: 0 = ravasz, 1 = markolat, 4 = A / X)
+//  ravasz -> középső ujj, A/X -> hüvelykujj, markolat (oldalsó gomb) -> kisujj
+function readFingers(h, dt) {
+  const bt = h.gamepad && h.gamepad.buttons ? h.gamepad.buttons : [];
+  const val = b => b ? (b.value || (b.pressed ? 1 : 0)) : 0;
+  const goal = [
+    bt[4] ? (bt[4].pressed ? 1 : (bt[4].touched ? 0.3 : 0)) : 0, // hüvelyk
+    val(bt[0]),                                                   // középső
+    val(bt[1]),                                                   // kis
+  ];
+  const k = 1 - Math.exp(-25 * dt);
+  for (let i = 0; i < 3; i++) h.fing[i] += (goal[i] - h.fing[i]) * k;
+}
+const handBySide = side =>hands.find(h => h.side === side) || (side === 'left' ? hands[0] : hands[1]);
 function haptic(h, strength, ms) {
   try { const a = h.gamepad && h.gamepad.hapticActuators && h.gamepad.hapticActuators[0]; if (a) a.pulse(strength, ms); } catch (e) {}
 }
@@ -582,7 +602,7 @@ function beep(freq, dur, vol = 0.08, type = 'square') {
 // ============================================================
 const vel = new THREE.Vector3();
 const velHistory = [];
-let grounded = false;
+let grounded = false, wasTouching = false;
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 const _head = new THREE.Vector3();
 const _hq = new THREE.Quaternion();
@@ -613,18 +633,20 @@ function segBox(p0, p1, b, r) {
   return { t: tmin, axis, sign };
 }
 
+const sweepNormal = new THREE.Vector3();
 function sweepHand(from, to, out) {
   let best = null;
   for (const b of colliders) {
     const hit = segBox(from, to, b, HAND_R);
     if (!hit) continue;
     if (hit.inside) {
+      // a kéz már bent volt (pl. lassú kúszás): a legközelebbi felszínre toljuk
       let bestPen = Infinity;
       for (let i = 0; i < 3; i++) {
         const a = AX[i];
-        const lo = to[a] - (b.min[a] - HAND_R), hi = (b.max[a] + HAND_R) - to[a];
-        if (lo < bestPen) { bestPen = lo; out.copy(to); out[a] = b.min[a] - HAND_R - 0.001; }
-        if (hi < bestPen) { bestPen = hi; out.copy(to); out[a] = b.max[a] + HAND_R + 0.001; }
+        const lo = from[a] - (b.min[a] - HAND_R), hi = (b.max[a] + HAND_R) - from[a];
+        if (lo < bestPen) { bestPen = lo; out.copy(to); out[a] = b.min[a] - HAND_R - 0.001; sweepNormal.set(0, 0, 0); sweepNormal[a] = -1; }
+        if (hi < bestPen) { bestPen = hi; out.copy(to); out[a] = b.max[a] + HAND_R + 0.001; sweepNormal.set(0, 0, 0); sweepNormal[a] = 1; }
       }
       return true;
     }
@@ -633,6 +655,7 @@ function sweepHand(from, to, out) {
   if (!best) return false;
   out.copy(from).lerp(to, best.t);
   out[AX[best.axis]] += best.sign * 0.001;
+  sweepNormal.set(0, 0, 0); sweepNormal[AX[best.axis]] = best.sign;
   return true;
 }
 
@@ -680,33 +703,54 @@ function physicsStep(dt, inXR) {
     for (const h of hands) {
       if (!h.active) continue;
       h.grip.updateWorldMatrix(true, false);
+      h.grip.getWorldQuaternion(h.gq);
       h.target.copy(HAND_OFFSET).applyMatrix4(h.grip.matrixWorld);
       if (h.justStarted) { h.phys.copy(h.target); h.justStarted = false; h.touching = false; }
       if (h.touching) {
-        if (pointPenetrates(h.target, HAND_R + 0.015) && h.target.distanceTo(h.phys) < 0.7) {
+        // marad a kéz, amíg nem húzod el a felülettől (a felület normálisa mentén)
+        const sep = _v1.subVectors(h.target, h.phys).dot(h.normal);
+        if (sep < RELEASE_DIST && h.target.distanceTo(h.phys) < 0.6) {
+          // a felület mentén kicsit csúszhat (mint Gillában), merőlegesen nem
+          if (SLIDE > 0) {
+            _v1.addScaledVector(h.normal, -sep);
+            h.phys.addScaledVector(_v1, SLIDE);
+          }
           offset.add(_v1.subVectors(h.phys, h.target)); n++; continue;
         }
         h.touching = false;
       }
       if (sweepHand(h.phys, h.target, _v2)) {
-        h.phys.copy(_v2); h.touching = true;
+        h.phys.copy(_v2); h.normal.copy(sweepNormal); h.touching = true;
         offset.add(_v1.subVectors(h.phys, h.target)); n++;
-        haptic(h, 0.35, 30); beep(140, 0.05, 0.05, 'sine');
+        // a koppanás ereje a kéz sebességétől függ
+        const tapStr = Math.min(1, 0.25 + h.target.distanceTo(_v2) * 8);
+        haptic(h, 0.25 + tapStr * 0.4, 25); beep(140, 0.05, 0.03 + tapStr * 0.04, 'sine');
       } else {
         h.phys.copy(h.target);
       }
     }
   }
+  const inv = 1 / Math.max(dt, 1e-3);
   if (n > 0) {
     offset.divideScalar(n);
     rig.position.add(offset);
-    velHistory.push(offset.clone().divideScalar(Math.max(dt, 1e-3)));
+    velHistory.push(offset.clone().multiplyScalar(inv));
     if (velHistory.length > VEL_FRAMES) velHistory.shift();
-    vel.set(0, 0, 0);
-    for (const v of velHistory) vel.add(v);
-    vel.divideScalar(velHistory.length).multiplyScalar(VEL_MULT);
-    if (vel.length() > MAX_SPEED) vel.setLength(MAX_SPEED);
+    wasTouching = true;
+    vel.set(0, 0, 0); // fogás közben a test a kezekhez van kötve
   } else {
+    if (wasTouching) {
+      // ELENGEDÉS: az utolsó képkockák átlagos sebessége -> lendület (ugrás/dobás)
+      const avg = _v1.set(0, 0, 0);
+      for (const v of velHistory) avg.add(v);
+      if (velHistory.length) avg.divideScalar(velHistory.length);
+      if (avg.length() > JUMP_MIN) {
+        avg.multiplyScalar(VEL_MULT);
+        if (avg.length() > MAX_SPEED) avg.setLength(MAX_SPEED);
+        vel.copy(avg);
+      } else vel.copy(avg); // lassú elengedés: nincs extra lökés
+    }
+    wasTouching = false;
     velHistory.length = 0;
   }
 
@@ -717,14 +761,20 @@ function physicsStep(dt, inXR) {
   const g2 = resolveSphere(bodyC, BODY_R);
   grounded = g1 || g2;
   if (grounded && n === 0) {
-    const f = Math.exp(-8 * dt);
+    const f = Math.exp(-GROUND_FRICTION * dt);
     vel.x *= f; vel.z *= f;
+  }
+  // a kéz látható helye: a fizikai gömbből vissza a markolatra
+  for (const h of hands) {
+    if (!h.active) continue;
+    // (nem teljesen: a látható kéz a hitbox közelében marad, így érintéskor a földön látszik)
+    h.vis.copy(HAND_OFFSET).multiplyScalar(VIS_FRAC).applyQuaternion(h.gq).negate().add(h.phys);
   }
 
   if (rig.position.y < -10) respawn();
 }
 
-function respawn() { rig.position.copy(SPAWN); vel.set(0, 0, 0); velHistory.length = 0; for (const h of hands) { h.touching = false; h.justStarted = true; } }
+function respawn() { rig.position.copy(SPAWN); vel.set(0, 0, 0); velHistory.length = 0; wasTouching = false; for (const h of hands) { h.touching = false; h.justStarted = true; } }
 
 // jobb kar botkormány: 45° fordulás (ha valaki kábellel játszik)
 function snapTurn() {
@@ -929,13 +979,18 @@ const r3 = v => Math.round(v * 1000) / 1000;
 function myState() {
   getHead(_v1);
   camera.getWorldQuaternion(_hq);
-  const L = handBySide('left').phys, R = handBySide('right').phys;
+  const LH = handBySide('left'), RH = handBySide('right');
+  const L = LH.vis, R = RH.vis, lq = LH.gq, rq = RH.gq;
+  const r2 = v => Math.round(v * 100) / 100;
   return {
     t: 's', id: net.myId, c: myColor,
     h: [r3(_v1.x), r3(_v1.y), r3(_v1.z)],
     q: [r3(_hq.x), r3(_hq.y), r3(_hq.z), r3(_hq.w)],
     l: [r3(L.x), r3(L.y), r3(L.z)],
     r: [r3(R.x), r3(R.y), r3(R.z)],
+    lq: [r3(lq.x), r3(lq.y), r3(lq.z), r3(lq.w)],
+    rq: [r3(rq.x), r3(rq.y), r3(rq.z), r3(rq.w)],
+    f: [...LH.fing, ...RH.fing].map(r2),
   };
 }
 
@@ -965,6 +1020,7 @@ function applyRemote(p) {
       hl: new THREE.Mesh(handGeo, mat), hr: new THREE.Mesh(handGeo, mat),
       h: new THREE.Vector3(...p.h), q: new THREE.Quaternion(), l: new THREE.Vector3(...p.l), r: new THREE.Vector3(...p.r),
       th: new THREE.Vector3(), tq: new THREE.Quaternion(), tl: new THREE.Vector3(), tr: new THREE.Vector3(),
+      lq: null, rq: null, tlq: new THREE.Quaternion(), trq: new THREE.Quaternion(), f: [0, 0, 0, 0, 0, 0], tf: [0, 0, 0, 0, 0, 0],
     };
     if (p.q) r.q.set(p.q[0], p.q[1], p.q[2], p.q[3]).normalize();
     scene.add(r.hl, r.hr);
@@ -976,6 +1032,11 @@ function applyRemote(p) {
   r.th.set(p.h[0], p.h[1], p.h[2]);
   if (p.q) r.tq.set(p.q[0], p.q[1], p.q[2], p.q[3]).normalize();
   r.tl.set(...p.l); r.tr.set(...p.r);
+  if (p.lq && p.rq) {
+    r.tlq.set(...p.lq).normalize(); r.trq.set(...p.rq).normalize();
+    if (!r.lq) { r.lq = r.tlq.clone(); r.rq = r.trq.clone(); }
+  }
+  if (Array.isArray(p.f) && p.f.length === 6) r.tf = p.f;
 }
 function removeRemote(id) {
   const r = net.remotes.get(id); if (!r) return;
@@ -988,7 +1049,11 @@ function updateRemotes(dt) {
   for (const r of net.remotes.values()) {
     r.h.lerp(r.th, k); r.l.lerp(r.tl, k); r.r.lerp(r.tr, k); r.q.slerp(r.tq, k);
     r.hl.position.copy(r.l); r.hr.position.copy(r.r);
-    if (r.avatar) r.avatar.update(r.h, r.q, r.l, r.r, dt);
+    if (r.lq) { r.lq.slerp(r.tlq, k); r.rq.slerp(r.trq, k); }
+    for (let i = 0; i < 6; i++) r.f[i] += ((+r.tf[i] || 0) - r.f[i]) * k;
+    if (r.avatar) r.avatar.update(r.h, r.q,
+      { p: r.l, q: r.lq, f: r.f.slice(0, 3) },
+      { p: r.r, q: r.rq, f: r.f.slice(3, 6) }, dt);
   }
 }
 window.addEventListener('beforeunload', () => leaveRoom(true));
@@ -1012,13 +1077,15 @@ renderer.setAnimationLoop(() => {
   // saját kezek + karakter
   const haveAvatar = !!myFPAvatar;
   for (const h of hands) {
+    readFingers(h, dt);
     h.mesh.visible = !haveAvatar && h.active;
     h.mesh.position.copy(h.phys);
   }
   if (haveAvatar) {
     getHead(_head); camera.getWorldQuaternion(_hq);
     const L = handBySide('left'), R = handBySide('right');
-    const lp = L.active ? L.phys : null, rp = R.active ? R.phys : null;
+    const lp = L.active ? { p: L.vis, q: L.gq, f: L.fing } : null;
+    const rp = R.active ? { p: R.vis, q: R.gq, f: R.fing } : null;
     myMirrorAvatar.update(_head, _hq, lp, rp, dt);
     myFPAvatar.update(_head, _hq, lp, rp, dt);
   }

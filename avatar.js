@@ -207,6 +207,47 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
   const left = ax < 0 ? armA : armB, right = ax < 0 ? armB : armA;
   left.side = -1; right.side = 1;
 
+  // ---- kéz kalibráció (nyugalmi pózban, root = identitás) ----
+  // WebXR grip tér: -Z a hüvelykujj felé, +Y a kar (könyök) felé,
+  // jobb kéz kézfeje +X, bal kéz kézfeje -X felé néz.
+  for (const arm of [left, right]) {
+    const palm = arm.wr.children.find(c => c.isBone);
+    const chainOf = r => { const b = r.children.find(c => c.isBone); return [r, b, b.children.find(c => c.isBone)]; };
+    arm.fingers = palm ? palm.children.filter(c => c.isBone).slice(0, 3).map(chainOf) : []; // [hüvelyk, középső, kis]
+    arm.fingerBind = arm.fingers.map(ch => ch.map(b => b.quaternion.clone()));
+    root.updateMatrixWorld(true);
+    const W = arm.wr.getWorldPosition(new THREE.Vector3());
+    const El = arm.lo.getWorldPosition(new THREE.Vector3());
+    const tipOf = ch => ch[2].localToWorld(ch[2].position.clone().normalize().multiplyScalar(0.025));
+    const setCurl = (sign, a) => arm.fingers.forEach((ch, i) => ch.forEach((b, j) => {
+      b.quaternion.copy(arm.fingerBind[i][j]);
+      if (a) b.quaternion.multiply(_q1.setFromAxisAngle(_v1.set(0, 0, sign), a));
+    }));
+    // melyik irány hajlítja be az ujjakat? (a középső ujj hegye közelebb kerül a csuklóhoz)
+    arm.curlSign = 1;
+    if (arm.fingers[1]) {
+      setCurl(1, 1.0); root.updateMatrixWorld(true); const dp = tipOf(arm.fingers[1]).distanceTo(W);
+      setCurl(-1, 1.0); root.updateMatrixWorld(true); const dn = tipOf(arm.fingers[1]).distanceTo(W);
+      arm.curlSign = dp < dn ? 1 : -1;
+    }
+    setCurl(0, 0); root.updateMatrixWorld(true);
+    const thumbTip = arm.fingers[0] ? tipOf(arm.fingers[0]) : W.clone().add(new THREE.Vector3(0, 0, -1));
+    setCurl(arm.curlSign, 1.1); root.updateMatrixWorld(true);
+    // ököl közepe (ide kerül a kontroller markolata)
+    const fist = new THREE.Vector3(); let cnt = 0;
+    for (const ch of arm.fingers.slice(1)) for (const b of ch) { fist.add(b.getWorldPosition(_v2)); cnt++; }
+    if (cnt) fist.divideScalar(cnt); else fist.copy(W);
+    setCurl(0, 0); root.updateMatrixWorld(true);
+    // grip tengelyek a modellen: +Y = a kar felé (csukló -> könyök), -Z = a hüvelykujj felé
+    const Y = new THREE.Vector3().subVectors(El, W).normalize();
+    const Z = new THREE.Vector3().subVectors(W, thumbTip);
+    Z.addScaledVector(Y, -Z.dot(Y)).normalize();
+    const X = new THREE.Vector3().crossVectors(Y, Z).normalize();
+    arm.basisInv = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)).invert();
+    arm.wrRest = arm.wr.getWorldQuaternion(new THREE.Quaternion());
+    arm.gripLocal = fist.sub(W).applyQuaternion(arm.wrRest.clone().invert()); // csukló -> ököl, a csukló terében
+  }
+
   let yaw = 0, firstUpdate = true;
 
   function setColor(hex) {
@@ -221,12 +262,37 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
   }
   setColor(colorHex);
 
-  function solveArm(arm, target) {
+  const _Qw = new THREE.Quaternion(), _Tw = new THREE.Vector3();
+  // hand: { p: Vector3 (markolat helye), q: Quaternion (markolat forgása) vagy null, f: [hüvelyk, középső, kis] 0..1 }
+  function solveHand(arm, hand) {
+    if (!hand || !hand.p) return;
+    if (hand.q) {
+      // csukló forgatás = kontroller forgatás, a csukló helye úgy, hogy az ököl a markolatra essen
+      _Qw.copy(hand.q).multiply(arm.basisInv).multiply(arm.wrRest);
+      _Tw.copy(arm.gripLocal).applyQuaternion(_Qw);
+      _Tw.subVectors(hand.p, _Tw);
+      solveArm(arm, _Tw, true);
+      arm.wr.parent.getWorldQuaternion(_q3).invert();
+      arm.wr.quaternion.copy(_q3.multiply(_Qw));
+      arm.wr.updateMatrixWorld(true);
+    } else solveArm(arm, hand.p, false);
+    // ujjak
+    const f = hand.f || [0, 0, 0];
+    arm.fingers.forEach((ch, i) => {
+      const a = Math.min(1, Math.max(0, f[i] || 0)) * (i === 0 ? 0.9 : 1.15);
+      if (a < 1e-3) return;
+      _q1.setFromAxisAngle(_v1.set(0, 0, arm.curlSign), a);
+      for (const b of ch) b.quaternion.multiply(_q1);
+      ch[0].updateMatrixWorld(true);
+    });
+  }
+
+  function solveArm(arm, target, exact) {
     if (!target) return;
     arm.up.getWorldPosition(_S); arm.lo.getWorldPosition(_E); arm.wr.getWorldPosition(_W);
     const a = _S.distanceTo(_E), b = _E.distanceTo(_W);
-    // a csukló kicsit a kéz pont mögött legyen, hogy a tenyér essen a kézre
-    _T.copy(target); _v1.subVectors(_S, _T); const dl = _v1.length(); if (dl > 1e-4) _T.addScaledVector(_v1, 0.07 / dl);
+    // régi kliens: a csukló kicsit a kéz pont mögött legyen
+    _T.copy(target); _v1.subVectors(_S, _T); const dl = _v1.length(); if (!exact && dl > 1e-4) _T.addScaledVector(_v1, 0.07 / dl);
     const n = _v2.subVectors(_T, _S); let d = n.length(); if (d < 1e-4) return; n.divideScalar(d);
     d = Math.min(Math.max(d, 0.08), (a + b) * 0.999);
     // könyök kifelé-hátra-le
@@ -241,7 +307,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
     rotateBoneWorld(arm.lo, _v1.subVectors(_W, _E).normalize(), _v4.subVectors(_T, _E).normalize());
   }
 
-  // headPos/headQuat: világ, lHand/rHand: világ pozíciók (vagy null)
+  // headPos/headQuat: világ, lHand/rHand: { p, q, f } (vagy null)
   function update(headPos, headQuat, lHand, rHand, dt) {
     // test elfordulása: követi a fejet, de késve (mint egy majom)
     _v1.set(0, 0, -1).applyQuaternion(headQuat); _v1.y = 0;
@@ -270,8 +336,8 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
     anchor.getWorldPosition(_v1);
     root.position.add(_v2.subVectors(headPos, _v1));
     root.updateMatrixWorld(true);
-    solveArm(left, lHand);
-    solveArm(right, rHand);
+    solveHand(left, lHand);
+    solveHand(right, rHand);
     if (firstPerson) { head.scale.setScalar(0.001); head.updateMatrixWorld(true); }
   }
 
