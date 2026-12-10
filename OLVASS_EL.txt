@@ -85,6 +85,12 @@ LÁDA, PIRULA, SZÖRNYEK
   (NPC-t vagy játékost), viheted, eldobhatod. Ha falnak csapódik, meghal.
   Két kézzel megfogva és széthúzva széttéped.
 - Szörnyet csak karmolással vagy lövéssel lehet megölni.
+- (v11) Külön letépés: az egyik kézzel a testét fogod, a másikkal a FEJÉT
+  vagy az egyik KARJÁT, és széthúzod -> csak az a rész szakad le, és a
+  kezedben marad. Fej nélkül meghal, kar nélkül 10 mp alatt elvérzik.
+  Letépett kar: azzal a kézzel nem tudsz kapaszkodni.
+- A leszakadt darabokat (fej, kar) ravasszal fel lehet venni és eldobni.
+- A SAND BOX ajtaján kimenve visszaváltozol majommá (a szobakód marad).
 - Haláltól 4 mp múlva újraéledsz majomként (a SAND BOX-ban halva ott).
 
 TÜKÖR
