@@ -104,6 +104,8 @@ function buildColorData(geo) {
   for (let i = 0; i < n; i++) { const ii = irisInfo.get(compOf[i]); if (ii) { const dx = pos.getX(i) - ii.c.x, dz = pos.getZ(i) - ii.c.z; ii.r = Math.max(ii.r, Math.hypot(dx, dz)); } }
 
   const fixed = new Float32Array(n * 3), fur = new Float32Array(n), shade = new Float32Array(n);
+  const armMask = new Uint8Array(n);
+  for (let i = 0; i < n; i++) armMask[i] = type.get(compOf[i]) === 'arm' ? 1 : 0;
   const tmp = new THREE.Color();
   for (let i = 0; i < n; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
@@ -133,10 +135,34 @@ function buildColorData(geo) {
     fur[i] = f;
     fixed[i * 3] = tmp.r; fixed[i * 3 + 1] = tmp.g; fixed[i * 3 + 2] = tmp.b;
   }
-  return { fixed, fur, shade, eyeCenter, n };
+  return { fixed, fur, shade, eyeCenter, n, armMask };
 }
 
 export function avatarReady() { return !!template; }
+
+// A csontváz felépítése alapján keresi meg a karokat és a fejet (nem név alapján),
+// így más Spore modellel is működik.
+//  kar = felkar -> alkar -> csukló -> tenyér, ahol a tenyérnek 3 ujja van
+//  fej = a mellkas (a karok szülője) legmagasabban lévő, nem-kar gyereke
+function findRig(root) {
+  root.updateMatrixWorld(true);
+  const bones = []; root.traverse(o => { if (o.isBone) bones.push(o); });
+  const kids = b => b.children.filter(c => c.isBone);
+  const arms = [];
+  for (const up of bones) {
+    const k1 = kids(up); if (k1.length !== 1) continue;
+    const lo = k1[0], k2 = kids(lo); if (k2.length !== 1) continue;
+    const wr = k2[0], k3 = kids(wr); if (k3.length < 1) continue;
+    const palm = k3[0], fingers = kids(palm);
+    if (fingers.length === 3 && fingers.every(f => kids(f).length === 1)) arms.push({ up, lo, wr });
+  }
+  if (arms.length < 2) return null;
+  const chest = arms[0].up.parent;
+  const wy = b => b.getWorldPosition(new THREE.Vector3()).y;
+  const cand = kids(chest).filter(b => !arms.some(a => a.up === b));
+  const head = cand.sort((a, b) => wy(b) - wy(a))[0] || chest;
+  return { head, armA: arms[0], armB: arms[1], bones };
+}
 
 // A karok meghosszabbítása a modellben: a felkar és az alkar csúcspontjai a hossz mentén
 // arányosan nyúlnak, a kéz és az ujjak eltolódnak, a csontok pedig az új helyükre kerülnek.
@@ -146,11 +172,11 @@ function stretchArms(mesh, k) {
   const skel = mesh.skeleton, bones = skel.bones, inv = skel.boneInverses;
   const idx = new Map(bones.map((b, i) => [b, i]));
   const bindPos = b => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(inv[idx.get(b)]).invert());
-  const byName = n => bones.find(b => b.name === n);
   const rule = new Map(); // csont index -> (vertex bind pos, out shift)
-  for (const [u, l, w] of [['bone5', 'bone6', 'part11'], ['bone7', 'bone8', 'part12']]) {
-    const up = byName(u), lo = byName(l), wr = byName(w);
-    if (!up || !lo || !wr) continue;
+  let top = mesh; while (top.parent) top = top.parent;
+  const rig = findRig(top); if (!rig) return;
+  for (const { up, lo, wr } of [rig.armA, rig.armB]) {
+    if (!idx.has(up) || !idx.has(lo) || !idx.has(wr)) continue;
     const S = bindPos(up), E = bindPos(lo), W = bindPos(wr);
     const dE = E.clone().sub(S).multiplyScalar(k - 1), dW = W.clone().sub(E).multiplyScalar(k - 1);
     const uSE = E.clone().sub(S), lSE = uSE.lengthSq(), uEW = W.clone().sub(E), lEW = uEW.lengthSq();
@@ -165,7 +191,8 @@ function stretchArms(mesh, k) {
     lo.position.multiplyScalar(k); wr.position.multiplyScalar(k);
   }
   const g = mesh.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
-  const bm = mesh.bindMatrix, bmi = mesh.bindMatrixInverse;
+  // (a bindMatrixInverse-t az updateMatrixWorld felülírja 'attached' módban, ezért magunk számoljuk)
+  const bm = mesh.bindMatrix, bmi = mesh.bindMatrix.clone().invert();
   const p = new THREE.Vector3(), sh = new THREE.Vector3(), tot = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     tot.set(0, 0, 0); let any = false;
@@ -203,7 +230,10 @@ export function loadAvatarModel(url) {
       const root = new THREE.Group(); root.add(yawG);
       root.updateMatrixWorld(true);
       // szem "horgony" a fej csontján (ehhez igazítjuk a kamerát)
-      const head = root.getObjectByName('part9');
+      const rig0 = findRig(root);
+      if (!rig0) { reject(new Error('nem található kar/fej a modellben')); return; }
+      const head = rig0.head;
+      head.userData.isHead = true;
       const anchor = new THREE.Object3D(); anchor.name = 'eyeAnchor';
       root.add(anchor); anchor.position.set(0, 0, 0); root.updateMatrixWorld(true);
       if (head) head.attach(anchor);
@@ -249,7 +279,24 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
   // saját szín puffer (a geometria többi része közös)
   const src = mesh.geometry, geo = new THREE.BufferGeometry();
   for (const k of Object.keys(src.attributes)) if (k !== 'color') geo.setAttribute(k, src.attributes[k]);
-  if (src.index) geo.setIndex(src.index);
+  if (firstPerson) {
+    // belső nézet: csak a karok és a kezek látszanak (a test/fej nem takarja a kilátást)
+    // kar csúcs = amit főleg a kar csontjai (felkar, alkar, csukló, ujjak) mozgatnak
+    const rigFP = findRig(root), sb = mesh.skeleton.bones, armIdx = new Set();
+    for (const a of [rigFP.armA, rigFP.armB]) a.up.traverse(b => { if (b.isBone) armIdx.add(sb.indexOf(b)); });
+    const si = src.attributes.skinIndex, sw = src.attributes.skinWeight, nV = si.count, m = new Uint8Array(nV);
+    for (let i = 0; i < nV; i++) {
+      let w = 0; for (let j = 0; j < 4; j++) if (armIdx.has(si.getComponent(i, j))) w += sw.getComponent(i, j);
+      m[i] = w >= 0.5 ? 1 : 0;
+    }
+    const out = [];
+    const tri = src.index ? src.index.count / 3 : src.attributes.position.count / 3;
+    for (let t = 0; t < tri; t++) {
+      const a = src.index ? src.index.getX(t * 3) : t * 3, b = src.index ? src.index.getX(t * 3 + 1) : t * 3 + 1, c = src.index ? src.index.getX(t * 3 + 2) : t * 3 + 2;
+      if (m[a] && m[b] && m[c]) out.push(a, b, c);
+    }
+    geo.setIndex(out);
+  } else if (src.index) geo.setIndex(src.index);
   const colAttr = new THREE.BufferAttribute(new Float32Array(template.colorData.n * 3), 3);
   geo.setAttribute('color', colAttr);
   mesh.geometry = geo; mesh.material = sharedMat.mat; mesh.frustumCulled = false;
@@ -258,12 +305,12 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
   const bone = name => root.getObjectByName(name);
   const bones = []; root.traverse(o => { if (o.isBone) bones.push(o); });
   const bind = bones.map(b => b.quaternion.clone());
-  const head = bone('part9'), anchor = root.getObjectByName('eyeAnchor');
+  const rig = findRig(root);
+  const head = rig.head, anchor = root.getObjectByName('eyeAnchor');
   root.updateMatrixWorld(true);
   const headBindRel = head.getWorldQuaternion(new THREE.Quaternion()); // root azonos állásban
   // karok: melyik van bal oldalon?
-  const armA = { up: bone('bone5'), lo: bone('bone6'), wr: bone('part11') };
-  const armB = { up: bone('bone7'), lo: bone('bone8'), wr: bone('part12') };
+  const armA = { ...rig.armA }, armB = { ...rig.armB };
   const ax = root.worldToLocal(armA.up.getWorldPosition(new THREE.Vector3())).x;
   const left = ax < 0 ? armA : armB, right = ax < 0 ? armB : armA;
   left.side = -1; right.side = 1;

@@ -1,4 +1,4 @@
-// ============================================================
+﻿// ============================================================
 //  LAB LOBBY VR  –  kézzel mozgós VR lobby (WebXR + three.js)
 // ============================================================
 import * as THREE from 'three';
@@ -7,16 +7,19 @@ import { loadAvatarModel, createAvatar, avatarReady } from './avatar.js';
 import * as TX from './textures.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v8 – csak VR';
+const GAME_VERSION = 'v9 – csak VR';
 const MIRROR_LAYER = 5;          // csak a tükör kamerája látja ezt a réteget
 const HAND_R = 0.06;             // kéz ütköző sugara (= a kézfej mérete)
 const BODY_OFFSET = 0.5;         // test ütköző a fej alatt ennyivel
 const BODY_R = 0.25;             // test ütköző sugara (kisebb: guggolva sem akad a földbe)
 const HEAD_R = 0.18;
 const GRAVITY = 9.8;
-const MAX_SPEED = 7.5;           // max dobás sebesség
+const MAX_SPEED = 9.0;           // max dobás sebesség
 const VEL_MULT = 1.25;           // dobás erősítés (ugrás)
-const VEL_FRAMES = 5;            // ennyi képkocka átlaga adja a lendületet
+const STRONG_PUSH = 1.6;         // ennél erősebb lökésnél extra erősítés jár
+const STRONG_MULT = 1.5;         // erős lökés erősítése (a VEL_MULT helyett, fokozatos átmenettel)
+const VEL_WINDOW = 0.2;          // az elengedés előtti ennyi mp-ben a LEGERŐSEBB lökés számít
+const VEL_AVG = 3;               // (ennyi egymás utáni képkocka átlaga, a remegés ellen)
 const JUMP_MIN = 0.35;           // ennél lassabb elengedésnél nincs extra lökés
 const RELEASE_DIST = 0.003;      // ha a kezet ennyinél jobban elhúzod a felülettől, elenged (a kéz csak tolni tud)
 const SLIDE = 0;                 // csúszás a felület mentén (0 = tapad, mint Gillában)
@@ -45,6 +48,37 @@ function load(k, d) { try { const v = localStorage.getItem(k); return v === null
 
 let myColor = parseInt(load('lab_color', '1'), 10);
 if (!(myColor >= 1 && myColor <= 9)) myColor = 1;
+
+// --- játékos név (a fej fölött látszik) ---
+const NAME_MAX = 12;
+const cleanName = s => String(s || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, NAME_MAX);
+let myName = cleanName(load('lab_name', ''));
+if (!myName) { myName = 'MAJOM' + (100 + Math.floor(Math.random() * 900)); store('lab_name', myName); }
+
+// névtábla: a fej fölött lebegő felirat (mindig a néző felé fordul)
+function makeNameTag(text, mirrored = false) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  spr.scale.set(0.56, 0.14, 1);
+  spr.renderOrder = 10;
+  spr.userData.setText = t => {
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, 512, 128);
+    g.font = 'bold 64px monospace';
+    const w = Math.min(500, g.measureText(t).width + 48);
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    g.beginPath(); g.roundRect((512 - w) / 2, 18, w, 92, 26); g.fill();
+    g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    // (a tükörben látott saját nevet fordítva rajzoljuk, hogy a tükörben olvasható legyen)
+    g.save(); if (mirrored) { g.translate(512, 0); g.scale(-1, 1); }
+    g.fillText(t, 256, 66); g.restore();
+    tex.needsUpdate = true;
+  };
+  spr.userData.setText(text);
+  return spr;
+}
+const NAME_TAG_UP = 0.34; // ennyivel a szem fölött
 
 // ---------------- renderer / scene ----------------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -420,7 +454,7 @@ const kbBounds = new THREE.Box3(); for (const k of keys) kbBounds.union(k.box);
 
 // --- számítógép állapot ---
 const pc = { menu: 0, code: '', msg: '' };
-const MENU = ['ROOM KÓD', 'COLOR'];
+const MENU = ['ROOM KÓD', 'COLOR', 'NAME'];
 let screenDirty = true;
 
 function drawScreen() {
@@ -449,7 +483,19 @@ function drawScreen() {
     line('ÁLLAPOT: ' + net.status, 26);
     line('SZOBA: ' + (net.room || '-'), 26);
     line('JÁTÉKOSOK: ' + (net.room && net.connected ? (net.isHost ? net.conns.size : net.remotes.size) + 1 : 0), 26);
+    if (net.connected && net.remotes.size) {
+      const names = [...net.remotes.values()].map(r => r.n).join(', ');
+      line('BENT: ' + (names.length > 34 ? names.slice(0, 33) + '…' : names), 22);
+    }
     if (pc.msg) line(pc.msg, 22);
+  } else if (pc.menu === 2) {
+    line('NÉV BEÁLLÍTÁS', 34);
+    line('ÍRD BE A NEVED (MAX ' + NAME_MAX + ' BETŰ):', 24);
+    line('NÉV: ' + myName + (Math.floor(performance.now() / 500) % 2 ? '_' : ' '), 40);
+    line('DELETE = TÖRLÉS   ENTER = MENTÉS', 22);
+    line('A NEVED A FEJED FÖLÖTT LÁTSZIK', 22);
+    line('(A TÜKÖRBEN TE IS LÁTOD)', 22);
+    if (pc.msg) { y += 8; line(pc.msg, 26); }
   } else {
     line('SZÍN VÁLASZTÁS', 34);
     line('NYOMJ 1-9 SZÁMOT (VAGY ◀ ▶)', 22);
@@ -482,6 +528,12 @@ function pressKey(code) {
     if (/^[1-9]$/.test(code)) setColor(parseInt(code, 10));
     else if (code === 'LEFT') setColor(myColor === 1 ? 9 : myColor - 1);
     else if (code === 'RIGHT') setColor(myColor === 9 ? 1 : myColor + 1);
+  } else if (pc.menu === 2) {
+    if (code === 'DELETE') setName(myName.slice(0, -1), false);
+    else if (code === 'ENTER') {
+      if (!myName) pc.msg = 'ÍRJ BE ELŐBB EGY NEVET!';
+      else { setName(myName, true); pc.msg = 'NÉV ELMENTVE: ' + myName; }
+    } else if (code.length === 1 && myName.length < NAME_MAX) setName(myName + code, false);
   }
   screenDirty = true;
 }
@@ -542,6 +594,16 @@ function haptic(h, strength, ms) {
 //  SAJÁT KARAKTER (tükörben teljes, első személyben a karok)
 // ============================================================
 let myMirrorAvatar = null, myFPAvatar = null;
+// saját névtábla: csak a tükörben látszik (magadat felülről nem látod)
+const myTag = makeNameTag(myName, true);
+myTag.layers.set(MIRROR_LAYER);
+scene.add(myTag);
+function setName(n, save) {
+  myName = cleanName(n);
+  myTag.userData.setText(myName || ' ');
+  if (save || myName) store('lab_name', myName);
+  screenDirty = true;
+}
 function setColor(i) {
   myColor = i; store('lab_color', String(i));
   myHandMat.color.setHex(COLORS[i].hex);
@@ -616,8 +678,8 @@ function beep(freq, dur, vol = 0.08, type = 'square') {
 // ============================================================
 const vel = new THREE.Vector3();
 const velHistory = [];
-let grounded = false, wasTouching = false;
-const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+let grounded = false, wasTouching = false, physTime = 0;
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
 const _head = new THREE.Vector3();
 const _hq = new THREE.Quaternion();
 
@@ -768,21 +830,31 @@ function physicsStep(dt, inXR) {
   if (n > 0) {
     offset.divideScalar(n);
     rig.position.add(offset);
-    velHistory.push(offset.clone().multiplyScalar(inv));
-    if (velHistory.length > VEL_FRAMES) velHistory.shift();
+    physTime += dt;
+    velHistory.push({ v: offset.clone().multiplyScalar(inv), t: physTime });
+    while (velHistory.length && physTime - velHistory[0].t > VEL_WINDOW) velHistory.shift();
     wasTouching = true;
     vel.set(0, 0, 0); // fogás közben a test a kezekhez van kötve
   } else {
     if (wasTouching) {
-      // ELENGEDÉS: az utolsó képkockák átlagos sebessége -> lendület (ugrás/dobás)
-      const avg = _v1.set(0, 0, 0);
-      for (const v of velHistory) avg.add(v);
-      if (velHistory.length) avg.divideScalar(velHistory.length);
-      if (avg.length() > JUMP_MIN) {
-        avg.multiplyScalar(VEL_MULT);
-        if (avg.length() > MAX_SPEED) avg.setLength(MAX_SPEED);
-        vel.copy(avg);
-      } else vel.copy(avg); // lassú elengedés: nincs extra lökés
+      // ELENGEDÉS: az utolsó 0,2 mp LEGERŐSEBB lökése (3 képkocka átlaga) -> lendület.
+      // Így akkor is feldob, ha a lökés végén megállt a kezed, mielőtt felemelted.
+      const best = _v1.set(0, 0, 0), avg = _v4;
+      const k = Math.min(VEL_AVG, velHistory.length);
+      for (let i = 0; i + k <= velHistory.length; i++) {
+        avg.set(0, 0, 0);
+        for (let j = i; j < i + k; j++) avg.add(velHistory[j].v);
+        avg.divideScalar(k || 1);
+        if (avg.lengthSq() > best.lengthSq()) best.copy(avg);
+      }
+      const s = best.length();
+      if (s > JUMP_MIN) {
+        // erős lökésnél nagyobb erősítés (fokozatosan VEL_MULT -> STRONG_MULT)
+        const t = Math.min(1, Math.max(0, (s - JUMP_MIN) / (STRONG_PUSH - JUMP_MIN)));
+        best.multiplyScalar(VEL_MULT + (STRONG_MULT - VEL_MULT) * t);
+        if (best.length() > MAX_SPEED) best.setLength(MAX_SPEED);
+      }
+      vel.copy(best);
     }
     wasTouching = false;
     velHistory.length = 0;
@@ -1024,7 +1096,7 @@ function myState() {
   const L = LH.vis, R = RH.vis, lq = LH.gq, rq = RH.gq;
   const r2 = v => Math.round(v * 100) / 100;
   return {
-    t: 's', id: net.myId, c: myColor,
+    t: 's', id: net.myId, c: myColor, n: myName,
     h: [r3(_v1.x), r3(_v1.y), r3(_v1.z)],
     q: [r3(_hq.x), r3(_hq.y), r3(_hq.z), r3(_hq.w)],
     l: [r3(L.x), r3(L.y), r3(L.z)],
@@ -1064,11 +1136,16 @@ function applyRemote(p) {
       lq: null, rq: null, tlq: new THREE.Quaternion(), trq: new THREE.Quaternion(), f: [0, 0, 0, 0, 0, 0], tf: [0, 0, 0, 0, 0, 0],
     };
     if (p.q) r.q.set(p.q[0], p.q[1], p.q[2], p.q[3]).normalize();
-    scene.add(r.hl, r.hr);
+    r.n = cleanName(p.n) || 'MAJOM';
+    r.tag = makeNameTag(r.n);
+    r.tag.position.copy(r.h); r.tag.position.y += NAME_TAG_UP;
+    scene.add(r.hl, r.hr, r.tag);
     net.remotes.set(p.id, r);
     attachRemoteAvatar(r);
     screenDirty = true;
   }
+  const nn = cleanName(p.n) || 'MAJOM';
+  if (nn !== r.n) { r.n = nn; r.tag.userData.setText(nn); screenDirty = true; }
   if (p.c !== r.c && COLORS[p.c]) { r.c = p.c; r.handMat.color.setHex(COLORS[p.c].hex); if (r.avatar) r.avatar.setColor(COLORS[p.c].hex); }
   r.th.set(p.h[0], p.h[1], p.h[2]);
   if (p.q) r.tq.set(p.q[0], p.q[1], p.q[2], p.q[3]).normalize();
@@ -1081,7 +1158,8 @@ function applyRemote(p) {
 }
 function removeRemote(id) {
   const r = net.remotes.get(id); if (!r) return;
-  scene.remove(r.hl, r.hr); if (r.avatar) scene.remove(r.avatar.root);
+  scene.remove(r.hl, r.hr, r.tag); if (r.avatar) scene.remove(r.avatar.root);
+  r.tag.material.map.dispose(); r.tag.material.dispose();
   net.remotes.delete(id);
   screenDirty = true;
 }
@@ -1090,6 +1168,7 @@ function updateRemotes(dt) {
   for (const r of net.remotes.values()) {
     r.h.lerp(r.th, k); r.l.lerp(r.tl, k); r.r.lerp(r.tr, k); r.q.slerp(r.tq, k);
     r.hl.position.copy(r.l); r.hr.position.copy(r.r);
+    r.tag.position.copy(r.h); r.tag.position.y += NAME_TAG_UP;
     if (r.lq) { r.lq.slerp(r.tlq, k); r.rq.slerp(r.trq, k); }
     for (let i = 0; i < 6; i++) r.f[i] += ((+r.tf[i] || 0) - r.f[i]) * k;
     if (r.avatar) r.avatar.update(r.h, r.q,
@@ -1130,6 +1209,7 @@ renderer.setAnimationLoop(() => {
     myMirrorAvatar.update(_head, _hq, lp, rp, dt);
     myFPAvatar.update(_head, _hq, lp, rp, dt);
   }
+  getHead(_head); myTag.position.copy(_head); myTag.position.y += NAME_TAG_UP;
 
   checkKeyTouches();
   for (const k of keys) {
@@ -1146,4 +1226,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // teszteléshez (konzolból)
-window.__lab = { net, rig, vel, pressKey, hands, camera, mirror, scene, physicsStep, checkKeyTouches, pc, avatar: () => myMirrorAvatar };
+window.__lab = { net, rig, vel, pressKey, hands, camera, mirror, scene, physicsStep, checkKeyTouches, pc, joinRoom, drawScreen, netTick, updateRemotes, avatar: () => myMirrorAvatar, fpAvatar: () => myFPAvatar };
