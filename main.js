@@ -7,7 +7,7 @@ import { loadAvatarModel, createAvatar, avatarReady } from './avatar.js';
 import * as TX from './textures.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v4 – csak VR';
+const GAME_VERSION = 'v5 – csak VR';
 const MIRROR_LAYER = 5;          // csak a tükör kamerája látja ezt a réteget
 const HAND_R = 0.05;             // kéz ütköző sugara
 const BODY_OFFSET = 0.45;        // test ütköző a fej alatt ennyivel
@@ -485,6 +485,8 @@ function pressKey(code) {
 // ============================================================
 //  KEZEK / VR KONTROLLEREK
 // ============================================================
+// a kéz ütközőgömbje a kontroller markolatához képest: lejjebb és kicsit előrébb
+const HAND_OFFSET = new THREE.Vector3(0, -0.06, -0.03);
 const handGeo = new THREE.SphereGeometry(HAND_R, 14, 10);
 const myHandMat = new THREE.MeshLambertMaterial({ color: COLORS[myColor].hex });
 const hands = [0, 1].map(i => {
@@ -515,7 +517,16 @@ function setColor(i) {
   if (myFPAvatar) myFPAvatar.setColor(COLORS[i].hex);
   screenDirty = true;
 }
-loadAvatarModel('models/player.dae').then(() => {
+// több helyen is keressük a modellt (ha a feltöltésnél a mappa elveszett)
+const MODEL_URLS = ['models/player.dae', 'player.dae', 'LabLobbyVR/models/player.dae'];
+async function loadModelAny() {
+  let lastErr;
+  for (const u of MODEL_URLS) {
+    try { await loadAvatarModel(u); window.__modelUrl = u; return; } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+loadModelAny().then(() => {
   myMirrorAvatar = createAvatar(COLORS[myColor].hex, { layer: MIRROR_LAYER });
   myFPAvatar = createAvatar(COLORS[myColor].hex, { layer: 0, firstPerson: true });
   scene.add(myMirrorAvatar.root, myFPAvatar.root);
@@ -668,7 +679,8 @@ function physicsStep(dt, inXR) {
   if (inXR) {
     for (const h of hands) {
       if (!h.active) continue;
-      h.grip.getWorldPosition(h.target);
+      h.grip.updateWorldMatrix(true, false);
+      h.target.copy(HAND_OFFSET).applyMatrix4(h.grip.matrixWorld);
       if (h.justStarted) { h.phys.copy(h.target); h.justStarted = false; h.touching = false; }
       if (h.touching) {
         if (pointPenetrates(h.target, HAND_R + 0.015) && h.target.distanceTo(h.phys) < 0.7) {

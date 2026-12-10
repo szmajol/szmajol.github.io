@@ -1,7 +1,7 @@
 // Service worker: elmenti a játék fájljait, hogy gyorsabban induljon
-const CACHE = 'lablobby-v4';
+const CACHE = 'lablobby-v5';
 const FILES = [
-  './', './index.html', './main.js', './avatar.js', './textures.js', './manifest.webmanifest', './models/player.dae',
+  './', './index.html', './main.js', './avatar.js', './textures.js', './manifest.webmanifest', './models/player.dae', './player.dae',
   './icons/icon-192.png', './icons/icon-512.png',
   'https://unpkg.com/three@0.160.0/build/three.module.js',
   'https://unpkg.com/three@0.160.0/examples/jsm/loaders/ColladaLoader.js',
