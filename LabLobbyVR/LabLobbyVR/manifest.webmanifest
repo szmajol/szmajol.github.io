@@ -1,0 +1,16 @@
+{
+  "name": "Lab Lobby VR",
+  "short_name": "Lab Lobby",
+  "description": "Kézzel mozgós VR lobby labor témában.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#15191e",
+  "theme_color": "#0d5a16",
+  "theme_color_dark": "#0d5a16",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
