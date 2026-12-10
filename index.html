@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab Lobby VR</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d5a16">
+<link rel="icon" href="icons/icon-192.png">
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  }
+</script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111418; font-family: system-ui, sans-serif; }
+  #start {
+    position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 22px; padding: 16px; text-align: center; color: #c8ffc0; font-family: monospace;
+    background: radial-gradient(circle at 50% 40%, #12351a 0%, #0b120d 70%);
+  }
+  #start h1 { margin: 0; font-size: clamp(32px, 8vw, 64px); letter-spacing: 4px; color: #3dff7a; text-shadow: 0 0 18px rgba(61,255,122,.5); }
+  #startMsg { font-size: 18px; max-width: 520px; line-height: 1.4; }
+  #startVR {
+    display: none; font: bold 26px monospace; color: #0b120d; background: #3dff7a; border: 0; border-radius: 12px;
+    padding: 18px 44px; cursor: pointer; box-shadow: 0 0 24px rgba(61,255,122,.45);
+  }
+  #startVR:active { transform: scale(.97); }
+  #startDiag { font-size: 13px; color: #7fbf86; opacity: .85; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+<div id="start">
+  <h1>LAB LOBBY VR</h1>
+  <div id="startMsg">Betöltés...</div>
+  <button id="startVR">VR INDÍTÁSA</button>
+  <div id="startDiag"></div>
+</div>
+<script type="module" src="main.js?v=3"></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+LAB LOBBY VR
+============
+
+Kézzel mozgós VR lobby (nincs joystick, nincs láb – a kezeddel tolod el magad).
+Böngészős VR játék (WebXR), a Quest böngészőjében fut, telepíteni nem kell.
+
+FÁJLOK
+------
+  index.html         – az oldal
+  main.js            – a játék kódja (pálya, gép, mozgás, hálózat)
+  avatar.js          – a karakter: színezés, fej és kar követés
+  textures.js        – a koszos/nedves labor textúrái
+  models/player.dae  – a te játékos modelled
+
+A KARAKTER
+----------
+- Csak a fehér szőr veszi fel a választott színt. Az arc, a szem
+  (zöld írisz), a fogak, a tenyér és az ujjak megtartják a saját színüket.
+- A feje követi a fejed mozgását, a karjai a kezeidet (VR-ban).
+- Első személyben látod a saját karjaidat, a tükörben az egész testet.
+- A többi játékos is így látszik, mozgó fejjel és karokkal.
+
+HOGYAN JÁTSZD A QUESTEN
+-----------------------
+A VR böngészők csak HTTPS-es weboldalon engedik a VR módot, ezért fel kell
+tenni a mappát egy ingyenes tárhelyre. Pl. GitHub Pages:
+
+  1. github.com -> új repository (Public)
+  2. "Add file" -> "Upload files" -> húzd be az index.html, main.js fájlokat
+     és a models mappát
+  3. Settings -> Pages -> Branch: main -> Save
+  4. Pár perc múlva kapsz egy linket (https://NEVED.github.io/REPO/)
+  5. Ezt a linket nyisd meg a Quest böngészőjében -> ENTER VR
+
+Kell hozzá internet (a 3D motor és a szerverkereső neten keresztül töltődik).
+
+CSAK VR
+-------
+A játék csak VR-ban működik. Gépen megnyitva csak egy üzenet jelenik meg.
+A Quest böngészőjében: megnyitod a linket -> "VR INDÍTÁSA" gomb.
+
+MOZGÁS VR-BAN
+-------------
+- Tedd le a kezed a földre / falra, és told el magad – a kéz "ragad".
+- Gyorsan lenyomod és elengeded -> elugrasz abba az irányba.
+- Lépni nem kell, a fejed alatti test nem esik át a padlón.
+- Jobb kontroller botkormány jobbra/balra = 45°-os fordulás (ha kábellel játszol).
+
+A SZÁMÍTÓGÉP
+------------
+A gépet a kezeddel nyomkodod (érintsd meg a gombot).
+  ▲ ▼        – opció váltás (ROOM KÓD / COLOR)
+  ROOM KÓD:  betűk + 1-9 számok = kód, DELETE = egy betű törlése,
+             ENTER = belépés a szobába (ha még nincs ilyen, létrehozza),
+             KILÉP = kilépés a szobából
+  COLOR:     1 zöld, 2 kék, 3 lila, 4 sárga, 5 piros, 6 rózsaszín,
+             7 szürke, 8 fehér, 9 fekete  (◀ ▶ is lapoz)
+A színed megmarad a következő indításnál is.
+
+SZERVEREK
+---------
+Aki elsőként írja be a kódot, annak a szemüvege lesz a "szerver" (host).
+A többiek közvetlenül hozzá kapcsolódnak (P2P, PeerJS).
+Kis terhelés: másodpercenként 15 apró csomag, max 10 játékos / szoba.
+Ha a host kilép, valaki más automatikusan átveszi.
+
+TÜKÖR
+-----
+A bal falon lévő tükörben csak magadat (és a kezeidet) látod, a pályát nem.
+
+MÓDOSÍTÁS
+---------
+main.js elején: GRAVITY, MAX_SPEED, VEL_MULT (ugrás erőssége),
+MAX_PLAYERS, NET_HZ. A karakter mérete: avatar.js elején MODEL_SCALE.
