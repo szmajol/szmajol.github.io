@@ -6,7 +6,7 @@ import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 const MODEL_SCALE = 0.95;          // modell méret (kb. 1,15 m magas majom)
-const ARM_LEN = 1.85;              // a kar hossza az eredetihez képest (hosszú majomkar)
+const ARM_LEN = 1.05;              // az eredeti kar (v6) + kb. 4 cm              // a kar hossza az eredetihez képest (hosszú majomkar)
 const MAX_STRETCH = 1.0;           // (futás közbeni extra nyújtás kikapcsolva: rést nyitna a csuklónál)
 const HAND_SCALE = 0.62;           // kézfej mérete (kisebb)
 const BLANK_TGA = 'data:application/octet-stream;base64,AAACAAAAAAAAAAAAAQABABgA////';
@@ -302,6 +302,8 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
       if (axW.lengthSq() < 1e-8) axW.copy(X); axW.normalize();
       return axW.applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert());
     }));
+    // nyitott ujjhegyek (ujj-hitboxokhoz)
+    const tipsOpen = arm.fingers.map(ch => ch[2].localToWorld(ch[2].position.clone().normalize().multiplyScalar(0.012)));
     // ököl közepe behajlított ujjakkal (ide kerül a kontroller markolata)
     curlFingers(arm, [0.8, 1, 1]); root.updateMatrixWorld(true);
     const fist = new THREE.Vector3(); let cnt = 0;
@@ -309,6 +311,8 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
     if (cnt) fist.divideScalar(cnt); else fist.copy(W);
     arm.fingers.forEach((ch, i) => ch.forEach((b, j) => b.quaternion.copy(arm.fingerBind[i][j])));
     root.updateMatrixWorld(true);
+    // ujjhegyek a kézfej közepéhez képest, a kontroller (grip) terében: [hüvelyk, középső, kis]
+    arm.probeLocal = tipsOpen.map(t => t.sub(fist).applyQuaternion(arm.basisInv));
     arm.gripLocal = fist.sub(W).applyQuaternion(arm.wrRest.clone().invert()); // csukló -> ököl, a csukló terében
   }
 
@@ -411,5 +415,6 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
     if (firstPerson) { head.scale.setScalar(0.001); head.updateMatrixWorld(true); }
   }
 
-  return { root, setColor, update };
+  const fingerProbes = { left: left.probeLocal, right: right.probeLocal };
+  return { root, setColor, update, fingerProbes };
 }

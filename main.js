@@ -7,7 +7,7 @@ import { loadAvatarModel, createAvatar, avatarReady } from './avatar.js';
 import * as TX from './textures.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v7 – csak VR';
+const GAME_VERSION = 'v8 – csak VR';
 const MIRROR_LAYER = 5;          // csak a tükör kamerája látja ezt a réteget
 const HAND_R = 0.06;             // kéz ütköző sugara (= a kézfej mérete)
 const BODY_OFFSET = 0.5;         // test ütköző a fej alatt ennyivel
@@ -495,6 +495,16 @@ function pressKey(code) {
 const HAND_OFFSET = new THREE.Vector3(0, -0.02, 0.08);
 const VIS_FRAC = 0;      // 0 = a látható kéz pontosan a hitboxon van
 const handGeo = new THREE.SphereGeometry(HAND_R, 14, 10);
+// a kéz ütközőpontjai: [0] = tenyér (nagy gömb), utána az ujjhegyek (kicsi gömbök)
+const FINGER_R = 0.017;
+function makeProbe(off, r) { return { off: off.clone(), r, tgt: new THREE.Vector3(), last: new THREE.Vector3() }; }
+let fingerProbeData = null; // { left: [Vector3...], right: [...] } a karakterből
+function setFingerProbes(h) {
+  const list = fingerProbeData && fingerProbeData[h.side];
+  h.probes.length = 1;
+  if (list) for (const v of list) h.probes.push(makeProbe(v.clone().add(HAND_OFFSET), FINGER_R));
+  h.justStarted = true; h.touching = false; h.cp = 0;
+}
 const myHandMat = new THREE.MeshLambertMaterial({ color: COLORS[myColor].hex });
 const hands = [0, 1].map(i => {
   const grip = renderer.xr.getControllerGrip(i);
@@ -503,9 +513,10 @@ const hands = [0, 1].map(i => {
   const h = {
     grip, mesh, phys: new THREE.Vector3(), target: new THREE.Vector3(),
     gq: new THREE.Quaternion(), vis: new THREE.Vector3(), fing: [0, 0, 0], normal: new THREE.Vector3(0, 1, 0),
+    probes: [makeProbe(HAND_OFFSET, HAND_R)], cp: 0, cphys: new THREE.Vector3(), shift: new THREE.Vector3(),
     active: false, touching: false, gamepad: null, side: i === 0 ? 'left' : 'right', inKeys: new Set(), justStarted: true, turnReady: true,
   };
-  grip.addEventListener('connected', e => { h.gamepad = e.data.gamepad || null; h.side = e.data.handedness || h.side; h.active = true; h.justStarted = true; });
+  grip.addEventListener('connected', e => { h.gamepad = e.data.gamepad || null; h.side = e.data.handedness || h.side; h.active = true; h.justStarted = true; setFingerProbes(h); });
   grip.addEventListener('disconnected', () => { h.active = false; h.touching = false; h.gamepad = null; });
   return h;
 });
@@ -551,6 +562,8 @@ loadModelAny().then(() => {
   myMirrorAvatar = createAvatar(COLORS[myColor].hex, { layer: MIRROR_LAYER });
   myFPAvatar = createAvatar(COLORS[myColor].hex, { layer: 0, firstPerson: true });
   scene.add(myMirrorAvatar.root, myFPAvatar.root);
+  fingerProbeData = myFPAvatar.fingerProbes;
+  for (const h of hands) setFingerProbes(h);
   for (const r of net.remotes.values()) attachRemoteAvatar(r);
   window.__modelInfo = { ok: true };
 }).catch(err => console.warn('Modell betöltési hiba, gömb kezek maradnak', err));
@@ -635,20 +648,22 @@ function segBox(p0, p1, b, r) {
 }
 
 const sweepNormal = new THREE.Vector3();
-function sweepHand(from, to, out) {
+let sweepT = 0; // a találat helye a mozgás mentén (0..1)
+function sweepHand(from, to, out, R = HAND_R) {
   let best = null;
   for (const b of colliders) {
-    const hit = segBox(from, to, b, HAND_R);
+    const hit = segBox(from, to, b, R);
     if (!hit) continue;
     if (hit.inside) {
-      // a kéz már bent volt (pl. lassú kúszás): a legközelebbi felszínre toljuk
+      // a pont már bent volt (pl. lassú kúszás): a legközelebbi felszínre toljuk
       let bestPen = Infinity;
       for (let i = 0; i < 3; i++) {
         const a = AX[i];
-        const lo = from[a] - (b.min[a] - HAND_R), hi = (b.max[a] + HAND_R) - from[a];
-        if (lo < bestPen) { bestPen = lo; out.copy(to); out[a] = b.min[a] - HAND_R - 0.001; sweepNormal.set(0, 0, 0); sweepNormal[a] = -1; }
-        if (hi < bestPen) { bestPen = hi; out.copy(to); out[a] = b.max[a] + HAND_R + 0.001; sweepNormal.set(0, 0, 0); sweepNormal[a] = 1; }
+        const lo = from[a] - (b.min[a] - R), hi = (b.max[a] + R) - from[a];
+        if (lo < bestPen) { bestPen = lo; out.copy(to); out[a] = b.min[a] - R - 0.001; sweepNormal.set(0, 0, 0); sweepNormal[a] = -1; }
+        if (hi < bestPen) { bestPen = hi; out.copy(to); out[a] = b.max[a] + R + 0.001; sweepNormal.set(0, 0, 0); sweepNormal[a] = 1; }
       }
+      sweepT = 0;
       return true;
     }
     if (!best || hit.t < best.t) best = hit;
@@ -657,6 +672,7 @@ function sweepHand(from, to, out) {
   out.copy(from).lerp(to, best.t);
   out[AX[best.axis]] += best.sign * 0.001;
   sweepNormal.set(0, 0, 0); sweepNormal[AX[best.axis]] = best.sign;
+  sweepT = best.t;
   return true;
 }
 
@@ -705,30 +721,47 @@ function physicsStep(dt, inXR) {
       if (!h.active) continue;
       h.grip.updateWorldMatrix(true, false);
       h.grip.getWorldQuaternion(h.gq);
-      h.target.copy(HAND_OFFSET).applyMatrix4(h.grip.matrixWorld);
-      if (h.justStarted) { h.phys.copy(h.target); h.justStarted = false; h.touching = false; }
+      // a kéz pontjai (tenyér + ujjhegyek) a világban
+      for (const p of h.probes) p.tgt.copy(p.off).applyMatrix4(h.grip.matrixWorld);
+      h.target.copy(h.probes[0].tgt);
+      if (h.justStarted) {
+        for (const p of h.probes) p.last.copy(p.tgt);
+        h.justStarted = false; h.touching = false;
+      }
+      h.shift.set(0, 0, 0);
+      let held = false;
       if (h.touching) {
         // marad a kéz, amíg nem húzod el a felülettől (a felület normálisa mentén)
-        const sep = _v1.subVectors(h.target, h.phys).dot(h.normal);
-        if (sep < RELEASE_DIST && h.target.distanceTo(h.phys) < 0.6) {
-          // a felület mentén kicsit csúszhat (mint Gillában), merőlegesen nem
-          if (SLIDE > 0) {
-            _v1.addScaledVector(h.normal, -sep);
-            h.phys.addScaledVector(_v1, SLIDE);
+        const cp = h.probes[h.cp];
+        const sep = _v1.subVectors(cp.tgt, h.cphys).dot(h.normal);
+        if (sep < RELEASE_DIST && cp.tgt.distanceTo(h.cphys) < 0.6) {
+          if (SLIDE > 0) { _v1.addScaledVector(h.normal, -sep); h.cphys.addScaledVector(_v1, SLIDE); }
+          h.shift.subVectors(h.cphys, cp.tgt);
+          offset.add(h.shift); n++; held = true;
+        } else h.touching = false;
+      }
+      if (!held) {
+        // melyik pont ér hozzá először valamihez? (tenyér vagy valamelyik ujj)
+        let bestI = -1, bestT = Infinity;
+        for (let i = 0; i < h.probes.length; i++) {
+          const p = h.probes[i];
+          if (sweepHand(p.last, p.tgt, _v2, p.r) && sweepT < bestT) {
+            bestT = sweepT; bestI = i; h.cphys.copy(_v2); h.normal.copy(sweepNormal);
           }
-          offset.add(_v1.subVectors(h.phys, h.target)); n++; continue;
         }
-        h.touching = false;
+        if (bestI >= 0) {
+          const p = h.probes[bestI];
+          h.cp = bestI; h.touching = true;
+          h.shift.subVectors(h.cphys, p.tgt);
+          offset.add(h.shift); n++;
+          // a koppanás ereje a kéz sebességétől függ
+          const tapStr = Math.min(1, 0.25 + p.last.distanceTo(p.tgt) * 8);
+          haptic(h, 0.25 + tapStr * 0.4, 25); beep(bestI ? 220 : 140, 0.05, 0.03 + tapStr * 0.04, 'sine');
+        }
       }
-      if (sweepHand(h.phys, h.target, _v2)) {
-        h.phys.copy(_v2); h.normal.copy(sweepNormal); h.touching = true;
-        offset.add(_v1.subVectors(h.phys, h.target)); n++;
-        // a koppanás ereje a kéz sebességétől függ
-        const tapStr = Math.min(1, 0.25 + h.target.distanceTo(_v2) * 8);
-        haptic(h, 0.25 + tapStr * 0.4, 25); beep(140, 0.05, 0.03 + tapStr * 0.04, 'sine');
-      } else {
-        h.phys.copy(h.target);
-      }
+      // az egész kéz együtt mozog a hozzáérő ponttal
+      for (const p of h.probes) { p.last.copy(p.tgt).add(h.shift); }
+      h.phys.copy(h.probes[0].last);
     }
   }
   const inv = 1 / Math.max(dt, 1e-3);
@@ -798,12 +831,19 @@ function snapTurn() {
 function checkKeyTouches() {
   for (const h of hands) {
     if (!h.active) { h.inKeys.clear(); continue; }
-    const p = h.phys;
-    if (!kbBounds.containsPoint(p)) { h.inKeys.clear(); continue; }
+    // bármelyik ujjhegy (vagy a tenyér) megnyomhatja a gombot
+    const pts = h.probes.map(p => p.last);
+    if (!pts.some(p => kbBounds.containsPoint(p))) { h.inKeys.clear(); continue; }
+    // egy kéz egyszerre csak EGY gombot nyom meg (a szomszéd ujj ne nyomja meg a mellette lévőt);
+    // új gomb csak akkor, ha minden ujj felemelkedett a gombokról
+    const wasEmpty = h.inKeys.size === 0;
+    let pressed = false;
     for (const k of keys) {
-      const inside = k.box.containsPoint(p);
-      if (inside && !h.inKeys.has(k.code)) { h.inKeys.add(k.code); pressKey(k.code); haptic(h, 0.6, 40); }
-      else if (!inside) h.inKeys.delete(k.code);
+      const inside = pts.some(p => k.box.containsPoint(p));
+      if (inside && !h.inKeys.has(k.code)) {
+        h.inKeys.add(k.code);
+        if (wasEmpty && !pressed) { pressed = true; pressKey(k.code); haptic(h, 0.6, 40); }
+      } else if (!inside) h.inKeys.delete(k.code);
     }
   }
 }
@@ -1106,4 +1146,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // teszteléshez (konzolból)
-window.__lab = { net, rig, vel, pressKey, hands, camera, mirror, scene, physicsStep, avatar: () => myMirrorAvatar };
+window.__lab = { net, rig, vel, pressKey, hands, camera, mirror, scene, physicsStep, checkKeyTouches, pc, avatar: () => myMirrorAvatar };
