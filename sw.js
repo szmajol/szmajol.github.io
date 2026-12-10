@@ -1,5 +1,5 @@
 // Service worker: elmenti a játék fájljait, hogy gyorsabban induljon
-const CACHE = 'lablobby-v6';
+const CACHE = 'lablobby-v7';
 const FILES = [
   './', './index.html', './main.js', './avatar.js', './textures.js', './manifest.webmanifest', './models/player.dae', './player.dae',
   './icons/icon-192.png', './icons/icon-512.png',

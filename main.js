@@ -7,9 +7,9 @@ import { loadAvatarModel, createAvatar, avatarReady } from './avatar.js';
 import * as TX from './textures.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v6 – csak VR';
+const GAME_VERSION = 'v7 – csak VR';
 const MIRROR_LAYER = 5;          // csak a tükör kamerája látja ezt a réteget
-const HAND_R = 0.055;            // kéz ütköző sugara
+const HAND_R = 0.06;             // kéz ütköző sugara (= a kézfej mérete)
 const BODY_OFFSET = 0.5;         // test ütköző a fej alatt ennyivel
 const BODY_R = 0.25;             // test ütköző sugara (kisebb: guggolva sem akad a földbe)
 const HEAD_R = 0.18;
@@ -491,8 +491,9 @@ function pressKey(code) {
 // ============================================================
 // a kéz ütközőgömbje a kontroller markolatához képest (grip tér: -Z = hüvelykujj/felső rész,
 // +Z = a markolat alja, -Y = az ujjak/előre). Lejjebb: a markolat alja felé.
-const HAND_OFFSET = new THREE.Vector3(0, -0.02, 0.085);
-const VIS_FRAC = 0.35;   // a látható ököl ennyire van a hitbox és a valódi markolat között (0 = hitboxon)
+// A hitbox = a látható kézfej: a kézfej közepe itt van, a gömb nagyjából az egész (kicsi) kézfejet lefedi.
+const HAND_OFFSET = new THREE.Vector3(0, -0.02, 0.08);
+const VIS_FRAC = 0;      // 0 = a látható kéz pontosan a hitboxon van
 const handGeo = new THREE.SphereGeometry(HAND_R, 14, 10);
 const myHandMat = new THREE.MeshLambertMaterial({ color: COLORS[myColor].hex });
 const hands = [0, 1].map(i => {
