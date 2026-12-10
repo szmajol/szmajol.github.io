@@ -1,20 +1,21 @@
 // ============================================================
-//  JÁTÉKOS KARAKTER: színezés + fej és kar követés (IK)
+//  KARAKTEREK: majom + szörnyek, színezés, fej és kar követés (IK),
+//  karmolás nyomok, szétrobbanás darabokra
 // ============================================================
 import * as THREE from 'three';
 import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 const MODEL_SCALE = 0.95;          // modell méret (kb. 1,15 m magas majom)
-const ARM_LEN = 1.05;              // az eredeti kar (v6) + kb. 4 cm              // a kar hossza az eredetihez képest (hosszú majomkar)
-const MAX_STRETCH = 1.0;           // (futás közbeni extra nyújtás kikapcsolva: rést nyitna a csuklónál)
+const ARM_LEN = 1.05;              // a kar hossza az eredetihez képest
+const MAX_STRETCH = 1.0;
 const HAND_SCALE = 0.62;           // kézfej mérete (kisebb)
 const BLANK_TGA = 'data:application/octet-stream;base64,AAACAAAAAAAAAAAAAQABABgA////';
 
-// fix színek (ezek NEM változnak a szín választással)
+// fix színek a majomhoz (ezek NEM változnak a szín választással)
 const C = {
-  skin: new THREE.Color(0xf3bcae),     // arc / szemhéj
-  hand: new THREE.Color(0xc8b28c),     // tenyér, ujjak
+  skin: new THREE.Color(0xf3bcae),
+  hand: new THREE.Color(0xc8b28c),
   teeth: new THREE.Color(0xf2edd6),
   tongue: new THREE.Color(0x8f3443),
   eyeWhite: new THREE.Color(0xf4f3ee),
@@ -22,7 +23,13 @@ const C = {
   pupil: new THREE.Color(0x0b0b0b),
 };
 
-let template = null; // { root, colorData }
+// szörnyek színei (a képek alapján)
+export const MONSTER_STYLE = {
+  monster1: { body: 0xeeeae2, forearm: 0xe9e3d8, claw: 0xc9a46a, spike: 0xd8c08e, head: 0xf1ebe3 },
+  monster2: { body: 0xf0ede8, forearm: 0xd8282a, claw: 0xc9b9a0, spike: 0xcdb08a, head: 0xf3efe9 },
+};
+
+const templates = {}; // kulcs -> { root, colorData, drop, monster }
 
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
@@ -41,15 +48,22 @@ function furTexture() {
   t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 5);
   return t;
 }
-const sharedMat = { mat: null };
+let sharedMat = null;
+function getSharedMat() { if (!sharedMat) sharedMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: furTexture() }); return sharedMat; }
+
+// szétszakadt darabok anyaga: kívül a karakter színe, a nyitott belseje véres
+export const goreMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+goreMaterial.onBeforeCompile = sh => {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>',
+    '#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.42, 0.015, 0.02);');
+};
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-// a modell darabokból áll (törzs, fej, karok, szem részei, fogak...) -> darabonként színezünk
+// a majom modell darabokból áll (törzs, fej, karok, szem részei, fogak...) -> darabonként színezünk
 function buildColorData(geo) {
   const pos = geo.attributes.position, nor = geo.attributes.normal, n = pos.count;
   const idx = geo.index ? geo.index.array : null;
-  // azonos helyű csúcsok összevonása, majd összefüggő darabok keresése
   const weld = new Map(), rep = new Int32Array(n);
   for (let i = 0; i < n; i++) {
     const k = Math.round(pos.getX(i) * 1e4) + ',' + Math.round(pos.getY(i) * 1e4) + ',' + Math.round(pos.getZ(i) * 1e4);
@@ -70,17 +84,12 @@ function buildColorData(geo) {
   }
   const list = [...comps.values()]; for (const o of list) { o.x /= o.n; o.y /= o.n; o.z /= o.n; }
   list.sort((a, b) => b.n - a.n);
-  // (nyers koordináták: Z = fel, -Y = előre)
   const type = new Map();
   const big = list.filter(o => o.n >= 1500);
-  // törzs = legnagyobb, fej = a legmagasabban lévő nagy darab, karok = oldalt lévők
-  for (const o of big) {
-    if (Math.abs(o.x) > 0.15) type.set(o.id, 'arm');
-  }
+  for (const o of big) if (Math.abs(o.x) > 0.15) type.set(o.id, 'arm');
   const midBig = big.filter(o => !type.has(o.id)).sort((a, b) => b.z - a.z);
   if (midBig.length) type.set(midBig[0].id, midBig.length > 1 ? 'head' : 'body');
   for (let i = 1; i < midBig.length; i++) type.set(midBig[i].id, 'body');
-  if (midBig.length > 1) { /* a magasabb a fej, a többi törzs */ }
   const headZ = midBig.length > 1 ? midBig[0].z : 1.0;
   const small = list.filter(o => o.n < 1500);
   const eyeParts = small.filter(o => o.n > 150 && o.z > headZ + 0.1).sort((a, b) => b.z - a.z);
@@ -98,14 +107,11 @@ function buildColorData(geo) {
     if (o.n <= 100) type.set(o.id, 'teeth');
     else type.set(o.id, o.z < headZ + 0.05 ? 'tongue' : 'skin');
   }
-  // írisz közép + sugár (pupillához)
   const irisInfo = new Map();
   for (const o of list) if (type.get(o.id) === 'iris') irisInfo.set(o.id, { c: o, r: 0 });
   for (let i = 0; i < n; i++) { const ii = irisInfo.get(compOf[i]); if (ii) { const dx = pos.getX(i) - ii.c.x, dz = pos.getZ(i) - ii.c.z; ii.r = Math.max(ii.r, Math.hypot(dx, dz)); } }
 
   const fixed = new Float32Array(n * 3), fur = new Float32Array(n), shade = new Float32Array(n);
-  const armMask = new Uint8Array(n);
-  for (let i = 0; i < n; i++) armMask[i] = type.get(compOf[i]) === 'arm' ? 1 : 0;
   const tmp = new THREE.Color();
   for (let i = 0; i < n; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
@@ -115,11 +121,9 @@ function buildColorData(geo) {
     let f = 0; tmp.copy(C.skin);
     if (t === 'body') { f = 1; }
     else if (t === 'arm') {
-      // a kéz (alul) bőrszínű, átmenettel
       f = smooth(0.38, 0.47, z);
       tmp.copy(C.hand).multiplyScalar(0.8 + 0.2 * smooth(0.15, 0.35, z));
     } else if (t === 'head') {
-      // pofa elöl-lent bőrszínű, a fej teteje/hátulja szőr
       const front = smooth(0.0, 0.035, -y), low = 1 - smooth(1.12, 1.16, z);
       f = 1 - front * low;
     } else if (t === 'antenna') { f = 1; }
@@ -135,44 +139,88 @@ function buildColorData(geo) {
     fur[i] = f;
     fixed[i * 3] = tmp.r; fixed[i * 3 + 1] = tmp.g; fixed[i * 3 + 2] = tmp.b;
   }
-  return { fixed, fur, shade, eyeCenter, n, armMask };
+  return { fixed, fur, shade, eyeCenter, n };
 }
 
-export function avatarReady() { return !!template; }
+// szörny színezés: csontok alapján (alkar, karmok, tüskék/agancs, test)
+function buildMonsterColors(mesh, rig, style) {
+  const geo = mesh.geometry, pos = geo.attributes.position, nor = geo.attributes.normal, n = pos.count;
+  const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, bones = mesh.skeleton.bones;
+  const cat = new Map(); // csont -> kategória
+  const kids = b => b.children.filter(c => c.isBone);
+  const chainLen = b => { let k = 0, c = b; while (c) { const ch = kids(c); k++; if (ch.length > 1) return -1; c = ch[0]; } return k; };
+  for (const b of bones) cat.set(b, 'body');
+  rig.head.traverse(b => { if (b.isBone) cat.set(b, 'head'); });
+  // hosszú, el nem ágazó csont láncok = tüskék / agancsok
+  for (const b of bones) if (b.name && /^part/.test(b.name) && chainLen(b) >= 6) b.traverse(x => { if (x.isBone) cat.set(x, 'spike'); });
+  for (const a of [rig.armA, rig.armB]) {
+    cat.set(a.up, 'body'); cat.set(a.lo, 'forearm');
+    a.wr.traverse(b => { if (b.isBone) cat.set(b, 'forearm'); });   // alkar vége / fegyver cső
+    if (a.palm) a.palm.traverse(b => { if (b.isBone) cat.set(b, 'claw'); });
+  }
+  const col = {}; for (const k of Object.keys(style)) col[k] = new THREE.Color(style[k]);
+  const fixed = new Float32Array(n * 3), fur = new Float32Array(n), shade = new Float32Array(n);
+  const tmp = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    let best = 0, bw = -1;
+    for (let j = 0; j < 4; j++) { const w = sw.getComponent(i, j); if (w > bw) { bw = w; best = si.getComponent(i, j); } }
+    const c = cat.get(bones[best]) || 'body';
+    tmp.copy(col[c] || col.body);
+    const nz = nor ? nor.getZ(i) : 0;
+    shade[i] = 0.7 + 0.3 * (nz * 0.5 + 0.5);
+    fixed[i * 3] = tmp.r; fixed[i * 3 + 1] = tmp.g; fixed[i * 3 + 2] = tmp.b;
+  }
+  return { fixed, fur, shade, n };
+}
 
-// A csontváz felépítése alapján keresi meg a karokat és a fejet (nem név alapján),
-// így más Spore modellel is működik.
-//  kar = felkar -> alkar -> csukló -> tenyér, ahol a tenyérnek 3 ujja van
+export function avatarReady(key = 'player') { return !!templates[key]; }
+export function modelInfo(key = 'player') { const t = templates[key]; return t ? { drop: t.drop, monster: t.monster } : null; }
+
+// A csontváz felépítése alapján keresi meg a karokat és a fejet (nem név alapján):
+//  tenyér = 3-5 rövid (2-3 csontos) ujj láncot tartó csont
+//  kar = felkar -> alkar -> csukló -> tenyér
 //  fej = a mellkas (a karok szülője) legmagasabban lévő, nem-kar gyereke
+const kidsOf = b => b.children.filter(c => c.isBone);
+function chainOf(b) { const out = []; let c = b; while (c) { out.push(c); const k = kidsOf(c); if (k.length !== 1) break; c = k[0]; } return out; }
 function findRig(root) {
   root.updateMatrixWorld(true);
   const bones = []; root.traverse(o => { if (o.isBone) bones.push(o); });
-  const kids = b => b.children.filter(c => c.isBone);
+  const straight = b => { let k = 0, c = b; while (c) { const ch = kidsOf(c); k++; if (ch.length > 1) return -1; c = ch[0]; } return k; };
   const arms = [];
-  for (const up of bones) {
-    const k1 = kids(up); if (k1.length !== 1) continue;
-    const lo = k1[0], k2 = kids(lo); if (k2.length !== 1) continue;
-    const wr = k2[0], k3 = kids(wr); if (k3.length < 1) continue;
-    const palm = k3[0], fingers = kids(palm);
-    if (fingers.length === 3 && fingers.every(f => kids(f).length === 1)) arms.push({ up, lo, wr });
+  for (const palm of bones) {
+    const f = kidsOf(palm); if (f.length < 3 || f.length > 5) continue;
+    if (!f.every(x => { const l = straight(x); return l >= 2 && l <= 3; })) continue;
+    const wr = palm.parent, lo = wr && wr.parent, up = lo && lo.parent;
+    if (!(wr && wr.isBone && lo && lo.isBone && up && up.isBone && up.parent)) continue;
+    arms.push({ up, lo, wr, palm });
+  }
+  if (arms.length < 1) return null;
+  const chest = arms[0].up.parent;
+  const wx = b => b.getWorldPosition(new THREE.Vector3()).x;
+  if (arms.length < 2) {
+    // a másik kar végén nincs kéz (pl. fegyver cső): a mellkas túloldali, legtöbb csontot tartó ága
+    const desc = b => { let k = 0; b.traverse(o => { if (o.isBone) k++; }); return k; };
+    const heaviest = b => b && kidsOf(b).sort((a, c) => desc(c) - desc(a))[0];
+    const x0 = wx(arms[0].up);
+    const up = kidsOf(chest).filter(b => b !== arms[0].up && Math.sign(wx(b)) === -Math.sign(x0) && Math.abs(wx(b)) > 0.03)
+      .sort((a, c) => desc(c) - desc(a))[0];
+    const lo = heaviest(up), wr = heaviest(lo);
+    if (up && lo && wr) arms.push({ up, lo, wr, palm: null });
   }
   if (arms.length < 2) return null;
-  const chest = arms[0].up.parent;
   const wy = b => b.getWorldPosition(new THREE.Vector3()).y;
-  const cand = kids(chest).filter(b => !arms.some(a => a.up === b));
+  const cand = kidsOf(chest).filter(b => !arms.some(a => a.up === b));
   const head = cand.sort((a, b) => wy(b) - wy(a))[0] || chest;
-  return { head, armA: arms[0], armB: arms[1], bones };
+  return { head, armA: arms[0], armB: arms[1], bones, chest };
 }
 
-// A karok meghosszabbítása a modellben: a felkar és az alkar csúcspontjai a hossz mentén
-// arányosan nyúlnak, a kéz és az ujjak eltolódnak, a csontok pedig az új helyükre kerülnek.
-// Így a kar egyben marad (nincs rés a könyöknél/csuklónál).
+// A karok meghosszabbítása a modellben (a kar egyben marad, nincs rés)
 function stretchArms(mesh, k) {
   if (k === 1) return;
   const skel = mesh.skeleton, bones = skel.bones, inv = skel.boneInverses;
   const idx = new Map(bones.map((b, i) => [b, i]));
   const bindPos = b => new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(inv[idx.get(b)]).invert());
-  const rule = new Map(); // csont index -> (vertex bind pos, out shift)
+  const rule = new Map();
   let top = mesh; while (top.parent) top = top.parent;
   const rig = findRig(top); if (!rig) return;
   for (const { up, lo, wr } of [rig.armA, rig.armB]) {
@@ -185,7 +233,6 @@ function stretchArms(mesh, k) {
     rule.set(idx.get(lo), (p, out) => out.copy(dW).multiplyScalar(clamp(_v1.subVectors(p, E).dot(uEW) / lEW)).add(dE));
     const full = dE.clone().add(dW);
     wr.traverse(b => { if (b.isBone && idx.has(b)) rule.set(idx.get(b), (p, out) => out.copy(full)); });
-    // csontok: helyi pozíció nyújtása + inverz kötési mátrix eltolása
     inv[idx.get(lo)].multiply(new THREE.Matrix4().makeTranslation(-dE.x, -dE.y, -dE.z));
     wr.traverse(b => { if (b.isBone && idx.has(b)) inv[idx.get(b)].multiply(new THREE.Matrix4().makeTranslation(-full.x, -full.y, -full.z)); });
     lo.position.multiplyScalar(k); wr.position.multiplyScalar(k);
@@ -210,36 +257,70 @@ function stretchArms(mesh, k) {
   g.computeBoundingSphere();
 }
 
-export function loadAvatarModel(url) {
+// kar csontokhoz tartozó súly csúcsonként (0..1)
+function armWeights(mesh, rig) {
+  const sb = mesh.skeleton.bones, armIdx = new Set();
+  for (const a of [rig.armA, rig.armB]) a.up.traverse(b => { if (b.isBone) armIdx.add(sb.indexOf(b)); });
+  const si = mesh.geometry.attributes.skinIndex, sw = mesh.geometry.attributes.skinWeight, n = si.count, out = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let w = 0; for (let j = 0; j < 4; j++) if (armIdx.has(si.getComponent(i, j))) w += sw.getComponent(i, j); out[i] = w; }
+  return out;
+}
+
+// key: 'player' | 'monster1' | 'monster2'
+export function loadAvatarModel(url, key = 'player') {
   return new Promise((resolve, reject) => {
     const manager = new THREE.LoadingManager();
     manager.setURLModifier(u => /\.tga$/i.test(u) ? BLANK_TGA : u);
     new ColladaLoader(manager).load(url, collada => {
-      const model = collada.scene;
-      let mesh = null; model.traverse(o => { if (o.isSkinnedMesh && !mesh) mesh = o; });
-      if (!mesh) { reject(new Error('nincs skinned mesh')); return; }
-      const colorData = buildColorData(mesh.geometry);
-      stretchArms(mesh, ARM_LEN);
-      // szem helye modell-térben (Z-fel -> Y-fel: (x, z, -y))
-      const e = colorData.eyeCenter;
-      const eyeModel = new THREE.Vector3(e.x, e.z, -e.y);
-      model.scale.setScalar(MODEL_SCALE);
-      model.position.copy(eyeModel).multiplyScalar(-MODEL_SCALE);
-      const yawG = new THREE.Group(); yawG.rotation.y = Math.PI; // a modell +Z felé néz -> megfordítjuk
-      yawG.add(model);
-      const root = new THREE.Group(); root.add(yawG);
-      root.updateMatrixWorld(true);
-      // szem "horgony" a fej csontján (ehhez igazítjuk a kamerát)
-      const rig0 = findRig(root);
-      if (!rig0) { reject(new Error('nem található kar/fej a modellben')); return; }
-      const head = rig0.head;
-      head.userData.isHead = true;
-      const anchor = new THREE.Object3D(); anchor.name = 'eyeAnchor';
-      root.add(anchor); anchor.position.set(0, 0, 0); root.updateMatrixWorld(true);
-      if (head) head.attach(anchor);
-      sharedMat.mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: furTexture() });
-      template = { root, colorData };
-      resolve();
+      try {
+        const model = collada.scene;
+        let mesh = null; model.traverse(o => { if (o.isSkinnedMesh && !mesh) mesh = o; });
+        if (!mesh) { reject(new Error('nincs skinned mesh')); return; }
+        const monster = key !== 'player';
+        const rigRaw = findRig(model);
+        if (!rigRaw) { reject(new Error('nem található kar/fej a modellben')); return; }
+        let colorData, eyeModel;
+        if (!monster) {
+          colorData = buildColorData(mesh.geometry);
+          const e = colorData.eyeCenter;
+          eyeModel = new THREE.Vector3(e.x, e.z, -e.y);   // Z-fel -> Y-fel
+        } else {
+          colorData = buildMonsterColors(mesh, rigRaw, MONSTER_STYLE[key] || MONSTER_STYLE.monster1);
+          // szem: a fej csont fölött-előtt (a majomnál is kb. így van)
+          eyeModel = rigRaw.head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.11, 0.17));
+        }
+        stretchArms(mesh, ARM_LEN);
+        model.scale.setScalar(MODEL_SCALE);
+        model.position.copy(eyeModel).multiplyScalar(-MODEL_SCALE);
+        const yawG = new THREE.Group(); yawG.rotation.y = Math.PI; // a modell +Z felé néz -> megfordítjuk
+        yawG.add(model);
+        const root = new THREE.Group(); root.add(yawG);
+        root.updateMatrixWorld(true);
+        const rig0 = findRig(root);
+        const head = rig0.head;
+        const anchor = new THREE.Object3D(); anchor.name = 'eyeAnchor';
+        root.add(anchor); anchor.position.set(0, 0, 0); root.updateMatrixWorld(true);
+        head.attach(anchor);
+        // a törzs legalja (ez ér a földhöz): a legalacsonyabb nem-kar csúcs
+        const aw = armWeights(mesh, rig0), pos = mesh.geometry.attributes.position, si = mesh.geometry.attributes.skinIndex, sw = mesh.geometry.attributes.skinWeight;
+        const p = new THREE.Vector3(); let minY = Infinity, minI = -1;
+        for (let i = 0; i < pos.count; i++) {
+          if (aw[i] >= 0.5) continue;
+          p.fromBufferAttribute(pos, i); mesh.localToWorld(p);
+          if (p.y < minY) { minY = p.y; minI = i; }
+        }
+        const bottom = new THREE.Object3D(); bottom.name = 'bodyBottom';
+        root.add(bottom);
+        if (minI >= 0) {
+          p.fromBufferAttribute(pos, minI); mesh.localToWorld(p);
+          bottom.position.set(0, p.y, p.z);
+          let bb = 0, bw = -1; for (let j = 0; j < 4; j++) { const w = sw.getComponent(minI, j); if (w > bw) { bw = w; bb = si.getComponent(minI, j); } }
+          root.updateMatrixWorld(true);
+          mesh.skeleton.bones[bb].attach(bottom);
+        }
+        templates[key] = { root, colorData, drop: minY < Infinity ? -minY : 0.75, monster };
+        resolve();
+      } catch (e) { reject(e); }
     }, undefined, reject);
   });
 }
@@ -248,11 +329,11 @@ const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vect
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 const _S = new THREE.Vector3(), _E = new THREE.Vector3(), _W = new THREE.Vector3(), _T = new THREE.Vector3();
 
-// ujjak behajlítása (f: [hüvelyk, középső, kis] 0..1), a tenyér felé
+// ujjak behajlítása (f: [hüvelyk, középső, kis] 0..1); a 4. (5.) ujj a kisujj értékét kapja
 const _qc = new THREE.Quaternion();
 function curlFingers(arm, f) {
   arm.fingers.forEach((ch, i) => {
-    const a = Math.min(1, Math.max(0, f[i] || 0)) * (i === 0 ? 0.75 : 1.2);
+    const a = Math.min(1, Math.max(0, f[Math.min(i, 2)] || 0)) * (i === 0 ? 0.75 : 1.2);
     ch.forEach((b, j) => {
       b.quaternion.copy(arm.fingerBind[i][j]);
       if (a > 1e-3) b.quaternion.multiply(_qc.setFromAxisAngle(arm.curlAxes[i][j], a));
@@ -269,20 +350,43 @@ function rotateBoneWorld(bone, from, to) {
   bone.updateMatrixWorld(true);
 }
 
+// karmolás nyom textúra
+let scratchTex = null, shotTex = null;
+function getScratchTex() {
+  if (scratchTex) return scratchTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.lineCap = 'round';
+  for (let i = 0; i < 3; i++) {
+    const x0 = 30 + i * 26, y0 = 18 + i * 4;
+    g.strokeStyle = 'rgba(70,0,0,0.9)'; g.lineWidth = 11; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(x0 + 18, 64, x0 + 10, 112 - i * 6); g.stroke();
+    g.strokeStyle = 'rgba(190,10,15,1)'; g.lineWidth = 6; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(x0 + 18, 64, x0 + 10, 112 - i * 6); g.stroke();
+  }
+  scratchTex = new THREE.CanvasTexture(c); scratchTex.colorSpace = THREE.SRGBColorSpace; return scratchTex;
+}
+function getShotTex() {
+  if (shotTex) return shotTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  gr.addColorStop(0, 'rgba(30,0,0,1)'); gr.addColorStop(0.35, 'rgba(150,5,10,1)'); gr.addColorStop(1, 'rgba(150,5,10,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  shotTex = new THREE.CanvasTexture(c); shotTex.colorSpace = THREE.SRGBColorSpace; return shotTex;
+}
+const decalGeo = new THREE.PlaneGeometry(1, 1);
+
 // ------------------------------------------------------------
 //  egy karakter példány
 // ------------------------------------------------------------
-export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) {
+export function createAvatar(colorHex, { layer = 0, firstPerson = false, model = 'player' } = {}) {
+  const template = templates[model] || templates.player;
   if (!template) return null;
   const root = SkeletonUtils.clone(template.root);
   let mesh = null; root.traverse(o => { if (o.isSkinnedMesh) mesh = o; });
-  // saját szín puffer (a geometria többi része közös)
   const src = mesh.geometry, geo = new THREE.BufferGeometry();
   for (const k of Object.keys(src.attributes)) if (k !== 'color') geo.setAttribute(k, src.attributes[k]);
+  const rigFP = findRig(root);
   if (firstPerson) {
-    // belső nézet: csak a karok és a kezek látszanak (a test/fej nem takarja a kilátást)
-    // kar csúcs = amit főleg a kar csontjai (felkar, alkar, csukló, ujjak) mozgatnak
-    const rigFP = findRig(root), sb = mesh.skeleton.bones, armIdx = new Set();
+    // belső nézet: csak a karok és a kezek látszanak
+    const sb = mesh.skeleton.bones, armIdx = new Set();
     for (const a of [rigFP.armA, rigFP.armB]) a.up.traverse(b => { if (b.isBone) armIdx.add(sb.indexOf(b)); });
     const si = src.attributes.skinIndex, sw = src.attributes.skinWeight, nV = si.count, m = new Uint8Array(nV);
     for (let i = 0; i < nV; i++) {
@@ -299,68 +403,58 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
   } else if (src.index) geo.setIndex(src.index);
   const colAttr = new THREE.BufferAttribute(new Float32Array(template.colorData.n * 3), 3);
   geo.setAttribute('color', colAttr);
-  mesh.geometry = geo; mesh.material = sharedMat.mat; mesh.frustumCulled = false;
+  mesh.geometry = geo; mesh.material = getSharedMat(); mesh.frustumCulled = false;
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50); // (sugárvetéshez: mindig átengedi)
   root.traverse(o => o.layers.set(layer));
 
-  const bone = name => root.getObjectByName(name);
   const bones = []; root.traverse(o => { if (o.isBone) bones.push(o); });
   const bind = bones.map(b => b.quaternion.clone());
-  const rig = findRig(root);
-  const head = rig.head, anchor = root.getObjectByName('eyeAnchor');
+  const rig = rigFP;
+  const head = rig.head, anchor = root.getObjectByName('eyeAnchor'), bottomMark = root.getObjectByName('bodyBottom');
   root.updateMatrixWorld(true);
-  const headBindRel = head.getWorldQuaternion(new THREE.Quaternion()); // root azonos állásban
-  // karok: melyik van bal oldalon?
+  const headBindRel = head.getWorldQuaternion(new THREE.Quaternion());
   const armA = { ...rig.armA }, armB = { ...rig.armB };
   const ax = root.worldToLocal(armA.up.getWorldPosition(new THREE.Vector3())).x;
   const left = ax < 0 ? armA : armB, right = ax < 0 ? armB : armA;
   left.side = -1; right.side = 1;
 
   // ---- kéz kalibráció (nyugalmi pózban, root = identitás) ----
-  // WebXR grip tér: -Z a hüvelykujj felé, +Y a kar (könyök) felé,
-  // jobb kéz kézfeje +X, bal kéz kézfeje -X felé néz.
   for (const arm of [left, right]) {
-    // (a hosszabb kar már a modellbe van "sütve", lásd stretchArms) + kisebb kézfej
     arm.loPos0 = arm.lo.position.clone(); arm.wrPos0 = arm.wr.position.clone();
-    arm.wr.scale.setScalar(HAND_SCALE);
-    const palm = arm.wr.children.find(c => c.isBone);
-    const chainOf = r => { const b = r.children.find(c => c.isBone); return [r, b, b.children.find(c => c.isBone)]; };
-    arm.fingers = palm ? palm.children.filter(c => c.isBone).slice(0, 3).map(chainOf) : []; // [hüvelyk, középső, kis]
+    if (arm.palm) arm.wr.scale.setScalar(HAND_SCALE);   // (a fegyver cső marad eredeti méretű)
+    const palm = arm.palm;
+    arm.fingers = palm ? kidsOf(palm).slice(0, 5).map(chainOf) : [];
     arm.fingerBind = arm.fingers.map(ch => ch.map(b => b.quaternion.clone()));
     root.updateMatrixWorld(true);
     const W = arm.wr.getWorldPosition(new THREE.Vector3());
     const El = arm.lo.getWorldPosition(new THREE.Vector3());
-    const tipOf = ch => ch[2].localToWorld(ch[2].position.clone().normalize().multiplyScalar(0.025));
+    const last = ch => ch[ch.length - 1];
+    const tipOf = (ch, d = 0.025) => { const b = last(ch); return b.localToWorld(b.position.clone().normalize().multiplyScalar(d)); };
     const thumbTip = arm.fingers[0] ? tipOf(arm.fingers[0]) : W.clone().add(new THREE.Vector3(0, 0, -1));
-    // grip tengelyek a modellen: +Y = a kar felé (csukló -> könyök), -Z = a hüvelykujj felé
     const Y = new THREE.Vector3().subVectors(El, W).normalize();
     const Z = new THREE.Vector3().subVectors(W, thumbTip);
     Z.addScaledVector(Y, -Z.dot(Y)).normalize();
     const X = new THREE.Vector3().crossVectors(Y, Z).normalize();
     arm.basisInv = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)).invert();
     arm.wrRest = arm.wr.getWorldQuaternion(new THREE.Quaternion());
-    // tenyér iránya (grip szabvány: jobb kéz kézfeje +X -> tenyér -X; bal kéz fordítva)
     const palmDir = X.clone().multiplyScalar(arm.side > 0 ? -1 : 1);
-    // minden ujjízhez: a hajlítás tengelye úgy, hogy az ujj a TENYÉR felé hajoljon be
     arm.curlAxes = arm.fingers.map(ch => ch.map((b, j) => {
       const p0 = b.getWorldPosition(new THREE.Vector3());
-      const p1 = j < 2 ? ch[j + 1].getWorldPosition(new THREE.Vector3()) : tipOf(ch);
+      const p1 = j < ch.length - 1 ? ch[j + 1].getWorldPosition(new THREE.Vector3()) : tipOf(ch);
       const dir = p1.sub(p0).normalize();
       const axW = new THREE.Vector3().crossVectors(dir, palmDir);
       if (axW.lengthSq() < 1e-8) axW.copy(X); axW.normalize();
       return axW.applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert());
     }));
-    // nyitott ujjhegyek (ujj-hitboxokhoz)
-    const tipsOpen = arm.fingers.map(ch => ch[2].localToWorld(ch[2].position.clone().normalize().multiplyScalar(0.012)));
-    // ököl közepe behajlított ujjakkal (ide kerül a kontroller markolata)
+    const tipsOpen = arm.fingers.map(ch => tipOf(ch, 0.012));
     curlFingers(arm, [0.8, 1, 1]); root.updateMatrixWorld(true);
     const fist = new THREE.Vector3(); let cnt = 0;
     for (const ch of arm.fingers.slice(1)) for (const b of ch) { fist.add(b.getWorldPosition(_v2)); cnt++; }
     if (cnt) fist.divideScalar(cnt); else fist.copy(W);
     arm.fingers.forEach((ch, i) => ch.forEach((b, j) => b.quaternion.copy(arm.fingerBind[i][j])));
     root.updateMatrixWorld(true);
-    // ujjhegyek a kézfej közepéhez képest, a kontroller (grip) terében: [hüvelyk, középső, kis]
     arm.probeLocal = tipsOpen.map(t => t.sub(fist).applyQuaternion(arm.basisInv));
-    arm.gripLocal = fist.sub(W).applyQuaternion(arm.wrRest.clone().invert()); // csukló -> ököl, a csukló terében
+    arm.gripLocal = fist.sub(W).applyQuaternion(arm.wrRest.clone().invert());
   }
 
   let yaw = 0, firstUpdate = true;
@@ -368,7 +462,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
   function setColor(hex) {
     const cd = template.colorData, c = new THREE.Color(hex), a = colAttr.array;
     for (let i = 0; i < cd.n; i++) {
-      const f = cd.fur[i], s = cd.shade[i];
+      const f = template.monster ? 0 : cd.fur[i], s = cd.shade[i];
       a[i * 3] = (cd.fixed[i * 3] * (1 - f) + c.r * f) * s;
       a[i * 3 + 1] = (cd.fixed[i * 3 + 1] * (1 - f) + c.g * f) * s;
       a[i * 3 + 2] = (cd.fixed[i * 3 + 2] * (1 - f) + c.b * f) * s;
@@ -378,11 +472,9 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
   setColor(colorHex);
 
   const _Qw = new THREE.Quaternion(), _Tw = new THREE.Vector3();
-  // hand: { p: Vector3 (markolat helye), q: Quaternion (markolat forgása) vagy null, f: [hüvelyk, középső, kis] 0..1 }
   function solveHand(arm, hand) {
     if (!hand || !hand.p) return;
     if (hand.q) {
-      // csukló forgatás = kontroller forgatás, a csukló helye úgy, hogy az ököl a markolatra essen
       _Qw.copy(hand.q).multiply(arm.basisInv).multiply(arm.wrRest);
       _Tw.copy(arm.gripLocal).applyQuaternion(_Qw);
       _Tw.subVectors(hand.p, _Tw);
@@ -391,19 +483,16 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
       arm.wr.quaternion.copy(_q3.multiply(_Qw));
       arm.wr.updateMatrixWorld(true);
     } else solveArm(arm, hand.p, false);
-    // ujjak
     curlFingers(arm, hand.f || [0, 0, 0]);
     arm.wr.updateMatrixWorld(true);
   }
 
   function solveArm(arm, target, exact) {
     if (!target) return;
-    // alaphossz vissza, aztán ha messzebb van a kéz, tovább nyúlik a kar
     arm.lo.position.copy(arm.loPos0); arm.wr.position.copy(arm.wrPos0);
     arm.up.updateMatrixWorld(true);
     arm.up.getWorldPosition(_S); arm.lo.getWorldPosition(_E); arm.wr.getWorldPosition(_W);
     let a = _S.distanceTo(_E), b = _E.distanceTo(_W);
-    // régi kliens: a csukló kicsit a kéz pont mögött legyen
     _T.copy(target); _v1.subVectors(_S, _T); const dl = _v1.length(); if (!exact && dl > 1e-4) _T.addScaledVector(_v1, 0.07 / dl);
     const n = _v2.subVectors(_T, _S); let d = n.length(); if (d < 1e-4) return; n.divideScalar(d);
     const reach = (a + b) * 0.97;
@@ -415,7 +504,6 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
       a *= s; b *= s;
     }
     d = Math.min(Math.max(d, 0.08), (a + b) * 0.999);
-    // könyök kifelé-hátra-le
     const pole = _v3.set(arm.side * 1.0, -0.45, 0.55).applyQuaternion(root.quaternion);
     pole.addScaledVector(n, -pole.dot(n));
     if (pole.lengthSq() < 1e-6) pole.set(arm.side, 0, 0); pole.normalize();
@@ -429,7 +517,6 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
 
   // headPos/headQuat: világ, lHand/rHand: { p, q, f } (vagy null)
   function update(headPos, headQuat, lHand, rHand, dt) {
-    // test elfordulása: követi a fejet, de késve (mint egy majom)
     _v1.set(0, 0, -1).applyQuaternion(headQuat); _v1.y = 0;
     if (_v1.lengthSq() > 1e-4) {
       const ty = Math.atan2(-_v1.x, -_v1.z);
@@ -445,15 +532,13 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
     for (const arm of [left, right]) { arm.lo.position.copy(arm.loPos0); arm.wr.position.copy(arm.wrPos0); }
     if (firstPerson) head.scale.setScalar(1);
     root.updateMatrixWorld(true);
-    // fej forgatás (korlátozva)
     _q1.copy(root.quaternion).invert().multiply(headQuat);
     const ang = 2 * Math.acos(Math.min(1, Math.abs(_q1.w)));
     if (ang > 1.25) _q1.slerp(_q2.identity(), 1 - 1.25 / ang);
-    _q2.copy(root.quaternion).multiply(_q1).multiply(headBindRel);   // cél világ-forgatás
+    _q2.copy(root.quaternion).multiply(_q1).multiply(headBindRel);
     head.parent.getWorldQuaternion(_q3).invert();
     head.quaternion.copy(_q3.multiply(_q2));
     head.updateMatrixWorld(true);
-    // szem a kamera helyére
     anchor.getWorldPosition(_v1);
     root.position.add(_v2.subVectors(headPos, _v1));
     root.updateMatrixWorld(true);
@@ -462,6 +547,130 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false } = {}) 
     if (firstPerson) { head.scale.setScalar(0.001); head.updateMatrixWorld(true); }
   }
 
+  // ---- test ütköző gömbök (karmolás / lövés / megfogás) ----
+  // gerinc csontok a mellkastól lefelé (csak amik közel vannak: a modell gyökér csontja a föld alatt van)
+  const spineBones = []; {
+    const c0 = rig.chest.getWorldPosition(new THREE.Vector3());
+    let b = rig.chest;
+    while (b && b.isBone && b.getWorldPosition(_v1).distanceTo(c0) < 0.45) { spineBones.push(b); b = b.parent; }
+  }
+  const sph = [];
+  function bodySpheres() {
+    let k = 0;
+    const put = (obj, r, up = 0) => { if (!sph[k]) sph[k] = { c: new THREE.Vector3(), r: 0 }; obj.getWorldPosition(sph[k].c); sph[k].c.y += up; sph[k].r = r; k++; };
+    put(head, 0.17, 0.08);
+    for (const b of spineBones) put(b, 0.22);
+    if (bottomMark) put(bottomMark, 0.2, 0.18);
+    sph.length = k;
+    return sph;
+  }
+  function bottomPos(out) { return bottomMark ? bottomMark.getWorldPosition(out) : out.copy(root.position).setY(root.position.y - template.drop); }
+
+  // ---- karmolás / lövés nyomok a testen ----
+  const marks = [];
+  const ray = new THREE.Raycaster(); ray.layers.set(layer);
+  function addMark(point, kind = 'c', seed = 0) {
+    // a legközelebbi test pont felé lövünk egy sugarat, hogy a nyom a bőrre kerüljön
+    const s = bodySpheres();
+    let best = s[0], bd = Infinity;
+    for (const o of s) { const d = o.c.distanceTo(point) - o.r; if (d < bd) { bd = d; best = o; } }
+    const n = _v1.subVectors(point, best.c); if (n.lengthSq() < 1e-6) n.set(0, 0, 1); n.normalize();
+    ray.set(_v2.copy(best.c).addScaledVector(n, 0.7), _v3.copy(n).negate()); ray.far = 1.4;
+    const hits = ray.intersectObject(mesh, false);
+    let pos = _v4.copy(best.c).addScaledVector(n, best.r), nrm = n.clone(), boneIdx = -1;
+    if (hits.length) {
+      pos.copy(hits[0].point);
+      if (hits[0].face) {
+        const sw = geo.attributes.skinWeight, si = geo.attributes.skinIndex, a = hits[0].face.a; let bw = -1;
+        for (let j = 0; j < 4; j++) { const w = sw.getComponent(a, j); if (w > bw) { bw = w; boneIdx = si.getComponent(a, j); } }
+      }
+    }
+    const tex = kind === 's' ? getShotTex() : getScratchTex();
+    const m = new THREE.Mesh(decalGeo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+    const size = kind === 's' ? 0.07 : 0.13;
+    m.scale.set(size, size, 1);
+    m.position.copy(pos).addScaledVector(nrm, 0.012);
+    m.lookAt(_v2.copy(m.position).add(nrm));
+    m.rotateZ((seed * 2.39996) % 6.283);
+    m.layers.set(layer);
+    m.updateMatrixWorld(true);   // (még nincs szülője: a pozíció világ koordináta)
+    const host = boneIdx >= 0 ? mesh.skeleton.bones[boneIdx] : best === s[0] ? head : (spineBones[0] || root);
+    host.attach(m);
+    marks.push(m);
+  }
+  function clearMarks() { for (const m of marks) { m.parent && m.parent.remove(m); m.material.dispose(); } marks.length = 0; }
+
+  // ---- szétszakadás: a mostani póz alapján 5 darab (fej, 2 kar, felső és alsó törzs) ----
+  function explode() {
+    root.updateMatrixWorld(true);
+    const sb = mesh.skeleton.bones, n = geo.attributes.position.count;
+    const grpOfBone = new Int8Array(sb.length); // 0 törzs, 1 fej, 2 bal kar, 3 jobb kar
+    head.traverse(b => { if (b.isBone) grpOfBone[sb.indexOf(b)] = 1; });
+    left.up.traverse(b => { if (b.isBone) grpOfBone[sb.indexOf(b)] = 2; });
+    right.up.traverse(b => { if (b.isBone) grpOfBone[sb.indexOf(b)] = 3; });
+    const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+    const wp = new Float32Array(n * 3), grp = new Int8Array(n);
+    const v = new THREE.Vector3(); let tMin = Infinity, tMax = -Infinity;
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(src.attributes.position, i);
+      mesh.applyBoneTransform(i, v); v.applyMatrix4(mesh.matrixWorld);
+      wp[i * 3] = v.x; wp[i * 3 + 1] = v.y; wp[i * 3 + 2] = v.z;
+      const acc = [0, 0, 0, 0];
+      for (let j = 0; j < 4; j++) acc[grpOfBone[si.getComponent(i, j)]] += sw.getComponent(i, j);
+      let g = 0; for (let q = 1; q < 4; q++) if (acc[q] > acc[g]) g = q;
+      grp[i] = g;
+      if (g === 0) { tMin = Math.min(tMin, v.y); tMax = Math.max(tMax, v.y); }
+    }
+    const mid = (tMin + tMax) / 2;
+    for (let i = 0; i < n; i++) if (grp[i] === 0 && wp[i * 3 + 1] > mid) grp[i] = 4; // 4 = felső törzs
+    const idx = geo.index, tri = idx ? idx.count / 3 : n / 3;
+    const lists = [[], [], [], [], []];
+    for (let t = 0; t < tri; t++) {
+      const a = idx ? idx.getX(t * 3) : t * 3, b = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, c = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+      const g = grp[a] === grp[b] || grp[a] === grp[c] ? grp[a] : grp[b];
+      lists[g].push(a, b, c);
+    }
+    const kinds = ['lower', 'head', 'armL', 'armR', 'upper'];
+    const pieces = [];
+    const ca = colAttr.array;
+    lists.forEach((L, g) => {
+      if (L.length < 9) return;
+      const P = new Float32Array(L.length * 3), Cc = new Float32Array(L.length * 3);
+      const cen = new THREE.Vector3();
+      for (let k = 0; k < L.length; k++) { const i = L[k]; cen.x += wp[i * 3]; cen.y += wp[i * 3 + 1]; cen.z += wp[i * 3 + 2]; }
+      cen.divideScalar(L.length);
+      let rad = 0;
+      for (let k = 0; k < L.length; k++) {
+        const i = L[k];
+        P[k * 3] = wp[i * 3] - cen.x; P[k * 3 + 1] = wp[i * 3 + 1] - cen.y; P[k * 3 + 2] = wp[i * 3 + 2] - cen.z;
+        rad = Math.max(rad, Math.hypot(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]));
+        Cc[k * 3] = ca[i * 3]; Cc[k * 3 + 1] = ca[i * 3 + 1]; Cc[k * 3 + 2] = ca[i * 3 + 2];
+      }
+      const pg = new THREE.BufferGeometry();
+      pg.setAttribute('position', new THREE.BufferAttribute(P, 3));
+      pg.setAttribute('color', new THREE.BufferAttribute(Cc, 3));
+      pg.computeVertexNormals();
+      const pm = new THREE.Mesh(pg, goreMaterial);
+      pm.position.copy(cen);
+      pieces.push({ mesh: pm, kind: kinds[g], radius: rad });
+    });
+    return pieces;
+  }
+
+  // (a geometria pufferei közösek a többi karakterrel, ezért azokat nem töröljük)
+  function dispose() { clearMarks(); }
+
+  // kéz nélküli kar = fegyver: a cső vége és iránya
+  const hasHand = { left: !!left.palm, right: !!right.palm };
+  const gunChain = { left: left.palm ? null : chainOf(left.wr), right: right.palm ? null : chainOf(right.wr) };
+  function gunTip(side, outPos, outDir) {
+    const ch = gunChain[side]; if (!ch || ch.length < 2) return false;
+    const a = ch[ch.length - 2].getWorldPosition(_v3), b = ch[ch.length - 1].getWorldPosition(outPos);
+    outDir.subVectors(b, a).normalize();
+    outPos.addScaledVector(outDir, 0.04);
+    return true;
+  }
+
   const fingerProbes = { left: left.probeLocal, right: right.probeLocal };
-  return { root, setColor, update, fingerProbes };
+  return { root, setColor, update, fingerProbes, bodySpheres, bottomPos, addMark, clearMarks, explode, dispose, model, monster: template.monster, drop: template.drop, hasHand, gunTip };
 }
