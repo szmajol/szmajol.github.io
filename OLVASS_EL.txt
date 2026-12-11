@@ -100,6 +100,42 @@ LÁDA, PIRULA, SZÖRNYEK
 - (v12) A lövős szörny falat mászik: a kéz megfogja a falat (a plafont is).
   Ha a MARKOLAT gombot nyomva tartod, akkor gyors rántásra sem enged el.
 
+EGY LINK, AUTOMATIKUS FRISSÍTÉS (v16-tól)
+-----------------------------------------
+- A játék mindig ezen a linken van: https://szmajol.github.io/
+  (nem kell többé ?v=szám a végére).
+- Az index.html és az sw.js ettől kezdve nem változik. Frissítéskor csak
+  a megváltozott játék fájlokat kell feltölteni (pl. main.js), és a
+  következő megnyitáskor mindenkinél magától az új verzió töltődik be.
+- Ha a játék épp nyitva van, egy újratöltés kell hozzá.
+- Az indító képernyő alján látod, melyik verzió fut.
+
+JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
+---------------------------
+- Az előtérben a régi PVP ajtó helyén most GAME ajtó van. Besétálsz,
+  és átdob a JÁTÉK VÁRÓBA (ugyanabban a szobakódban maradsz).
+- A váróban a LOBBY ajtón ugyanígy visszajutsz az előtérbe.
+- A váróban is van gép: azzal más kódú szobába is be tudsz lépni
+  (ugyanaz a menü, mint a lobbyban).
+- Szavazó fal: ha nem megy játék, 25 mp-ig szavazni lehet:
+  PVP vagy HIDE AND SEEK (a gombot kézzel nyomd meg). Utána 15 mp-ig
+  pályát lehet szavazni (most egy pálya van: LABOR).
+  Amíg megy egy játék, a falon nincs semmi.
+- A játék a váróban lévő játékosokkal indul, mindenkit a pálya egy
+  véletlen pontjára dob. Mindenki az alap játékos modellel kezd.
+- A játéknak akkor van vége, ha lejárt az idő, vagy már csak egy ember
+  él. Aki meghal, visszakerül a váróba.
+- PVP (15 perc): mindenki mellett van egy láda, benne a pirula.
+  Megeszed (B/Y gomb) és szörnnyé válsz, vagy kézcsapással ütsz
+  (4 ütés = halál). Aki utolsónak marad, nyer.
+- HIDE AND SEEK (3 perc): egy véletlen játékos véletlen szörnnyé változik
+  (karmos vagy lövöldözős). Az első 15 mp-ben vakon áll, közben a többiek
+  elbújnak, utána levadássza őket. Ha mindenkit megöl, a szörny nyer;
+  ha lejár az idő, a bújók.
+- A játék végén mindenki visszakerül a váróba, és új szavazás indul.
+- A pálya a küldött Minecraft térképből készült, a játék grafikájával:
+  koszos, penészes, véres falak, villogó és kiégett lámpák.
+
 HANG CSEVEGÉS (v12)
 -------------------
 - A kezdő képernyőn nyomd meg a MIKROFON ENGEDÉLYEZÉSE gombot (vagy a VR

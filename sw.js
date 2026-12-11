@@ -1,8 +1,8 @@
 // Service worker: elmenti a játék fájljait, hogy gyorsabban induljon
-const CACHE = 'lablobby-v13';
+const CACHE = 'lablobby'; // fix név: ezt a fájlt soha nem kell cserélni, a fájlok mindig a netről frissülnek
 const FILES = [
   './sounds/key1.mp3', './sounds/key2.mp3', './sounds/tear1.mp3', './sounds/tear2.mp3',
-  './', './index.html', './main.js', './avatar.js', './textures.js', './manifest.webmanifest', './models/player.dae', './player.dae', './models/monster1.dae', './monster1.dae', './models/monster2.dae', './monster2.dae',
+  './', './index.html', './main.js', './avatar.js', './textures.js', './gamemap.js', './map1.js', './manifest.webmanifest', './models/player.dae', './player.dae', './models/monster1.dae', './monster1.dae', './models/monster2.dae', './monster2.dae',
   './icons/icon-192.png', './icons/icon-512.png',
   'https://unpkg.com/three@0.160.0/build/three.module.js',
   'https://unpkg.com/three@0.160.0/examples/jsm/loaders/ColladaLoader.js',
