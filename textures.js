@@ -172,8 +172,10 @@ export function warningSign(text1, text2) {
     g.fillStyle = '#151515'; g.fillRect(10, 10, w - 20, h - 20); g.fillStyle = '#e8b800'; g.fillRect(20, 20, w - 40, h - 40);
     g.fillStyle = '#151515'; g.beginPath(); g.moveTo(w / 2, 45); g.lineTo(w / 2 + 85, 190); g.lineTo(w / 2 - 85, 190); g.closePath(); g.fill();
     g.fillStyle = '#e8b800'; g.font = 'bold 100px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', w / 2, 140);
-    g.fillStyle = '#151515'; g.font = 'bold 44px sans-serif'; g.fillText(text1, w / 2, 250);
-    g.font = 'bold 28px sans-serif'; g.fillText(text2, w / 2, 310);
+    const fit = (t, px, y) => { let s = px; g.font = `bold ${s}px sans-serif`; while (s > 12 && g.measureText(t).width > w - 56) { s -= 2; g.font = `bold ${s}px sans-serif`; } g.fillText(t, w / 2, y); };
+    g.fillStyle = '#151515'; fit(text1, 44, 250);
+    const lines = String(text2).split('\n');
+    lines.forEach((t, i) => fit(t, lines.length > 1 ? 30 : 28, lines.length > 1 ? 296 + i * 38 : 310));
     // kopott, koszos
     for (let i = 0; i < 6; i++) blot(g, r() * w, r() * h, 30 + r() * 70, '70,55,20', 0.35);
     for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(60,50,20,${r() * 0.4})`; g.fillRect(r() * w, r() * h, 2, 2); }

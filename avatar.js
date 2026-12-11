@@ -28,10 +28,10 @@ export const MONSTER_STYLE = {
   // beteges, sápadt, rothadó bőr; sötét, véres karmok; sötét vörös száj
   monster1: {
     body: 0xb2ac98, forearm: 0x9c937e, claw: 0x2b1b14, nail: 0x150d0a, spike: 0x7e6e50, head: 0xb8b09c,
-    mouth: 0x2e0204, teeth: 0xcfc29a, teethBones: [], dirty: true, scary: 1,
+    mouth: 0x2e0204, teeth: 0xcfc29a, teethBones: [], dirty: true, scary: 1, clawFix: 'twist',
   },
   monster2: { body: 0xa3a794, forearm: 0x6e0b0b, claw: 0x1f1611, spike: 0x6e5e44, head: 0xaaab98, mouth: 0x2e0204, dirty: true, scary: 1 },
-  monster3: { body: 0xaaa190, forearm: 0x8e8474, claw: 0x23170f, spike: 0x5e1010, head: 0xb0a694, ear: 0x6a0e10, mouth: 0x2e0204, dirty: true, scary: 1, fingerBasis: true,
+  monster3: { body: 0xaaa190, forearm: 0x8e8474, claw: 0x23170f, spike: 0x5e1010, head: 0xb0a694, ear: 0x6a0e10, mouth: 0x2e0204, dirty: true, scary: 1, fingerBasis: true, clawFix: 'hand',
     boneCat: { internal27: 'ear', internal33: 'ear' } },
 };export const PART_BIT = { head: 1, armL: 2, armR: 4 };
 
@@ -529,6 +529,31 @@ const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vect
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 const _S = new THREE.Vector3(), _E = new THREE.Vector3(), _W = new THREE.Vector3(), _T = new THREE.Vector3();
 
+// a karmok görbülete a hálóból (nyugalmi póz): ujjanként A = a tőtől a hegyig mutató irány, H = amerre a karom hegye görbül
+function clawInfo(mesh, fingers) {
+  const sb = mesh.skeleton.bones, si = mesh.geometry.attributes.skinIndex, sw = mesh.geometry.attributes.skinWeight, n = si.count;
+  const b2f = new Map(); fingers.forEach((ch, fi) => ch[0].traverse(b => { if (b.isBone) b2f.set(sb.indexOf(b), fi); }));
+  const pts = fingers.map(() => []), tmp = new THREE.Vector3(), w = new Float32Array(fingers.length);
+  for (let i = 0; i < n; i++) {
+    w.fill(0);
+    for (let j = 0; j < 4; j++) { const fi = b2f.get(si.getComponent(i, j)); if (fi !== undefined) w[fi] += sw.getComponent(i, j); }
+    let bi = -1, bw = 0.6; for (let k = 0; k < w.length; k++) if (w[k] >= bw) { bw = w[k]; bi = k; }
+    if (bi < 0) continue;
+    mesh.getVertexPosition(i, tmp); mesh.localToWorld(tmp); pts[bi].push(tmp.clone());
+  }
+  return fingers.map((ch, fi) => {
+    const P = pts[fi]; if (P.length < 20) return null;
+    const base = ch[0].getWorldPosition(new THREE.Vector3());
+    let far = null, fd = -1; for (const p of P) { const d = p.distanceTo(base); if (d > fd) { fd = d; far = p; } }
+    const mid = new THREE.Vector3(); let nm = 0;
+    for (const p of P) { const d = p.distanceTo(base); if (d > fd * 0.35 && d < fd * 0.65) { mid.add(p); nm++; } }
+    if (!nm) return null; mid.divideScalar(nm);
+    const A = far.clone().sub(base).normalize();
+    const H = far.clone().sub(mid).normalize().sub(mid.clone().sub(base).normalize());
+    H.addScaledVector(A, -H.dot(A));
+    return { A, H: H.lengthSq() > 0.01 ? H.normalize() : null };
+  });
+}
 // ujjak behajlítása (f: [hüvelyk, középső, kis] 0..1); a 4. (5.) ujj a kisujj értékét kapja
 const _qc = new THREE.Quaternion();
 function curlFingers(arm, f) {
@@ -640,6 +665,8 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
       if (ti) arm.fingers.unshift(arm.fingers.splice(ti, 1)[0]);
     }
     arm.fingerBind = arm.fingers.map(ch => ch.map(b => b.quaternion.clone()));
+    const clawFix = (MONSTER_STYLE[model] || {}).clawFix;
+    if (clawFix && arm.fingers.length) arm.claws = clawInfo(mesh, arm.fingers);
     const thumbTip = arm.fingers[0] ? tipOf(arm.fingers[0]) : W.clone().add(new THREE.Vector3(0, 0, -1));
     const Y = new THREE.Vector3().subVectors(El, W).normalize();
     const Z = new THREE.Vector3().subVectors(W, thumbTip);
@@ -655,9 +682,29 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
         Z.crossVectors(X, Y).normalize();
       }
     }
+    let palmDir = X.clone().multiplyScalar(arm.side > 0 ? -1 : 1);
+    if (clawFix && arm.claws) {
+      // 'hand' (3-as szörny): a tenyér = amerre a karmok görbülnek -> ez kerül lefelé (a kontroller alja felé)
+      if (clawFix === 'hand') {
+        const Pm = new THREE.Vector3(); for (const c of arm.claws) if (c && c.H) Pm.add(c.H);
+        Pm.addScaledVector(Y, -Pm.dot(Y));
+        if (Pm.lengthSq() > 1e-8) { Z.copy(Pm.normalize()); X.crossVectors(Y, Z).normalize(); palmDir = Z.clone(); }
+      }
+      // minden ujjat a saját tengelye körül úgy fordítunk, hogy a karma a tenyér felé görbüljön
+      arm.fingers.forEach((ch, i) => {
+        const c = arm.claws[i]; if (!c || !c.H) return;
+        const T = palmDir.clone().addScaledVector(c.A, -palmDir.dot(c.A)); if (T.lengthSq() < 1e-6) return; T.normalize();
+        const ang = Math.atan2(c.A.dot(new THREE.Vector3().crossVectors(c.H, T)), c.H.dot(T));
+        if (Math.abs(ang) < 0.15) return;
+        const b0 = ch[0], qW = b0.getWorldQuaternion(new THREE.Quaternion());
+        qW.premultiply(new THREE.Quaternion().setFromAxisAngle(c.A, ang));
+        b0.quaternion.copy(b0.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(qW));
+        root.updateMatrixWorld(true);
+      });
+      arm.fingerBind = arm.fingers.map(ch => ch.map(b => b.quaternion.clone()));
+    }
     arm.basisInv = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)).invert();
     arm.wrRest = arm.wr.getWorldQuaternion(new THREE.Quaternion());
-    const palmDir = X.clone().multiplyScalar(arm.side > 0 ? -1 : 1);
     arm.curlAxes = arm.fingers.map(ch => ch.map((b, j) => {
       const p0 = b.getWorldPosition(new THREE.Vector3());
       const p1 = j < ch.length - 1 ? ch[j + 1].getWorldPosition(new THREE.Vector3()) : tipOf(ch);

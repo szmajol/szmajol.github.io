@@ -205,6 +205,30 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v36-BAN
+------------
+- Javítva: játék végén néha 1 játékos a lobbyba került a játék váró helyett. Ez az volt, aki
+  közvetlenül a játék vége előtt halt meg (pl. az utolsó lövésnél): mire újraéledt, a játék
+  már véget ért. Most aki a játékban halt meg, mindig a játék váróba éled újra.
+- Fal: a kéz többé nem tapad hozzá magától (erős lökésnél sem), csak csúszik rajta.
+  Ha a falnál nyomva tartod a RAVASZT ("set cut" / "use active tool"), belekapaszkodsz;
+  elengedve elenged. PC-n a ravasz a BAL KLIKK. (A padló ugyanúgy működik, mint eddig;
+  a 2-es lövős szörny falmászása nem változott.)
+
+ÚJ A v35-BEN
+------------
+- 3-as szörny keze: a karmok a kézfej teteje felé görbültek (ezért álltak felfelé). Most a kéz
+  át van fordítva: a karmok alapból lefelé állnak, és lefelé / befelé hajlanak.
+- 1-es szörny: két ujj karma oldalra / kifelé görbült. Ezek az ujjak most a saját tengelyük
+  körül el vannak forgatva, így mind a 4 karom a tenyér felé néz és befelé hajlik.
+  (A karmok irányát a játék a modell hálójából számolja ki.)
+- Koszosabb LABOR pálya: sokkal több vér, kéznyom, karmolás a falakon, penész, kosz,
+  vonszolás nyomok, kiömlött zöld / sárga / lila vegyszer tócsák.
+- Figyelmeztető táblák a falakon: "NUKLEÁRIS SUGÁRFERTŐZŐ ANYAG", "GROX RAKÉTA ÜZEMANYAG",
+  és néhány helyen "BIOLÓGIAI ANYAG".
+- Szétszórt, szakadt (néha véres) papírok, iratszekrények kihúzott fiókokkal (papírral bennük,
+  rá lehet mászni), kanyargó kábeldarabok a padlón.
+
 ÚJ A v34-BEN
 ------------
 - A LABOR pályán 6 feljáró (rámpa) vezet fel a 3 m magas teraszokra, a pálya különböző

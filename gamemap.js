@@ -5,7 +5,7 @@
 //  - vér, kosz, penész foltok
 // ============================================================
 import * as THREE from 'three';
-import { rng, wallTexture, floorTexture, ceilingTexture } from './textures.js';
+import { rng, wallTexture, floorTexture, ceilingTexture, warningSign } from './textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const B36 = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -119,6 +119,46 @@ function splatTex(seed, kind) {
     } else if (kind === 'smear') {
       g.strokeStyle = 'rgba(100,5,7,0.75)'; g.lineCap = 'round';
       for (let k = 0; k < 4; k++) { g.lineWidth = 10 + r() * 14; g.beginPath(); g.moveTo(30, 60 + k * 30); g.bezierCurveTo(90, 40 + k * 35 + r() * 30, 160, 80 + k * 30, 230, 70 + k * 30 + r() * 30); g.stroke(); }
+    } else if (kind === 'scratch') {
+      // karmolás nyomok: 3-4 mély, sötét barázda világos szélekkel
+      g.lineCap = 'round';
+      const n = 3 + (r() < 0.5 ? 1 : 0), ang = (r() - 0.5) * 0.6;
+      for (let k = 0; k < n; k++) {
+        const x0 = 70 + k * 34 + r() * 8, y0 = 30 + r() * 20, x1 = x0 + Math.sin(ang) * 180 + (r() - 0.5) * 20, y1 = 220 - r() * 25;
+        g.strokeStyle = 'rgba(25,20,16,0.9)'; g.lineWidth = 9 - k * 0.8; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2 + 14, (y0 + y1) / 2, x1, y1); g.stroke();
+        g.strokeStyle = 'rgba(220,215,200,0.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0 + 5, y0 + 3); g.quadraticCurveTo((x0 + x1) / 2 + 19, (y0 + y1) / 2, x1 + 4, y1 - 2); g.stroke();
+        if (r() < 0.5) { g.strokeStyle = 'rgba(110,8,8,0.7)'; g.lineWidth = 3; g.beginPath(); g.moveTo(x0, y0 + 10); g.quadraticCurveTo((x0 + x1) / 2 + 12, (y0 + y1) / 2, x1, y1 - 10); g.stroke(); }
+      }
+    } else if (kind === 'trail') {
+      // vonszolás nyoma: hosszú véres csík
+      g.lineCap = 'round';
+      for (let k = 0; k < 3; k++) { g.strokeStyle = `rgba(${80 + r() * 30 | 0},6,8,${0.35 + r() * 0.35})`; g.lineWidth = 18 + r() * 26; g.beginPath(); g.moveTo(10, 128 + (r() - 0.5) * 40); g.bezierCurveTo(90, 90 + r() * 80, 170, 90 + r() * 80, 246, 128 + (r() - 0.5) * 40); g.stroke(); }
+      for (let i = 0; i < 30; i++) { g.fillStyle = `rgba(70,6,6,${0.5 + r() * 0.4})`; g.beginPath(); g.arc(r() * w, 128 + (r() - 0.5) * 90, 1 + r() * 4, 0, 7); g.fill(); }
+    } else if (kind.startsWith('chem')) {
+      // kiömlött vegyszer: szabálytalan, fényes tócsa (zöld / sárga / lila)
+      const col = kind === 'chemG' ? [70, 230, 60] : kind === 'chemY' ? [225, 200, 40] : [170, 60, 220];
+      const cx = 128, cy = 128;
+      g.beginPath(); for (let a = 0; a <= 6.3; a += 0.25) { const d = 60 + r() * 45; g.lineTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.8); } g.closePath();
+      g.fillStyle = `rgba(${col[0] * 0.55 | 0},${col[1] * 0.55 | 0},${col[2] * 0.55 | 0},0.75)`; g.fill();
+      g.beginPath(); for (let a = 0; a <= 6.3; a += 0.3) { const d = 38 + r() * 30; g.lineTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.8); } g.closePath();
+      g.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},0.65)`; g.fill();
+      for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(cx + (r() - 0.5) * 220, cy + (r() - 0.5) * 190, 4 + r() * 12, 0, 7); g.fill(); }
+      blot(g, cx - 20, cy - 18, 30, '255,255,255', 0.35);
+    } else if (kind.startsWith('paper')) {
+      // szakadt, gyűrött papírlap (szöveg sorokkal), néha véres
+      const pts = [[30, 18], [226, 26], [232, 236], [24, 232]];
+      g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+      for (let k = 0; k < 4; k++) {
+        const a = pts[k], b = pts[(k + 1) % 4], torn = (kind === 'paperT' && k === 1) || r() < 0.25;
+        for (let t = 0.1; t <= 1.0001; t += 0.1) g.lineTo(a[0] + (b[0] - a[0]) * t + (torn ? (r() - 0.5) * 26 : 0), a[1] + (b[1] - a[1]) * t + (torn ? (r() - 0.5) * 26 : 0));
+      }
+      g.closePath(); g.fillStyle = '#e6e2d4'; g.fill();
+      g.save(); g.clip();
+      for (let y = 50; y < 220; y += 16) { g.fillStyle = 'rgba(40,40,60,0.55)'; g.fillRect(44, y, 60 + r() * 120, 3); }
+      for (let i = 0; i < 4; i++) blot(g, r() * w, r() * h, 30 + r() * 50, '120,100,60', 0.25);
+      g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 2; for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(r() * w, r() * h); g.lineTo(r() * w, r() * h); g.stroke(); }
+      if (kind === 'paperB') { blot(g, 150, 160, 50, '120,8,8', 0.85); for (let i = 0; i < 12; i++) { g.fillStyle = 'rgba(110,6,6,0.8)'; g.beginPath(); g.arc(150 + (r() - 0.5) * 140, 160 + (r() - 0.5) * 140, 2 + r() * 5, 0, 7); g.fill(); } }
+      g.restore();
     } else if (kind === 'mold') {
       for (let i = 0; i < 500; i++) { const a = r() * 6.28, d = Math.pow(r(), 0.6) * 115; g.fillStyle = `rgba(${15 + r() * 30 | 0},${30 + r() * 35 | 0},${10 + r() * 15 | 0},${0.25 + r() * 0.6})`; g.beginPath(); g.arc(128 + Math.cos(a) * d, 128 + Math.sin(a) * d * 0.8, 1 + r() * 6, 0, 7); g.fill(); }
     } else { // dirt
@@ -524,6 +564,8 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
   // ---- extra hálók (egyben összevonva, a fényt objektumonként "sütjük" bele) ----
   const toG = p => [(p.x - origin.x) / S, (p.y - origin.y) / S + floorGY, (p.z - origin.z) / S];
   const xg = { wood: [], cable: [], grate: [], pillar: [], metal: [] };
+  const extraPapers = [];
+  const CABLE_COLS_F = [[0.10, 0.10, 0.10], [0.42, 0.07, 0.07], [0.08, 0.17, 0.38], [0.30, 0.28, 0.08], [0.12, 0.3, 0.1]];
   function bake(geo, list, tint = [1, 1, 1], at3 = null) {
     geo = geo.index ? geo.toNonIndexed() : geo;
     geo.computeBoundingBox(); const ctr = geo.boundingBox.getCenter(new THREE.Vector3());
@@ -554,6 +596,81 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
       const g = new THREE.BoxGeometry(0.11, b.h * S * 1.02, 0.03);
       g.rotateY(yaw); const off = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(sx * b.w * S);
       g.translate(base.x + off.x + nV.x * 0.055, base.y, base.z + off.z + nV.z * 0.055); bake(g, xg.wood, [0.8, 0.78, 0.74]);
+    }
+  }
+  // iratszekrények a falak mellett, kihúzott fiókokkal (ütközővel)
+  const cabinetCells = new Set();
+  {
+    const rampBox = ramps.map(rp => { const xs = rp.top.map(t => t[0]), zs = rp.top.map(t => t[1]); const L = rp.len || 9;
+      const x0 = Math.min(...xs) + Math.min(0, rp.d[0] * (L + 1)), x1 = Math.max(...xs) + Math.max(0, rp.d[0] * (L + 1)), z0 = Math.min(...zs) + Math.min(0, rp.d[1] * (L + 1)), z1 = Math.max(...zs) + Math.max(0, rp.d[1] * (L + 1));
+      return [x0 - 1, z0 - 1, x1 + 1, z1 + 1]; });
+    const free = (x, z, y0 = floorGY, y1 = floorGY + 3) => { for (let y = y0; y < y1; y++) if (at(x, y, z) !== 0) return false; return OPAQUE(at(x, y0 - 1, z)); };
+    const cands = [];
+    for (let gz = 2; gz < Z - 2; gz++) for (let gx = 2; gx < X - 2; gx++) {
+      if (!free(gx, gz)) continue;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (!OPAQUE(at(gx + dx, floorGY, gz + dz)) || !OPAQUE(at(gx + dx, floorGY + 2, gz + dz))) continue;
+        const px = -dz, pz = dx;   // a fal mentén
+        if (!(OPAQUE(at(gx + dx + px, floorGY, gz + dz + pz)) && OPAQUE(at(gx + dx - px, floorGY, gz + dz - pz)))) continue;   // ne ajtónyílásban
+        if (!(free(gx - dx, gz - dz) && free(gx - 2 * dx, gz - 2 * dz) && free(gx - 3 * dx, gz - 3 * dz) && free(gx + px, gz + pz) && free(gx - px, gz - pz))) continue;
+        if (rampBox.some(b => gx >= b[0] && gx <= b[2] && gz >= b[1] && gz <= b[3])) continue;
+        cands.push([gx, gz, dx, dz]);
+      }
+    }
+    cands.sort(() => R() - 0.5);
+    const picked = [];
+    for (const c of cands) { if (picked.length >= 14) break; if (picked.every(p => Math.abs(p[0] - c[0]) + Math.abs(p[1] - c[1]) > 9)) picked.push(c); }
+    for (const [gx, gz, dx, dz] of picked) {
+      cabinetCells.add(gx + ',' + gz);
+      const yaw = Math.atan2(-dx, -dz);                              // a fiókok a terem felé
+      const back = W(gx + 0.5 + dx * 0.5, floorGY, gz + 0.5 + dz * 0.5, new THREE.Vector3());
+      const fw = new THREE.Vector3(-dx, 0, -dz), side = new THREE.Vector3(-dz, 0, dx);
+      const Wc = 0.5, Dc = 0.46, Hc = 1.05 + R() * 0.25, nDr = 3 + (Hc > 1.2 ? 1 : 0);
+      const ctr = back.clone().addScaledVector(fw, Dc / 2 + 0.01); ctr.y += Hc / 2;
+      const tint = R() < 0.5 ? [0.42, 0.47, 0.42] : [0.5, 0.5, 0.48];
+      const body = new THREE.BoxGeometry(Wc, Hc, Dc); body.rotateY(yaw); body.translate(ctr.x, ctr.y, ctr.z);
+      bake(body, xg.metal, tint, toG(ctr.clone().addScaledVector(fw, 0.6)));
+      const bb = new THREE.Box3().setFromCenterAndSize(ctr, new THREE.Vector3(Math.abs(dx) ? Dc : Wc, Hc, Math.abs(dx) ? Wc : Dc)); colliders.push(bb);
+      for (let k = 0; k < nDr; k++) {
+        const dh = (Hc - 0.06) / nDr, y = back.y + 0.03 + dh * (k + 0.5), open = R() < 0.45 ? 0.18 + R() * 0.2 : 0;
+        const c = back.clone().addScaledVector(fw, Dc + 0.012 + open - (open ? Dc * 0.5 : 0)); c.y = y;
+        if (open) {
+          // kihúzott fiók: alja, két oldala, eleje (belül sötét), benne papírok
+          const dd = Dc * 0.95, bw = Wc * 0.88;
+          const mk = (sx, sy, sz, off, col) => { const g = new THREE.BoxGeometry(sx, sy, sz); g.rotateY(yaw); const p = c.clone().add(off); g.translate(p.x, p.y, p.z); bake(g, xg.metal, col, toG(ctr.clone().addScaledVector(fw, 0.6))); };
+          const cc = back.clone().addScaledVector(fw, Dc + open - dd / 2); cc.y = y; c.copy(cc);
+          mk(bw, 0.02, dd, new THREE.Vector3(0, -dh * 0.4, 0), [0.15, 0.15, 0.14]);
+          mk(0.02, dh * 0.75, dd, side.clone().multiplyScalar(bw / 2).add(new THREE.Vector3(0, -dh * 0.05, 0)), tint);
+          mk(0.02, dh * 0.75, dd, side.clone().multiplyScalar(-bw / 2).add(new THREE.Vector3(0, -dh * 0.05, 0)), tint);
+          mk(Wc * 0.96, dh * 0.86, 0.025, fw.clone().multiplyScalar(dd / 2), tint.map(v => v * 1.1));
+          mk(bw * 0.9, dh * 0.5, dd * 0.8, new THREE.Vector3(0, -dh * 0.1, 0), [0.85, 0.83, 0.75]);      // papírköteg
+          const hb = new THREE.Box3().setFromCenterAndSize(c, new THREE.Vector3(Math.abs(dx) ? dd : bw, dh * 0.8, Math.abs(dx) ? bw : dd)); colliders.push(hb);
+          const hp = c.clone().addScaledVector(fw, dd / 2 + 0.02); const hg = new THREE.BoxGeometry(0.14, 0.025, 0.025); hg.rotateY(yaw); hg.translate(hp.x, hp.y, hp.z); bake(hg, xg.metal, [0.2, 0.2, 0.2], toG(ctr.clone().addScaledVector(fw, 0.6)));
+        } else {
+          const g = new THREE.BoxGeometry(Wc * 0.92, dh * 0.86, 0.02); g.rotateY(yaw); g.translate(c.x, c.y, c.z); bake(g, xg.metal, tint.map(v => v * 1.12), toG(ctr.clone().addScaledVector(fw, 0.6)));
+          const hp = c.clone().addScaledVector(fw, 0.02); const hg = new THREE.BoxGeometry(0.14, 0.025, 0.025); hg.rotateY(yaw); hg.translate(hp.x, hp.y, hp.z); bake(hg, xg.metal, [0.2, 0.2, 0.2], toG(ctr.clone().addScaledVector(fw, 0.6)));
+        }
+      }
+      // pár papír a szekrény előtt
+      for (let k = 0; k < 4; k++) puddleCells.length >= 0 && extraPapers.push([gx + 0.5 - dx * (1 + R() * 1.5) + (R() - 0.5) * 1.5, gz + 0.5 - dz * (1 + R() * 1.5) + (R() - 0.5) * 1.5]);
+    }
+  }
+  // kábeldarabok a padlón (szakadt, kanyargó vezetékek)
+  {
+    let nc = 0;
+    for (let tries = 0; tries < 600 && nc < 40; tries++) {
+      const gx = 2 + R() * (X - 4), gz = 2 + R() * (Z - 4), lv = R() < 0.8 ? floorGY : 6;
+      if (FULL(at(Math.floor(gx), lv, Math.floor(gz))) || !OPAQUE(at(Math.floor(gx), lv - 1, Math.floor(gz)))) continue;
+      const rad = 0.011 + R() * 0.009, pts = []; let x = gx, z = gz, a = R() * 6.28;
+      const len = 1.4 + R() * 3.2;
+      for (let s = 0; s < len; s += 0.25) {
+        if (FULL(at(Math.floor(x), lv, Math.floor(z))) || !OPAQUE(at(Math.floor(x), lv - 1, Math.floor(z)))) break;
+        pts.push(W(x, lv, z, new THREE.Vector3()).add(new THREE.Vector3(0, rad + 0.004, 0)));
+        a += (R() - 0.5) * 1.1; x += Math.cos(a) * 0.25 / S * S; z += Math.sin(a) * 0.25 / S * S;
+      }
+      if (pts.length < 4) continue;
+      bake(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 3, rad, 5, false), xg.cable, CABLE_COLS_F[(R() * CABLE_COLS_F.length) | 0], [gx, lv + 0.3, gz]);
+      nc++;
     }
   }
   // kerek oszlopok
@@ -759,29 +876,85 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
   }
 
   // ---- vér, kosz, penész matricák ----
-  const decalTex = { blood: [splatTex(11, 'blood'), splatTex(12, 'blood')], hand: [splatTex(13, 'hand')], smear: [splatTex(14, 'smear')], mold: [splatTex(15, 'mold'), splatTex(16, 'mold')], dirt: [splatTex(17, 'dirt')] };
+  const decalTex = { blood: [splatTex(11, 'blood'), splatTex(12, 'blood')], hand: [splatTex(13, 'hand')], smear: [splatTex(14, 'smear')], mold: [splatTex(15, 'mold'), splatTex(16, 'mold')], dirt: [splatTex(17, 'dirt'), splatTex(18, 'dirt')],
+    scratch: [splatTex(21, 'scratch'), splatTex(22, 'scratch')], trail: [splatTex(23, 'trail')], chem: [splatTex(24, 'chemG'), splatTex(25, 'chemY'), splatTex(26, 'chemP')],
+    paper: [splatTex(27, 'paper'), splatTex(28, 'paperT'), splatTex(29, 'paperB'), splatTex(30, 'paperT')] };
   const decalMats = new Map();
   const getDecalMat = (t, col) => { const k = t.uuid + col.getHexString(); if (!decalMats.has(k)) decalMats.set(k, new THREE.MeshBasicMaterial({ map: t, color: col, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); return decalMats.get(k); };
   const qCol = c => new THREE.Color(Math.round(c[0] * 6) / 6, Math.round(c[1] * 6) / 6, Math.round(c[2] * 6) / 6);
   const shuffled = faces.slice().sort(() => R() - 0.5);
-  // csak ritkán, pár helyen kis vérfoltok (mint Gillában), penész és kosz nincs
+  // koszos, véres labor: vér, kéznyomok, karmolások, penész, kosz, vonszolás nyomok, kiömlött vegyszerek
   let nd = 0;
   for (const f of shuffled) {
-    if (nd >= 75) break;
+    if (nd >= 300) break;
     const wallF = f.n[1] === 0, floorF = f.n[1] > 0;
     if (!wallF && !floorF) continue;
+    if (f.c[1] > Y - 6) continue;                                   // (a tetőre nem)
     const roll = R();
-    // pár helyen véres, pár helyen koszos (penész nincs)
-    const kind = roll < 0.42 ? 'dirt' : wallF ? (roll < 0.86 ? 'blood' : 'hand') : (roll < 0.85 ? 'blood' : 'smear');
+    const kind = wallF
+      ? (roll < 0.22 ? 'dirt' : roll < 0.45 ? 'blood' : roll < 0.55 ? 'hand' : roll < 0.75 ? 'scratch' : 'mold')
+      : (roll < 0.25 ? 'dirt' : roll < 0.5 ? 'blood' : roll < 0.6 ? 'smear' : roll < 0.72 ? 'trail' : roll < 0.88 ? 'chem' : 'mold');
     const list = decalTex[kind], t = list[(R() * list.length) | 0];
     lightAt(f.c[0] + f.n[0] * 0.3, f.c[1] + f.n[1] * 0.3, f.c[2] + f.n[2] * 0.3, L3);
-    const size = (kind === 'hand' ? 0.7 : kind === 'dirt' ? 1.6 + R() * 1.6 : 0.4 + R() * 0.7) * S;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(size * (kind === 'smear' ? 1.6 : 1), size), getDecalMat(t, qCol(L3)));
+    const size = (kind === 'hand' ? 0.7 : kind === 'dirt' ? 1.6 + R() * 1.6 : kind === 'mold' ? 1.0 + R() * 1.4 : kind === 'scratch' ? 0.8 + R() * 0.6
+      : kind === 'trail' ? 1.6 + R() * 1.8 : kind === 'chem' ? 1.0 + R() * 1.6 : 0.4 + R() * 0.7) * S;
+    const wide = kind === 'smear' ? 1.6 : kind === 'trail' ? 2.6 : 1;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(size * wide, size), getDecalMat(t, kind === 'chem' ? new THREE.Color(Math.min(1, L3[0] * 1.3 + 0.15), Math.min(1, L3[1] * 1.3 + 0.15), Math.min(1, L3[2] * 1.3 + 0.15)) : qCol(L3)));
     W(f.c[0] + (R() - 0.5) * 1.5 * (f.n[0] ? 0 : 1), f.c[1] + (wallF ? (R() - 0.5) * 1.2 : 0), f.c[2] + (R() - 0.5) * 1.5 * (f.n[2] ? 0 : 1), m.position);
     m.position.x += f.n[0] * 0.012; m.position.y += f.n[1] * 0.012; m.position.z += f.n[2] * 0.012;
     m.lookAt(m.position.clone().add(new THREE.Vector3(f.n[0], f.n[1], f.n[2])));
     if (!wallF) m.rotateZ(R() * 6.28);
+    else if (kind === 'scratch') m.rotateZ((R() - 0.5) * 0.9);
     group.add(m); nd++;
+  }
+  // szétszórt, szakadt papírok (kupacokban a padlón)
+  {
+    let np = 0;
+    for (const f of shuffled) {
+      if (np >= 34) break;
+      if (!(f.n[1] > 0) || f.c[1] > Y - 6 || R() < 0.6) continue;
+      lightAt(f.c[0], f.c[1] + 0.3, f.c[2], L3); const col = qCol([Math.min(1, L3[0] * 1.05), Math.min(1, L3[1] * 1.05), Math.min(1, L3[2] * 1.05)]);
+      const cnt = 3 + (R() * 8 | 0), cx = f.c[0] + (R() - 0.5), cz = f.c[2] + (R() - 0.5);
+      for (let k = 0; k < cnt; k++) {
+        const px = cx + (R() - 0.5) * 2.4, pz = cz + (R() - 0.5) * 2.4;
+        if (FULL(at(Math.floor(px), Math.round(f.c[1]), Math.floor(pz))) || !OPAQUE(at(Math.floor(px), Math.round(f.c[1]) - 1, Math.floor(pz)))) continue;
+        const t = decalTex.paper[(R() * decalTex.paper.length) | 0], sc = (0.22 + R() * 0.14) * (R() < 0.3 ? 0.6 : 1);
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(sc, sc * 1.25), getDecalMat(t, col));
+        W(px, f.c[1], pz, m.position); m.position.y += 0.006 + k * 0.0015;
+        m.rotation.x = -Math.PI / 2; m.rotation.z = R() * 6.28; group.add(m);
+      }
+      np++;
+    }
+    for (const [px, pz] of extraPapers) {
+      if (FULL(at(Math.floor(px), floorGY, Math.floor(pz))) || !OPAQUE(at(Math.floor(px), floorGY - 1, Math.floor(pz)))) continue;
+      lightAt(px, floorGY + 0.3, pz, L3);
+      const t = decalTex.paper[(R() * decalTex.paper.length) | 0], sc = 0.22 + R() * 0.12;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(sc, sc * 1.25), getDecalMat(t, qCol(L3)));
+      W(px, floorGY, pz, m.position); m.position.y += 0.007; m.rotation.x = -Math.PI / 2; m.rotation.z = R() * 6.28; group.add(m);
+    }
+  }
+  // figyelmeztető táblák a falakon (vegyes feliratokkal)
+  {
+    const SIGNS = [['VESZÉLY', 'NUKLEÁRIS SUGÁR-\nFERTŐZŐ ANYAG'], ['VESZÉLY', 'GROX RAKÉTA\nÜZEMANYAG'], ['VESZÉLY', 'BIOLÓGIAI ANYAG'], ['FIGYELEM', 'NUKLEÁRIS SUGÁR-\nFERTŐZŐ ANYAG'], ['TŰZVESZÉLY', 'GROX RAKÉTA\nÜZEMANYAG']];
+    const sTex = SIGNS.map(s => warningSign(s[0], s[1]));
+    const placed = [];
+    for (const f of shuffled) {
+      if (placed.length >= 16) break;
+      if (f.n[1] !== 0 || f.gi !== 0) continue;
+      const lvl = f.c[1] < 6 ? floorGY : 6, yy = lvl + 2.3;
+      if (Math.abs(f.c[1] - yy) > 1.6) continue;
+      const tx = f.n[0] ? 0 : 1, tz = f.n[0] ? 1 : 0;
+      let ok = true;
+      for (const du of [-0.85, 0, 0.85]) for (const dv of [-0.65, 0, 0.65]) {
+        const wx = f.c[0] - f.n[0] * 0.5 + tx * du, wz = f.c[2] - f.n[2] * 0.5 + tz * du, fx = f.c[0] + f.n[0] * 0.5 + tx * du, fz = f.c[2] + f.n[2] * 0.5 + tz * du;
+        if (!OPAQUE(at(Math.floor(wx), Math.floor(yy + dv), Math.floor(wz))) || FULL(at(Math.floor(fx), Math.floor(yy + dv), Math.floor(fz)))) { ok = false; break; }
+      }
+      if (!ok || placed.some(p => (p[0] - f.c[0]) ** 2 + (p[1] - f.c[2]) ** 2 + (p[2] - yy) ** 2 < 15 * 15)) continue;
+      lightAt(f.c[0] + f.n[0] * 0.6, yy, f.c[2] + f.n[2] * 0.6, L3);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.46), new THREE.MeshBasicMaterial({ map: sTex[placed.length % sTex.length], color: new THREE.Color(Math.max(0.45, L3[0]), Math.max(0.45, L3[1]), Math.max(0.45, L3[2])), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+      W(f.c[0] + f.n[0] * 0.03, yy, f.c[2] + f.n[2] * 0.03, m.position); m.lookAt(m.position.clone().add(new THREE.Vector3(f.n[0], 0, f.n[2]))); m.rotateZ((R() - 0.5) * 0.1);
+      group.add(m); placed.push([f.c[0], f.c[2], yy]);
+    }
   }
 
   // ---- statikus kis hálók összevonása anyagonként (kevesebb rajzolás a Questen) ----
@@ -806,6 +979,7 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
     const gy = floorGY;
     if (!OPAQUE(at(gx, gy - 1, gz))) continue;
     let free = true;
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) if (cabinetCells.has((gx + dx) + ',' + (gz + dz))) free = false;
     for (let dy = 0; dy < 4 && free; dy++) for (let dx = -1; dx <= 1 && free; dx++) for (let dz = -1; dz <= 1; dz++) if (at(gx + dx, gy + dy, gz + dz) !== 0) { free = false; break; }
     if (free) spawns.push(W(gx + 0.5, gy, gz + 0.5, new THREE.Vector3()));
   }

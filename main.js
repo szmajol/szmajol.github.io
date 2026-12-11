@@ -9,7 +9,7 @@ import { buildGameMap } from './gamemap.js';
 import { MAP1 } from './map1.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v34 – VR + PC';
+const GAME_VERSION = 'v36 – VR + PC';
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -1036,6 +1036,8 @@ function physicsStep(dt, inXR) {
             h.wallPush = Math.max((h.wallPush || 0) * Math.exp(-5 * dt), push);
             wallN.copy(h.normal); held = true; wallTouch++;
           }
+        } else if (Math.abs(h.normal.y) < 0.5 && !h.trig && me.form !== 2) {
+          h.touching = false;                                   // falon: a ravasz elengedésekor elenged
         } else {
         const relDist = climb ? (h.gripBtn ? 0.3 : 0.05) : RELEASE_DIST;
         // a lövős szörny: erős ellökésnél elengedi a falat (markolattal is) és elugrik
@@ -1070,7 +1072,8 @@ function physicsStep(dt, inXR) {
             skim = armBack < SKIM_ARM && into < hs * 2;   // (szinte függőleges zuhanásnál megtapad)
           }
         }
-        if (bestI >= 0 && (me.deskPushT > 0 || skim)) {
+        const wallSlide = bestI >= 0 && Math.abs(h.normal.y) < 0.5 && !h.trig && me.form !== 2;   // fal: ravasz nélkül nem tapad
+        if (bestI >= 0 && (me.deskPushT > 0 || skim || wallSlide)) {
           // PC lökés közben / gyors súrolásnál: nem ragad, csak a felszínen marad (nem megy a padló / fal alá)
           h.shift.subVectors(h.cphys, h.probes[bestI].tgt); h.touching = false;
           if (skim) {
@@ -3270,7 +3273,7 @@ function dieMe(cause) {
   me.dead = true; me.deadT = DEAD_TIME;
   if (game.mine) { emit({ e: 'gout' }); blindFx.visible = false; game.frozenAt = null; pc.menu = 3; screenDirty = true; }   // a gépen rögtön a SPECTATOR menü vár
   getHead(_head); camera.getWorldQuaternion(_hq);
-  me.deathPos.copy(_head);
+  me.deathPos.copy(_head); me.deathInGame = !!game.mine;
   const L = handBySide('left'), R = handBySide('right');
   const a = createAvatar(COLORS[myColor].hex, { model: FORMS[me.form] });
   if (a) {
@@ -3303,7 +3306,8 @@ function updateDeath(dt) {
       setMyMissing(0); me.bleedT = 0;
       if (myMirrorAvatar) myMirrorAvatar.clearMarks();
       if (game.mine) leaveGame('dead');                 // a játékban haltál meg -> vissza a játék váróba
-      else { const toGL = inGLArea(me.deathPos) || inMapArea(me.deathPos); respawn(inSandArea(me.deathPos) ? SANDBOX_SPAWN : toGL ? GL_SPAWN : SPAWN, toGL ? GL_YAW : null); }
+      else { const toGL = me.deathInGame || inGLArea(me.deathPos) || inMapArea(me.deathPos) || inRRArea(me.deathPos); respawn(inSandArea(me.deathPos) ? SANDBOX_SPAWN : toGL ? GL_SPAWN : SPAWN, toGL ? GL_YAW : null); }
+      me.deathInGame = false;
       deathFx.visible = false; deathText.visible = false;
     }
   } else if (me.flash > 0) {
@@ -3333,6 +3337,7 @@ function onRemoteDie(ev) {
 const GL = { x0: 40, x1: 50, z0: -6, z1: 6, H: 4.5 };
 const GL_SPAWN = new THREE.Vector3(41.6, 0.3, 0), GL_YAW = -Math.PI / 2;      // a szavazó fal felé néz
 const ANTE_SPAWN = new THREE.Vector3(10.8, 0.3, -1.9), ANTE_YAW = Math.PI;    // az előtérben, háttal a GAME ajtónak
+const inRRArea = p => Math.abs(p.x - RR.x) < RR.W / 2 + 0.5 && Math.abs(p.z - RR.z) < RR.W / 2 + 0.5 && p.y < RR.H + 2;
 const inGLArea = p => p.x > GL.x0 && p.x < GL.x1 && p.z > GL.z0 && p.z < GL.z1 && p.y < 8;
 const MODE_VOTE_T = 25, MAP_VOTE_T = 15, END_SHOW_T = 6, HIDE_T = 15, PVP_T = 15 * 60, HS_T = 3 * 60, PVP_HP = 4;
 const MAPS = [{ name: MAP1.name, data: MAP1 }];
