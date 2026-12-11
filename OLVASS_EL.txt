@@ -92,6 +92,23 @@ LÁDA, PIRULA, SZÖRNYEK
 - A leszakadt darabokat (fej, kar) ravasszal fel lehet venni és eldobni.
 - A SAND BOX ajtaján kimenve visszaváltozol majommá (a szobakód marad).
 - Haláltól 4 mp múlva újraéledsz majomként (a SAND BOX-ban halva ott).
+- (v12) A kézben vitt test nem megy át a falon. Ha gyorsan a falnak
+  csapod, meghal; ha csak lassan nekinyomod, nem.
+- (v12) Falon a kéz nem ragad: a majom és a karmos szörny csak ellöki
+  magát a faltól. A lövős szörny továbbra is tud falat mászni.
+
+HANG CSEVEGÉS (v12)
+-------------------
+- A kezdő képernyőn nyomd meg a MIKROFON ENGEDÉLYEZÉSE gombot (vagy a VR
+  indításakor kéri). Ugyanabban a szobában mindenki hallja egymást.
+- Közelségi: a hang a beszélő fejéből jön, és távolodva halkul (16 m-en
+  túl már nem hallod). Halott játékos nem hallatszik.
+- Beszéd közben minden modellnek mozog a szája (a szörnyeknek is).
+- Mikrofon nélkül is hallod a többieket.
+
+HANGOK
+------
+A sounds mappában: key1/key2.mp3 (billentyűzet), tear1/tear2.mp3 (tépés).
 
 TÜKÖR
 -----

@@ -32,7 +32,7 @@ export const MONSTER_STYLE = {
     bloodyTeeth: ['internal27', 'internal33'],
     dirty: true,
   },
-  monster2: { body: 0xf0ede8, forearm: 0xd8282a, claw: 0xc9b9a0, spike: 0xcdb08a, head: 0xf3efe9 },
+  monster2: { body: 0xe8e3da, forearm: 0xc8201f, claw: 0xc9b9a0, spike: 0xcdb08a, head: 0xebe6dc, dirty: true },
 };
 export const PART_BIT = { head: 1, armL: 2, armR: 4 };
 
@@ -68,6 +68,38 @@ function furTexture() {
 }
 let sharedMat = null;
 function getSharedMat() { if (!sharedMat) sharedMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: furTexture() }); return sharedMat; }
+// szörny bőr: ráncos, koszos, erezett, véres pöttyökkel; kicsit nedvesen csillog
+function monsterSkinTexture() {
+  const s = 512, c = document.createElement('canvas'); c.width = c.height = s;
+  const g = c.getContext('2d'), r = rng(19);
+  g.fillStyle = '#ece8e0'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 9000; i++) { const v = 150 + Math.floor(r() * 105); g.fillStyle = `rgba(${v},${v - 8},${v - 20},0.35)`; g.fillRect(r() * s, r() * s, 1 + r() * 3, 1 + r() * 3); }
+  // ráncok
+  g.lineCap = 'round';
+  for (let i = 0; i < 260; i++) {
+    let x = r() * s, y = r() * s; g.strokeStyle = `rgba(90,75,60,${0.15 + r() * 0.3})`; g.lineWidth = 0.6 + r() * 1.6;
+    g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (r() - 0.5) * 30; y += (r() - 0.3) * 22; g.lineTo(x, y); } g.stroke();
+  }
+  // erek
+  for (let i = 0; i < 40; i++) {
+    let x = r() * s, y = r() * s; g.strokeStyle = `rgba(110,20,30,${0.25 + r() * 0.3})`; g.lineWidth = 0.8 + r() * 1.5;
+    g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 8; k++) { x += (r() - 0.5) * 26; y += (r() - 0.5) * 26; g.lineTo(x, y); } g.stroke();
+  }
+  // kosz foltok
+  for (let i = 0; i < 70; i++) { const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, 'rgba(70,55,35,0.35)'); gr.addColorStop(1, 'rgba(70,55,35,0)'); g.save(); g.translate(r() * s, r() * s); g.scale(20 + r() * 50, 15 + r() * 40); g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); g.restore(); }
+  // vér pöttyök és fröccsenés
+  for (let i = 0; i < 240; i++) { g.fillStyle = `rgba(${90 + r() * 60 | 0},0,${r() * 10 | 0},${0.5 + r() * 0.5})`; g.beginPath(); g.arc(r() * s, r() * s, 0.8 + r() * 3.5, 0, 7); g.fill(); }
+  for (let i = 0; i < 18; i++) {
+    const x = r() * s, y = r() * s;
+    g.fillStyle = 'rgba(100,0,8,0.8)'; g.beginPath(); g.arc(x, y, 4 + r() * 8, 0, 7); g.fill();
+    g.fillRect(x - 1.5, y, 3, 20 + r() * 50);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3);
+  return t;
+}
+let monsterMat = null;
+function getMonsterMat() { if (!monsterMat) monsterMat = new THREE.MeshPhongMaterial({ vertexColors: true, map: monsterSkinTexture(), shininess: 28, specular: 0x2a1a1a }); return monsterMat; }
 
 // szétszakadt darabok anyaga: kívül a karakter színe, a nyitott belseje véres
 export const goreMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -131,9 +163,11 @@ function buildColorData(geo) {
 
   const fixed = new Float32Array(n * 3), fur = new Float32Array(n), shade = new Float32Array(n);
   const tmp = new THREE.Color();
+  const mouthIdx = [];
   for (let i = 0; i < n; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     const t = type.get(compOf[i]) || 'body';
+    if (t === 'teeth' || t === 'tongue') mouthIdx.push(i);
     const nz = nor ? nor.getZ(i) : 0;
     shade[i] = 0.72 + 0.28 * (nz * 0.5 + 0.5);
     let f = 0; tmp.copy(C.skin);
@@ -157,7 +191,7 @@ function buildColorData(geo) {
     fur[i] = f;
     fixed[i * 3] = tmp.r; fixed[i * 3 + 1] = tmp.g; fixed[i * 3 + 2] = tmp.b;
   }
-  return { fixed, fur, shade, eyeCenter, n };
+  return { fixed, fur, shade, eyeCenter, n, mouthIdx };
 }
 
 // szörny színezés: csontok alapján (alkar, karmok, tüskék/agancs, test)
@@ -198,33 +232,89 @@ function buildMonsterColors(mesh, rig, style) {
   }
   if (hk) headC.divideScalar(hk);
   const nm = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+  const mouthIdx = [];
   for (let i = 0; i < n; i++) {
     const bone = bones[dom[i]], bn = bone.name;
     let c = cat.get(bone) || 'body';
     const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
     if (teeth.has(bn)) c = 'teeth';
-    else if (c === 'head' && col.mouth && nor) {
+    else if (c === 'head' && nor) {
       nn.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
       v.set(x, y, z).sub(headC).normalize();
-      if (nn.dot(v) < -0.1) c = 'mouth';
+      if (nn.dot(v) < -0.1) { if (col.mouth) c = 'mouth'; mouthIdx.push(i); }
     }
+    if (c === 'teeth') mouthIdx.push(i);
     tmp.copy(col[c] || col.body);
     if (style.dirty) {
-      // kosz foltok
+      // kosz: sötét, foltos, sárgás-barna
       const d = fbm(x * 7 + 3, y * 7, z * 7);
-      if (c !== 'mouth') tmp.lerp(dirtC, Math.max(0, (d - 0.45) * 1.25) * (c === 'teeth' || c === 'nail' ? 0.35 : 0.7));
-      // vér: a karmokon, alkaron, a száj körül és a mellkason több
-      const bias = c === 'nail' ? 0.16 : c === 'claw' ? 0.1 : c === 'forearm' ? 0.08 : c === 'head' ? 0.1 : c === 'mouth' ? 0.3 : c === 'teeth' ? (bloodyT.has(bn) ? 0.4 : 0.04) : 0.03;
+      if (c !== 'mouth') tmp.lerp(dirtC, Math.max(0, (d - 0.38) * 1.5) * (c === 'teeth' || c === 'nail' ? 0.4 : 0.85));
+      tmp.multiplyScalar(0.86 + 0.14 * vnoise(x * 60, y * 60, z * 60));
+      // vér: nagy alvadt foltok + friss vér (a karmokon, alkaron, száj körül, mellkason több)
+      const bias = c === 'nail' ? 0.3 : c === 'claw' ? 0.24 : c === 'forearm' ? 0.18 : c === 'head' ? 0.16 : c === 'mouth' ? 0.4 : c === 'teeth' ? (bloodyT.has(bn) ? 0.45 : 0.12) : 0.1;
       const b = fbm(x * 5.3 + 11, y * 5.3 + 5, z * 5.3) + bias;
-      if (b > 0.62) tmp.lerp(vnoise(x * 30, y * 30, z * 30) > 0.5 ? bloodC : bloodC2, Math.min(0.92, (b - 0.62) * 4));
-      // csöpögés a szájtól lefelé
-      if (c === 'head' && y < headC.y && vnoise(x * 40, 0.5, z * 40) > 0.7) tmp.lerp(bloodC2, 0.55);
+      if (b > 0.56) tmp.lerp(vnoise(x * 30, y * 30, z * 30) > 0.45 ? bloodC : bloodC2, Math.min(0.95, (b - 0.56) * 4));
+      // fröccsenések (apró pöttyök)
+      if (vnoise(x * 90 + 2, y * 90, z * 90) > 0.82) tmp.lerp(bloodC2, 0.85);
+      // lefelé folyó csíkok (a száj alatt és a karokon)
+      const streak = vnoise(x * 45, y * 2.5, z * 45);
+      if (streak > 0.72 && (c === 'head' || c === 'forearm' || c === 'body')) tmp.lerp(bloodC, Math.min(0.9, (streak - 0.72) * 5));
+      // sötét karcolások / sebhelyek
+      if (Math.abs(vnoise(x * 18 + 5, y * 18, z * 18) - 0.5) < 0.018) tmp.lerp(new THREE.Color(0x3a0506), 0.8);
     }
     const nz = nor ? nor.getZ(i) : 0;
     shade[i] = (c === 'mouth' ? 0.6 : 0.7) + 0.3 * (nz * 0.5 + 0.5);
     fixed[i * 3] = tmp.r; fixed[i * 3 + 1] = tmp.g; fixed[i * 3 + 2] = tmp.b;
   }
-  return { fixed, fur, shade, n };
+  return { fixed, fur, shade, n, mouthIdx };
+}
+
+// ---- száj nyitás (beszédhez): az alsó állkapocs a szájzug mögötti tengely körül lefelé fordul ----
+// mouthIdx: a száj részei (fogak, nyelv, száj belseje) -> ebből jön a száj közepe
+function buildMouthMorph(mesh, rig, mouthIdx, angle) {
+  const geo = mesh.geometry, pos = geo.attributes.position, n = pos.count;
+  const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, bones = mesh.skeleton.bones;
+  const headSet = new Set(); rig.head.traverse(b => { if (b.isBone) headSet.add(b); });
+  mesh.updateMatrixWorld(true);
+  const W = new Float32Array(n * 3), isHead = new Uint8Array(n), v = new THREE.Vector3();
+  const H = new THREE.Vector3(); let hk = 0;
+  for (let i = 0; i < n; i++) {
+    let hw = 0; for (let j = 0; j < 4; j++) if (headSet.has(bones[si.getComponent(i, j)])) hw += sw.getComponent(i, j);
+    v.fromBufferAttribute(pos, i); mesh.localToWorld(v); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z;
+    if (hw > 0.5) { isHead[i] = 1; H.add(v); hk++; }
+  }
+  if (!hk) return false;
+  H.divideScalar(hk);
+  const M = new THREE.Vector3(); let mk = 0;
+  for (const i of mouthIdx) { M.x += W[i * 3]; M.y += W[i * 3 + 1]; M.z += W[i * 3 + 2]; mk++; }
+  if (mk < 20) M.copy(H).add(new THREE.Vector3(0, -0.04, 0.12)); else M.divideScalar(mk);
+  let R = 0; for (const i of mouthIdx) R = Math.max(R, Math.hypot(W[i * 3] - M.x, W[i * 3 + 1] - M.y, W[i * 3 + 2] - M.z));
+  R = Math.min(0.26, Math.max(0.08, R * 1.25));
+  const f = new THREE.Vector3(M.x - H.x, 0, M.z - H.z); if (f.lengthSq() < 1e-6) f.set(0, 0, 1); f.normalize();
+  const J = new THREE.Vector3(H.x, M.y, H.z).lerp(M, 0.15);          // csukló: a fej közepe felé, a száj magasságában
+  const axis = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), f).normalize();
+  const q = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+  if (f.clone().multiplyScalar(0.1).applyQuaternion(q).y > 0) q.setFromAxisAngle(axis, -angle);
+  const inv = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().copy(mesh.matrixWorld).invert());
+  const mouthSet = new Set(mouthIdx);
+  const D = new Float32Array(n * 3), rel = new THREE.Vector3(), rot = new THREE.Vector3();
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  let moved = 0;
+  for (let i = 0; i < n; i++) {
+    if (!isHead[i] && !mouthSet.has(i)) continue;
+    rel.set(W[i * 3] - J.x, W[i * 3 + 1] - J.y, W[i * 3 + 2] - J.z);
+    if (rel.dot(f) < -0.02) continue;
+    const dy = M.y - W[i * 3 + 1];
+    const dist = Math.hypot(W[i * 3] - M.x, W[i * 3 + 1] - M.y, W[i * 3 + 2] - M.z);
+    const w = sm(-0.008, 0.02, dy) * (1 - sm(R * 0.75, R * 1.35, dist));
+    if (w <= 0.001) continue;
+    rot.copy(rel).applyQuaternion(q).sub(rel).multiplyScalar(w).applyMatrix3(inv);
+    D[i * 3] = rot.x; D[i * 3 + 1] = rot.y; D[i * 3 + 2] = rot.z; moved++;
+  }
+  if (!moved) return false;
+  geo.morphAttributes.position = [new THREE.BufferAttribute(D, 3)];
+  geo.morphTargetsRelative = true;
+  return true;
 }
 
 export function avatarReady(key = 'player') { return !!templates[key]; }
@@ -343,6 +433,7 @@ export function loadAvatarModel(url, key = 'player') {
           // szem: a fej csont fölött-előtt (a majomnál is kb. így van)
           eyeModel = rigRaw.head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.11, 0.17));
         }
+        try { buildMouthMorph(mesh, rigRaw, colorData.mouthIdx || [], monster ? 0.5 : 0.62); } catch (e) { console.warn('száj', e); }
         stretchArms(mesh, ARM_LEN);
         model.scale.setScalar(MODEL_SCALE);
         model.position.copy(eyeModel).multiplyScalar(-MODEL_SCALE);
@@ -459,7 +550,9 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
   } else if (src.index) geo.setIndex(src.index);
   const colAttr = new THREE.BufferAttribute(new Float32Array(template.colorData.n * 3), 3);
   geo.setAttribute('color', colAttr);
-  mesh.geometry = geo; mesh.material = getSharedMat(); mesh.frustumCulled = false;
+  if (src.morphAttributes.position) { geo.morphAttributes.position = src.morphAttributes.position; geo.morphTargetsRelative = src.morphTargetsRelative; }
+  mesh.geometry = geo; mesh.material = template.monster ? getMonsterMat() : getSharedMat(); mesh.frustumCulled = false;
+  if (geo.morphAttributes.position) { mesh.updateMorphTargets(); mesh.morphTargetInfluences[0] = 0; }
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50); // (sugárvetéshez: mindig átengedi)
   root.traverse(o => o.layers.set(layer));
 
@@ -820,13 +913,16 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     return true;
   }
 
+  // beszéd: a száj nyitása (0..1)
+  let mouth = 0;
+  function setMouth(v) { mouth = Math.min(1, Math.max(0, v)); if (mesh.morphTargetInfluences) mesh.morphTargetInfluences[0] = mouth; }
   // egy véletlen karmolás nyom helye (onnan csöpög a vér)
   function randomMark(out) { if (!marks.length) return false; marks[Math.floor(Math.random() * marks.length)].getWorldPosition(out); return true; }
 
   const fingerProbes = { left: left.probeLocal, right: right.probeLocal };
   return {
     root, setColor, update, fingerProbes, bodySpheres, bottomPos, addMark, clearMarks, explode, dispose, model, monster: template.monster, drop: template.drop, hasHand, gunTip,
-    grabTest, detachPart, setMissing, stumpInfo, randomMark,
+    grabTest, detachPart, setMissing, stumpInfo, randomMark, setMouth, headPos: out => head.getWorldPosition(out),
     get missing() { return missing; }, get markCount() { return marks.length; },
   };
 }

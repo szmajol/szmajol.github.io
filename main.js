@@ -7,7 +7,7 @@ import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from 
 import * as TX from './textures.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v11 – csak VR';
+const GAME_VERSION = 'v12 – csak VR';
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny
 const CLAW_KILL = 15;            // ennyi karmolás után szétesik
@@ -537,7 +537,7 @@ function drawScreen() {
 
 function pressKey(code) {
   const k = keys.find(k => k.code === code); if (k) k.pressT = 0.15;
-  beep(code.length === 1 ? 900 : 650, 0.04);
+  if (!playSound('key', k ? k.mesh.getWorldPosition(new THREE.Vector3()) : null, 1.0)) beep(code.length === 1 ? 900 : 650, 0.04);
   pc.msg = '';
   if (code === 'UP') pc.menu = (pc.menu + MENU.length - 1) % MENU.length;
   else if (code === 'DOWN') pc.menu = (pc.menu + 1) % MENU.length;
@@ -693,10 +693,53 @@ if (mirror.camera) mirror.camera.layers.set(MIRROR_LAYER);
 //  HANG
 // ============================================================
 let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+// hangfájlok (sounds/ mappa): billentyűzet, szétszakadás
+const SOUND_FILES = { key: ['key1.mp3', 'key2.mp3'], tear: ['tear1.mp3', 'tear2.mp3'] };
+const soundBufs = {};
+function loadSounds() {
+  for (const [k, list] of Object.entries(SOUND_FILES)) {
+    soundBufs[k] = [];
+    for (const f of list) {
+      const tryUrl = (urls) => {
+        if (!urls.length) return;
+        fetch(urls[0]).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+          .then(b => ensureAudio().decodeAudioData(b)).then(buf => soundBufs[k].push(buf))
+          .catch(() => tryUrl(urls.slice(1)));
+      };
+      tryUrl(['sounds/' + f, f]);
+    }
+  }
+}
+loadSounds();
+// hang lejátszása egy helyen a térben (pos = null: közvetlenül a füledbe)
+function playSound(k, pos, vol = 1) {
+  try {
+    const list = soundBufs[k]; if (!list || !list.length) return false;
+    const ac = ensureAudio();
+    const src = ac.createBufferSource(); src.buffer = list[Math.floor(Math.random() * list.length)];
+    src.playbackRate.value = 0.94 + Math.random() * 0.12;
+    const g = ac.createGain(); g.gain.value = vol;
+    src.connect(g);
+    if (pos) {
+      const p = ac.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 1.2; p.rolloffFactor = 1.3;
+      setParam(p, 'position', pos); g.connect(p).connect(ac.destination);
+    } else g.connect(ac.destination);
+    src.start();
+    return true;
+  } catch (e) { return false; }
+}
+function setParam(node, kind, v) {
+  if (node[kind + 'X']) { node[kind + 'X'].value = v.x; node[kind + 'Y'].value = v.y; node[kind + 'Z'].value = v.z; }
+  else if (kind === 'position' && node.setPosition) node.setPosition(v.x, v.y, v.z);
+}
 function beep(freq, dur, vol = 0.08, type = 'square') {
   try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    ensureAudio();
     const o = audioCtx.createOscillator(), g = audioCtx.createGain();
     o.type = type; o.frequency.value = freq;
     g.gain.setValueAtTime(vol, audioCtx.currentTime);
@@ -716,6 +759,7 @@ let grounded = false, wasTouching = false, physTime = 0;
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
 const _head = new THREE.Vector3();
 const _hq = new THREE.Quaternion();
+const _wallOff = new THREE.Vector3(), _hv = new THREE.Vector3();
 
 function pointPenetrates(p, r) {
   for (const b of colliders) {
@@ -796,7 +840,7 @@ function resolveSphere(center, r) {
     const vn = vel.dot(_v2);
     if (vn < 0) {
       // eldobva falnak csapódtál -> meghalsz (a földbe csak nagyon nagy sebességnél)
-      if (me.thrownT > 0 && ((-vn > SLAM_SPEED && Math.abs(_v2.y) < 0.7) || -vn > SLAM_SPEED + 3)) me.slam = true;
+      if ((me.thrownT > 0 || me.grabbed) && ((-vn > SLAM_SPEED && Math.abs(_v2.y) < 0.7) || -vn > SLAM_SPEED + 3)) me.slam = true;
       vel.addScaledVector(_v2, -vn);
     }
     if (_v2.y > 0.6) ground = true;
@@ -806,13 +850,49 @@ function resolveSphere(center, r) {
 
 function getHead(out) { camera.updateMatrixWorld(); return camera.getWorldPosition(out); }
 
+// a test elmozdítása úgy, hogy nagy sebességnél se repüljön át a falon:
+// a fej és a törzs gömbjét végigsöpörjük a mozgás mentén, és az első találatnál megállunk
+// (picit belenyomva, így a resolveSphere érzékeli a becsapódást)
+const _ms0 = new THREE.Vector3(), _ms1 = new THREE.Vector3();
+function sweepSphereT(c, motion, r) {
+  let best = 1;
+  _ms1.copy(c).add(motion);
+  for (const b of colliders) {
+    const hit = segBox(c, _ms1, b, r);
+    if (hit && !hit.inside && hit.t < best) best = hit.t;
+  }
+  return best;
+}
+function moveRigSwept(motion) {
+  const len = motion.length();
+  if (len < 0.04) { rig.position.add(motion); return; }
+  getHead(_ms0);
+  let t = sweepSphereT(_ms0, motion, HEAD_R * 0.9);
+  _ms0.add(bodyOff); _ms0.y += BODY_R;
+  t = Math.min(t, sweepSphereT(_ms0, motion, BODY_R * 0.9));
+  if (t < 1) rig.position.addScaledVector(motion, Math.min(1, t + 0.012 / len));
+  else rig.position.add(motion);
+}
+// a kezedben lévő játékost / NPC-t a falnak csaptad
+function heldSlam(h, speed) {
+  const id = h.grab.id;
+  const n = npcs.find(x => x.id === id);
+  if (n) { if (n.alive) emit({ e: 'npcDie', i: n.i, c: 'slam', v: A3(_v1.copy(sweepNormal).multiplyScalar(-speed)) }); return; }
+  if (net.remotes.has(id)) emit({ e: 'slam', to: id });
+}
+
 function physicsStep(dt, inXR) {
   const frozen = !!me.grabbed;   // egy szörny fog: a kezét követed, nincs gravitáció / ütközés
-  const anyTouch = !frozen && hands.some(h => h.active && h.touching && !h.busy);
+  // falon a kéz nem ragad (csúszik), csak a lövős szörny tud falat mászni
+  const slideWalls = me.form !== 2;
+  const anyTouch = !frozen && hands.some(h => h.active && h.touching && !h.busy && !h.wall);
+  const wallOff = _wallOff.set(0, 0, 0); let nWall = 0;
+  const inv0 = 1 / Math.max(dt, 1e-3);
+  for (const h of hands) if (h.slamCool > 0) h.slamCool -= dt;
 
   if (!anyTouch && !frozen) {
     vel.y -= GRAVITY * dt;
-    rig.position.addScaledVector(vel, dt);
+    moveRigSwept(_v4.copy(vel).multiplyScalar(dt));
   }
   rig.updateMatrixWorld(true);
 
@@ -830,9 +910,27 @@ function physicsStep(dt, inXR) {
         h.justStarted = false; h.touching = false;
       }
       h.shift.set(0, 0, 0);
+      if (h.grab && !frozen && !armGone(h)) {
+        // valakit fogsz: a kéz nem megy bele a falba (így a fogott test sem),
+        // és ha gyorsan a falnak csapod, meghal
+        h.touching = false; h.wall = false;
+        const p0 = h.probes[0];
+        // a kéz valódi (követett) mozgása ebben a képkockában
+        if (!h.prevTgt) h.prevTgt = p0.tgt.clone();
+        _hv.subVectors(p0.tgt, h.prevTgt); h.prevTgt.copy(p0.tgt);
+        if (sweepHand(p0.last, p0.tgt, _v2, p0.r)) {
+          const sp = -_hv.dot(sweepNormal) * inv0;
+          h.shift.subVectors(_v2, p0.tgt);
+          if (sp > SLAM_SPEED * 0.85 && (h.slamCool || 0) <= 0) { h.slamCool = 0.5; heldSlam(h, sp); }
+        }
+        for (const p of h.probes) p.last.copy(p.tgt).add(h.shift);
+        h.phys.copy(h.probes[0].last);
+        continue;
+      }
+      h.prevTgt = null;
       if (frozen || h.busy || armGone(h)) {
-        // ez a kéz most fog valamit (láda teteje, játékos) vagy téged fognak: nem ütközik
-        h.touching = false;
+        // ez a kéz most fog valamit (láda teteje) vagy téged fognak: nem ütközik
+        h.touching = false; h.wall = false;
         for (const p of h.probes) p.last.copy(p.tgt);
         h.phys.copy(h.probes[0].last);
         continue;
@@ -842,7 +940,14 @@ function physicsStep(dt, inXR) {
         // marad a kéz, amíg nem húzod el a felülettől (a felület normálisa mentén)
         const cp = h.probes[h.cp];
         const sep = _v1.subVectors(cp.tgt, h.cphys).dot(h.normal);
-        if (sep < RELEASE_DIST && cp.tgt.distanceTo(h.cphys) < 0.6) {
+        if (h.wall) {
+          // falon: a kéz a fal mentén csúszik, csak a falba nyomást tolja vissza
+          if (sep < 0) {
+            h.cphys.copy(cp.tgt).addScaledVector(h.normal, -sep);
+            h.shift.subVectors(h.cphys, cp.tgt);
+            wallOff.add(h.shift); nWall++; held = true;
+          } else { h.touching = false; h.wall = false; }
+        } else if (sep < RELEASE_DIST && cp.tgt.distanceTo(h.cphys) < 0.6) {
           if (SLIDE > 0) { _v1.addScaledVector(h.normal, -sep); h.cphys.addScaledVector(_v1, SLIDE); }
           h.shift.subVectors(h.cphys, cp.tgt);
           offset.add(h.shift); n++; held = true;
@@ -860,8 +965,9 @@ function physicsStep(dt, inXR) {
         if (bestI >= 0) {
           const p = h.probes[bestI];
           h.cp = bestI; h.touching = true;
+          h.wall = slideWalls && Math.abs(h.normal.y) < 0.5;
           h.shift.subVectors(h.cphys, p.tgt);
-          offset.add(h.shift); n++;
+          if (h.wall) { wallOff.add(h.shift); nWall++; } else { offset.add(h.shift); n++; }
           // a koppanás ereje a kéz sebességétől függ
           const tapStr = Math.min(1, 0.25 + p.last.distanceTo(p.tgt) * 8);
           haptic(h, 0.25 + tapStr * 0.4, 25); beep(bestI ? 220 : 140, 0.05, 0.03 + tapStr * 0.04, 'sine');
@@ -873,6 +979,17 @@ function physicsStep(dt, inXR) {
     }
   }
   const inv = 1 / Math.max(dt, 1e-3);
+  // falról: csak eltolás kifelé + lendület (fallökés), nem kapaszkodás
+  if (nWall > 0 && n === 0) {
+    wallOff.divideScalar(nWall);
+    rig.position.add(wallOff);
+    const len = wallOff.length();
+    if (len > 1e-5) {
+      _v1.copy(wallOff).divideScalar(len);
+      const want = Math.min(MAX_SPEED * 0.6, len * inv * VEL_MULT), vn = vel.dot(_v1);
+      if (vn < want) vel.addScaledVector(_v1, want - vn);
+    }
+  }
   if (n > 0) {
     offset.divideScalar(n);
     rig.position.add(offset);
@@ -991,13 +1108,22 @@ function onSessionStarted(session) {
 async function startVR() {
   if (sessionActive) return;
   startMsg.textContent = 'VR indítása...';
+  ensureAudio();
   try { onSessionStarted(await navigator.xr.requestSession('immersive-vr', SESSION_INIT)); }
   catch (e) {
     // második próba a legegyszerűbb beállítással
     try { onSessionStarted(await navigator.xr.requestSession('immersive-vr')); }
     catch (e2) { startMsg.textContent = 'Nem sikerült elindítani a VR-t: ' + (e2.message || e2.name); }
   }
+  if (!voice.mic && !voice.err) initMic();   // ha még nem engedélyezted, most kéri
 }
+const micBtn = document.getElementById('startMic'), micMsg = document.getElementById('micMsg');
+function showMic() {
+  if (!micMsg) return;
+  micMsg.textContent = voice.mic ? '🎤 Mikrofon BE – a közelben lévők hallanak' : voice.err ? '🎤 Mikrofon nincs engedélyezve (' + voice.err + ') – a többieket így is hallod' : '';
+  if (micBtn) micBtn.style.display = voice.mic ? 'none' : 'inline-block';
+}
+if (micBtn) micBtn.addEventListener('click', async () => { ensureAudio(); voice.err = null; micMsg.textContent = 'Engedélyezd a mikrofont...'; await initMic(); showMic(); });
 async function setupVRStart() {
   const diag = ['Verzió: ' + GAME_VERSION, 'HTTPS: ' + (window.isSecureContext ? 'igen' : 'NEM')];
   if (!('xr' in navigator)) {
@@ -1043,6 +1169,7 @@ function sanitizeCode(c) { return c.toUpperCase().replace(/[^A-Z0-9]/g, '').slic
 
 function leaveRoom(silent) {
   net.session++;
+  closeAllCalls();
   try { if (net.hostConn) net.hostConn.close(); } catch (e) {}
   for (const c of net.conns.values()) { try { c.close(); } catch (e) {} }
   try { if (net.peer) net.peer.destroy(); } catch (e) {}
@@ -1062,7 +1189,7 @@ function joinRoom(rawCode, isRetry) {
   net.room = code; net.synced = false;
   setStatus('CSATLAKOZÁS...');
   const peer = new Peer(undefined, { debug: 0 });
-  net.peer = peer;
+  net.peer = peer; setupVoice(peer, session);
   let decided = false;
   const becomeHostOnce = () => { if (decided || session !== net.session) return; decided = true; becomeHost(code); };
   peer.on('open', id => {
@@ -1098,7 +1225,7 @@ function becomeHost(code) {
   net.room = code;
   setStatus('SZERVER INDÍTÁSA...');
   const peer = new Peer(NET_PREFIX + code, { debug: 0 });
-  net.peer = peer;
+  net.peer = peer; setupVoice(peer, session);
   peer.on('open', id => {
     if (session !== net.session) return;
     net.myId = id; net.isHost = true; net.connected = true;
@@ -1267,6 +1394,119 @@ window.addEventListener('beforeunload', () => leaveRoom(true));
 setInterval(netTick, 1000 / NET_HZ);
 
 // ============================================================
+//  HANG CSEVEGÉS (közelségi): mindenki mindenkivel közvetlenül (PeerJS hívás),
+//  a hang a beszélő fejéből jön és távolodva halkul; beszéd közben mozog a szája
+// ============================================================
+const VOICE_MAX_DIST = 16;       // ennél messzebbről már nem hallod
+const voice = { mic: null, asking: false, err: null, silent: null, calls: new Map(), tried: new Map(), myAn: null, myBuf: null, myLevel: 0 };
+showMic();
+async function initMic() {
+  if (voice.mic || voice.asking) return !!voice.mic;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { voice.err = 'nincs'; return false; }
+  voice.asking = true;
+  try {
+    voice.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const ac = ensureAudio();
+    voice.myAn = ac.createAnalyser(); voice.myAn.fftSize = 512; voice.myBuf = new Uint8Array(voice.myAn.fftSize);
+    ac.createMediaStreamSource(voice.mic).connect(voice.myAn);
+    // a már futó hívásokban a néma hangot lecseréljük a mikrofonra
+    const tr = voice.mic.getAudioTracks()[0];
+    for (const c of voice.calls.values()) {
+      try { const s = c.call.peerConnection && c.call.peerConnection.getSenders().find(x => x.track && x.track.kind === 'audio'); if (s) s.replaceTrack(tr); } catch (e) {}
+    }
+    voice.err = null;
+  } catch (e) { voice.err = e.name || 'hiba'; }
+  voice.asking = false; screenDirty = true;
+  return !!voice.mic;
+}
+// ha nincs mikrofon, néma hangot küldünk (így mások hangját akkor is halljuk)
+function outStream() {
+  if (voice.mic) return voice.mic;
+  if (!voice.silent) voice.silent = ensureAudio().createMediaStreamDestination().stream;
+  return voice.silent;
+}
+function setupVoice(peer, session) {
+  peer.on('call', call => {
+    if (session !== net.session) { try { call.close(); } catch (e) {} return; }
+    try { call.answer(outStream()); } catch (e) { return; }
+    attachCall(call.peer, call);
+  });
+}
+function attachCall(id, call) {
+  const old = voice.calls.get(id);
+  if (old && old.call !== call) closeCall(id);
+  const c = { call, stream: null, el: null, src: null, an: null, buf: null, panner: null, gain: null, level: 0 };
+  voice.calls.set(id, c);
+  call.on('stream', s => {
+    if (voice.calls.get(id) !== c || c.stream) return;
+    c.stream = s;
+    try {
+      // (Chrome: a távoli hang csak akkor folyik a WebAudio-ba, ha egy néma audio elem is lejátssza)
+      c.el = new Audio(); c.el.srcObject = s; c.el.muted = true; c.el.play().catch(() => {});
+      const ac = ensureAudio();
+      c.src = ac.createMediaStreamSource(s);
+      c.an = ac.createAnalyser(); c.an.fftSize = 512; c.buf = new Uint8Array(c.an.fftSize);
+      c.panner = ac.createPanner();
+      c.panner.panningModel = 'HRTF'; c.panner.distanceModel = 'linear';
+      c.panner.refDistance = 1; c.panner.maxDistance = VOICE_MAX_DIST; c.panner.rolloffFactor = 1;
+      c.gain = ac.createGain(); c.gain.gain.value = 1.6;
+      c.src.connect(c.an); c.src.connect(c.gain).connect(c.panner).connect(ac.destination);
+    } catch (e) {}
+  });
+  call.on('close', () => { if (voice.calls.get(id) === c) closeCall(id); });
+  call.on('error', () => { if (voice.calls.get(id) === c) closeCall(id); });
+}
+function closeCall(id) {
+  const c = voice.calls.get(id); if (!c) return;
+  voice.calls.delete(id);
+  try { c.call.close(); } catch (e) {}
+  try { if (c.src) c.src.disconnect(); if (c.panner) c.panner.disconnect(); if (c.el) { c.el.srcObject = null; } } catch (e) {}
+}
+function closeAllCalls() { for (const id of [...voice.calls.keys()]) closeCall(id); voice.tried.clear(); }
+function levelOf(an, buf) {
+  an.getByteTimeDomainData(buf);
+  let s = 0; for (let i = 0; i < buf.length; i++) { const x = (buf[i] - 128) / 128; s += x * x; }
+  return Math.sqrt(s / buf.length);
+}
+const _lf = new THREE.Vector3(), _lu = new THREE.Vector3(), _lq = new THREE.Quaternion();
+function updateVoice(dt) {
+  // hívások: a kisebb azonosítójú hív, a másik felveszi
+  if (net.connected && net.peer && net.myId && !net.peer.disconnected) {
+    for (const id of net.remotes.keys()) {
+      if (voice.calls.has(id) || !(net.myId < id)) continue;
+      const last = voice.tried.get(id) || -99;
+      if (gameT - last < 6) continue;
+      voice.tried.set(id, gameT);
+      try { const call = net.peer.call(id, outStream()); if (call) attachCall(id, call); } catch (e) {}
+    }
+  }
+  for (const id of [...voice.calls.keys()]) if (!net.remotes.has(id)) closeCall(id);
+  if (!audioCtx) return;
+  // a hallgató = a fejed
+  const L = audioCtx.listener;
+  getHead(_head); camera.getWorldQuaternion(_lq);
+  _lf.set(0, 0, -1).applyQuaternion(_lq); _lu.set(0, 1, 0).applyQuaternion(_lq);
+  if (L.positionX) {
+    L.positionX.value = _head.x; L.positionY.value = _head.y; L.positionZ.value = _head.z;
+    L.forwardX.value = _lf.x; L.forwardY.value = _lf.y; L.forwardZ.value = _lf.z;
+    L.upX.value = _lu.x; L.upY.value = _lu.y; L.upZ.value = _lu.z;
+  } else if (L.setPosition) { L.setPosition(_head.x, _head.y, _head.z); L.setOrientation(_lf.x, _lf.y, _lf.z, _lu.x, _lu.y, _lu.z); }
+  // a többiek: hang a fejükből, száj mozgás a hangerő szerint
+  for (const [id, c] of voice.calls) {
+    const r = net.remotes.get(id); if (!r) continue;
+    if (c.panner) setParam(c.panner, 'position', r.h);
+    if (c.gain) c.gain.gain.value = r.d ? 0 : 1.6;      // halott nem beszél
+    const lv = c.an ? levelOf(c.an, c.buf) : 0;
+    c.level += (Math.min(1, lv * 9) - c.level) * Math.min(1, dt * 18);
+    if (r.avatar) r.avatar.setMouth(c.level > 0.08 ? c.level : 0);
+  }
+  // a saját szád (a tükörben látod)
+  const my = voice.myAn ? levelOf(voice.myAn, voice.myBuf) : 0;
+  voice.myLevel += (Math.min(1, my * 9) - voice.myLevel) * Math.min(1, dt * 18);
+  if (myMirrorAvatar) myMirrorAvatar.setMouth(voice.myLevel > 0.08 ? voice.myLevel : 0);
+}
+
+// ============================================================
 //  ESEMÉNYEK A HÁLÓZATON (ajtó, láda, találat, halál...)
 //  a küldő azonnal végrehajtja magánál, a host továbbküldi mindenkinek
 // ============================================================
@@ -1301,6 +1541,7 @@ function handleEv(ev) {
     case 'npcDie': { const n = npcs[ev.i]; if (n) killNPC(n, ev.c, ev.v ? V3(ev.v) : null); break; }
     case 'die': onRemoteDie(ev); break;
     case 'tear': if (ev.to === myIdOr()) dieMe('tear'); break;
+    case 'slam': if (ev.to === myIdOr()) dieMe('slam'); break;
     case 'limb': onLimb(ev); break;
     case 'throw': if (ev.to === myIdOr() && !me.dead) {
       vel.copy(V3(ev.v)); me.thrownT = 1.5; me.grabbed = null; me.ignoreGrab = ev.from; me.ignoreT = 0.5;
@@ -1779,19 +2020,24 @@ function updateNPCs(dt) {
     const drop = n.avatar.drop;
     if (hp) {
       if (!n.heldOff || n.holdKey !== hold.key) { n.heldOff = n.head.clone().sub(hp); n.holdKey = hold.key; }
-      n.head.copy(hp).add(n.heldOff); n.vel.set(0, 0, 0); n.flying = false;
+      heldNPCMove(n, _nt.copy(hp).add(n.heldOff), hold, dt);
     } else {
-      n.heldOff = null; n.holdKey = null;
+      n.heldOff = null; n.holdKey = null; n.lastTgt = null;
       n.vel.y -= GRAVITY * dt;
-      n.head.addScaledVector(n.vel, dt);
-      _nc.copy(n.head); _nc.y -= drop - 0.25; _nb.copy(_nc);
-      let ci = collideSphere(_nc, 0.25, n.vel, 0.15);
-      const info = { ground: ci.ground, impact: ci.impact, wallImpact: ci.wallImpact };
-      n.head.add(_nb.subVectors(_nc, _nb));
-      _nc.copy(n.head); _nc.y += 0.05; _nb.copy(_nc);
-      ci = collideSphere(_nc, 0.17, n.vel, 0.15);
-      info.impact = Math.max(info.impact, ci.impact); info.wallImpact = Math.max(info.wallImpact, ci.wallImpact); info.ground = info.ground || ci.ground;
-      n.head.add(_nb.subVectors(_nc, _nb));
+      // kis lépésekben (gyors repülésnél se menjen át a falon)
+      const steps = Math.min(10, Math.max(1, Math.ceil(n.vel.length() * dt / 0.07)));
+      const info = { ground: false, impact: 0, wallImpact: 0 };
+      for (let s = 0; s < steps; s++) {
+        n.head.addScaledVector(n.vel, dt / steps);
+        _nc.copy(n.head); _nc.y -= drop - 0.25; _nb.copy(_nc);
+        let ci = collideSphere(_nc, 0.25, n.vel, 0.15);
+        info.impact = Math.max(info.impact, ci.impact); info.wallImpact = Math.max(info.wallImpact, ci.wallImpact); info.ground = info.ground || ci.ground;
+        n.head.add(_nb.subVectors(_nc, _nb));
+        _nc.copy(n.head); _nc.y += 0.05; _nb.copy(_nc);
+        ci = collideSphere(_nc, 0.17, n.vel, 0.15);
+        info.impact = Math.max(info.impact, ci.impact); info.wallImpact = Math.max(info.wallImpact, ci.wallImpact); info.ground = info.ground || ci.ground;
+        n.head.add(_nb.subVectors(_nc, _nb));
+      }
       if (n.flying && info.impact > 0 && n.thrower === myIdOr()) {
         if (info.wallImpact > SLAM_SPEED || info.impact > SLAM_SPEED + 3) { emit({ e: 'npcDie', i: n.i, c: 'slam', v: A3(n.vel) }); continue; }
       }
@@ -1824,6 +2070,31 @@ function killNPC(n, cause, v, silent) {
 // ============================================================
 const _ci = { ground: false, impact: 0, wallImpact: 0 };
 const _cp = new THREE.Vector3(), _cn = new THREE.Vector3();
+// kézben vitt NPC: kis lépésekben a cél felé, minden lépésben ütközik a falakkal
+const _nt = new THREE.Vector3(), _nm = new THREE.Vector3(), _nv = new THREE.Vector3();
+function heldNPCMove(n, target, hold, dt) {
+  const drop = n.avatar.drop;
+  _nm.subVectors(target, n.head);
+  // a sebesség = a fogó kéz mozgása (nem az, hogy mennyire nyomódik a falba)
+  if (!n.lastTgt || n.lastKey !== hold.key) { n.lastTgt = target.clone(); n.lastKey = hold.key; }
+  _nv.subVectors(target, n.lastTgt).divideScalar(Math.max(dt, 1e-3));
+  n.lastTgt.copy(target);
+  const steps = Math.min(12, Math.max(1, Math.ceil(_nm.length() / 0.06)));
+  _nm.divideScalar(steps);
+  let wall = 0;
+  for (let s = 0; s < steps; s++) {
+    n.head.add(_nm);
+    _nc.copy(n.head); _nc.y -= drop - 0.25; _nb.copy(_nc);
+    let ci = collideSphere(_nc, 0.22, _nv, 0); wall = Math.max(wall, ci.wallImpact);
+    n.head.add(_nb.subVectors(_nc, _nb));
+    _nc.copy(n.head); _nc.y += 0.05; _nb.copy(_nc);
+    ci = collideSphere(_nc, 0.15, _nv, 0); wall = Math.max(wall, ci.wallImpact);
+    n.head.add(_nb.subVectors(_nc, _nb));
+  }
+  n.vel.set(0, 0, 0); n.flying = false;
+  // csak az ölheti meg, aki fogja (a többieknél ugyanígy látszik, de ők nem küldenek eseményt)
+  if (wall > SLAM_SPEED && hold.key.startsWith('me-')) emit({ e: 'npcDie', i: n.i, c: 'slam', v: A3(_nv) });
+}
 function collideSphere(center, r, v, bounce = 0) {
   _ci.ground = false; _ci.impact = 0; _ci.wallImpact = 0;
   for (const b of colliders) {
@@ -1855,7 +2126,7 @@ function collideSphere(center, r, v, bounce = 0) {
 // ============================================================
 //  VÉR + SZÉTSZAKADT DARABOK
 // ============================================================
-const BLOOD_MAX = 1100;
+const BLOOD_MAX = 1600;
 // vér cseppek: fényes, sötétvörös, a repülés irányában megnyúlnak
 const bloodMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.011, 6, 4),
   new THREE.MeshPhongMaterial({ color: 0x7a0008, specular: 0x663333, shininess: 90, emissive: 0x1a0000 }), BLOOD_MAX);
@@ -1977,7 +2248,7 @@ function goreEntry(pc, v) {
     cutL: pc.cutL || new THREE.Vector3(), cutD: pc.cutD || new THREE.Vector3(0, 1, 0), held: null, holdOff: null, pool: null,
   };
   gore.push(g);
-  while (gore.length > 50) { const i = gore.findIndex(x => !x.held); if (i < 0) break; const o = gore.splice(i, 1)[0]; scene.remove(o.mesh); o.mesh.geometry.dispose(); }
+  while (gore.length > 90) { const i = gore.findIndex(x => !x.held); if (i < 0) break; const o = gore.splice(i, 1)[0]; scene.remove(o.mesh); if (o.mesh.geometry !== chunkGeo) o.mesh.geometry.dispose(); }
   return g;
 }
 function spawnGore(pieces, center, cause, baseVel) {
@@ -1990,9 +2261,23 @@ function spawnGore(pieces, center, cause, baseVel) {
     if (baseVel) v.addScaledVector(baseVel, 0.45);
     goreEntry(pc, v);
   }
-  bloodBurst(center, 170, 3.8);
-  beep(90, 0.35, 0.1, 'sawtooth'); beep(55, 0.5, 0.09, 'square');
+  bloodBurst(center, 260, 4.2);
+  for (let i = 0; i < 6; i++) { _bd.set(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize(); bloodJet(center, _bd, 12, 3.5, 0.2); }
+  // hús cafatok
+  const nChunks = cause === 'bleed' || cause === 'decap' ? 4 : 12;
+  for (let i = 0; i < nChunks; i++) {
+    const m = new THREE.Mesh(chunkGeo, chunkMats[i % chunkMats.length]);
+    const s = 0.018 + Math.random() * 0.035; m.scale.set(s, s * (0.6 + Math.random() * 0.8), s * (0.7 + Math.random() * 0.6));
+    m.position.copy(center).add(_bd.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.25));
+    m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+    const v = _bd.clone().normalize().multiplyScalar(2 + Math.random() * 3); v.y += 1.5 + Math.random() * 2;
+    const g = goreEntry({ mesh: m, kind: 'chunk', radius: s * 1.5, cutL: new THREE.Vector3(), cutD: new THREE.Vector3(0, 1, 0) }, v);
+    g.r = Math.max(0.02, s); g.bleed = 1 + Math.random() * 2; g.chunk = true;
+  }
+  if (!playSound('tear', center, 1.4)) { beep(90, 0.35, 0.1, 'sawtooth'); beep(55, 0.5, 0.09, 'square'); }
 }
+const chunkGeo = new THREE.IcosahedronGeometry(1, 0);
+const chunkMats = [0x7a0a0e, 0x9a1c22, 0x5a0408, 0xb0545a].map(c => new THREE.MeshPhongMaterial({ color: c, shininess: 70, specular: 0x552222, flatShading: true }));
 const _gw = new THREE.Vector3(), _gd = new THREE.Vector3();
 function updateGore(dt) {
   for (let i = gore.length - 1; i >= 0; i--) {
@@ -2002,7 +2287,7 @@ function updateGore(dt) {
       g.mesh.position.copy(g.held.vis).add(g.holdOff); g.v.set(0, 0, 0);
     } else {
       g.life -= dt;
-      if (g.life <= 0) { scene.remove(g.mesh); g.mesh.geometry.dispose(); gore.splice(i, 1); continue; }
+      if (g.life <= 0) { scene.remove(g.mesh); if (!g.chunk) g.mesh.geometry.dispose(); gore.splice(i, 1); continue; }
       g.v.y -= GRAVITY * dt;
       g.mesh.position.addScaledVector(g.v, dt);
       const info = collideSphere(g.mesh.position, g.r, g.v, 0.25);
@@ -2078,8 +2363,10 @@ function targetAvatar(id) {
 }
 function onHit(ev) {
   const p = V3(ev.p);
-  bloodBurst(p, ev.k === 's' ? 16 : 10, 1.6);
-  woundSpray(p, targetAvatar(ev.to), ev.k === 's' ? 26 : 18);
+  // szörny támadás: bő vérzés
+  bloodBurst(p, ev.k === 's' ? 30 : 24, 2.0);
+  woundSpray(p, targetAvatar(ev.to), ev.k === 's' ? 45 : 38);
+  _sd.set(0, -1, 0); bloodJet(p, _sd, 10, 0.4, 0.5);
   if (ev.to === myIdOr()) {
     if (me.dead) return;
     if (ev.k === 's') me.ss++; else me.cs++;
@@ -2216,10 +2503,10 @@ function onLimb(ev) {
     if (mine) { const h = handBySide(ev.hs); if (h && h.active && !h.piece) grabPiece(h, g); }
     // nagy vérsugár a sebből
     av.stumpInfo(ev.part, _sp, _sd);
-    bloodJet(_sp, _sd, 45, 3.2, 0.35);
-    bloodBurst(_sp, 40, 2.4);
+    bloodJet(_sp, _sd, 90, 3.6, 0.35);
+    bloodBurst(_sp, 80, 2.8);
   }
-  beep(120, 0.3, 0.1, 'sawtooth'); beep(70, 0.4, 0.08, 'square');
+  if (!playSound('tear', pc ? _sp : null, 1.4)) { beep(120, 0.3, 0.1, 'sawtooth'); beep(70, 0.4, 0.08, 'square'); }
   if (isMe) {
     for (const h of hands) haptic(h, 1, 300);
     me.flash = Math.max(me.flash, 0.6);
@@ -2326,10 +2613,18 @@ function checkGrabbedMe(dt) {
     me.thrownT = 1.5; me.grabbed = null;
   }
 }
-function followGrabber() {
+function followGrabber(dt = 1 / 72) {
+  // a fogó kezét követed, de a falon nem mész át: ha a falnak csap, meghalsz
   getHead(_head);
-  _v1.copy(me.grabbed.hp).add(me.grabbed.off).sub(_head);
-  rig.position.add(_v1); rig.updateMatrixWorld(true);
+  const motion = _v4.copy(me.grabbed.hp).add(me.grabbed.off).sub(_head);
+  vel.copy(me.grabbed.v);   // a fogó kéz sebessége (a falba nyomódás nem számít ütésnek)
+  moveRigSwept(motion);
+  rig.updateMatrixWorld(true);
+  getHead(_head);
+  resolveSphere(_head, HEAD_R);
+  _v2.copy(_head).add(bodyOff); _v2.y += BODY_R;
+  resolveSphere(_v2.clone(), BODY_R);
+  rig.updateMatrixWorld(true);
   vel.set(0, 0, 0);
 }
 
@@ -2421,7 +2716,7 @@ function stepGame(dt, inXR) {
   if (!me.dead) {
     snapTurn();
     checkGrabbedMe(dt);
-    if (me.grabbed) followGrabber();
+    if (me.grabbed) followGrabber(dt);
     physicsStep(dt, inXR);
     if (me.thrownT > 0) me.thrownT -= dt;
     if (me.slam) { me.slam = false; dieMe('slam'); }
@@ -2484,6 +2779,7 @@ function stepGame(dt, inXR) {
   updateDoors(dt);
 
   updateRemotes(dt);
+  updateVoice(dt);
   updateNPCs(dt);
   updateProjectiles(dt);
   updateGore(dt);
@@ -2497,5 +2793,5 @@ function stepGame(dt, inXR) {
 window.__lab = {
   net, rig, vel, pressKey, hands, camera, mirror, scene, physicsStep, checkKeyTouches, pc, joinRoom, drawScreen, netTick, updateRemotes,
   avatar: () => myMirrorAvatar, fpAvatar: () => myFPAvatar, stepGame, me, npcs, chest, doors, emit, setForm, dieMe, bodyOff, gore, blood, buttons,
-  killNPC, spawnGore, renderer, colliders, projectiles, onHit, splats, pools, holderOf,
+  killNPC, spawnGore, renderer, colliders, projectiles, onHit, splats, pools, holderOf, applyRemote, voice,
 };
