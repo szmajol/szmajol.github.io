@@ -1,4 +1,4 @@
-LAB LOBBY VR
+﻿LAB LOBBY VR
 ============
 
 Kézzel mozgós VR lobby (nincs joystick, nincs láb – a kezeddel tolod el magad).
@@ -157,6 +157,44 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - A pálya a küldött Minecraft térképből készült, a játék grafikájával:
   koszos, penészes, véres falak, villogó és kiégett lámpák.
 
+ÚJ A v19-BEN
+------------
+- Mozgás (alap majom és karmos szörny): a kéz egyáltalán nem tapad a falhoz,
+  csak csúszik/súrlódik rajta (lassan lecsúszol). Ha a fal felé tolod a karod
+  (mindegy, mennyire erősen), elengedéskor ellök a faltól. A lövős szörny
+  ugyanúgy mászik, mint eddig.
+- Pattogás javítva: a lökés erejét a test valódi mozgásából méri, így a
+  kéz és a test egymást tologatása nem dob fel.
+- Új hangok: lépés/koppanás (tap), karmolás (claw), lövés (shoot), tépés (tear).
+- Pálya (Gilla-szerűbb, komorabb): sötétebb, csak a lámpák körül világos, sűrű
+  sötét köd, sok kiégett lámpa, fények ragyogása, sötét lábazat és mennyezeti
+  szegély, lekerekített sarkok, csövek a mennyezet alatt, sárga-fekete küszöbök
+  az ajtókban, koszos falalj.
+- A vérrel írt feliratok élethűbbek: kent szélek, beszáradt perem, ujjnyomok,
+  lefolyó cseppek, fröccsenések.
+
+ÚJ A v20-BAN
+------------
+- Új modellek (models mappa): player, monster1, monster2 és az új monster3.
+- A szörnyek bőre sokkal ijesztőbb: rothadó, foltos, eres, sebes, véres száj,
+  véres karmok.
+- Beszéd közben minden modell nagyra nyitja a száját és közben mozgatja.
+- ÚJ: 3-as szörny (ütős). A "use active tool" (jobb ravasz) lenyomva tartva
+  gyors ütés = nagy ütés, ami messzire löki a célpontot. Alap majmot 1 ütés
+  megöl, más szörnyet 7. Karmolni is tud, de gyengébben (majom: 18, szörny: 14).
+- Sebzés:  1-es szörny karma: majom 9, szörny 7 karmolás
+           2-es szörny lövése: majom 5, szörny 10 lövés
+           3-as szörny ütése: majom 1, szörny 7 ütés
+- 2-es szörny: a kezes karján a "set cut" (bal ravasz) lenyomva, gyors ütéssel
+  leüti a majmot: nem hal meg, 5 mp-ig a földön fekszik, utána felkel.
+  (Lassan odanyúlva továbbra is megfogja.)
+- Majom: ha valamelyik ujját lenyomva tartja (ököl) és fejbe vágja a szörnyet,
+  a szörny 7 mp-re elájul és lefekszik, utána felkel. Így soha nem lehet
+  megölni. Amíg fekszik és felkelés után 16 mp-ig nem lehet újra leütni.
+- Ütés hang (hit1-7.mp3, véletlen) szól, ha valakit földhöz/falhoz vágnak,
+  leütnek, elájul, vagy nagy ütést kap.
+- A véletlen szörny (tabletta, bújócska) most 1-es, 2-es vagy 3-as lehet.
+
 HANG CSEVEGÉS (v12)
 -------------------
 - A kezdő képernyőn nyomd meg a MIKROFON ENGEDÉLYEZÉSE gombot (vagy a VR
@@ -168,7 +206,9 @@ HANG CSEVEGÉS (v12)
 
 HANGOK
 ------
-A sounds mappában: key1/key2.mp3 (billentyűzet), tear1/tear2.mp3 (tépés).
+A sounds mappában: key1/key2.mp3 (billentyűzet), tear1/tear2.mp3 (szétszakadás),
+tap1-3.mp3 (kézzel hozzáérsz valamihez / lépsz egyet), claw1-4.mp3 (karmolás),
+shoot1.mp3 (lövés), hit1-7.mp3 (ütés / földhöz vágás / leütés).
 
 TÜKÖR
 -----

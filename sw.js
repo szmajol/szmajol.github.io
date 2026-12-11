@@ -2,7 +2,10 @@
 const CACHE = 'lablobby'; // fix név: ezt a fájlt soha nem kell cserélni, a fájlok mindig a netről frissülnek
 const FILES = [
   './sounds/key1.mp3', './sounds/key2.mp3', './sounds/tear1.mp3', './sounds/tear2.mp3',
-  './', './index.html', './main.js', './avatar.js', './textures.js', './gamemap.js', './map1.js', './manifest.webmanifest', './models/player.dae', './player.dae', './models/monster1.dae', './monster1.dae', './models/monster2.dae', './monster2.dae',
+  './sounds/tap1.mp3', './sounds/tap2.mp3', './sounds/tap3.mp3', './sounds/shoot1.mp3',
+  './sounds/hit1.mp3', './sounds/hit2.mp3', './sounds/hit3.mp3', './sounds/hit4.mp3', './sounds/hit5.mp3', './sounds/hit6.mp3', './sounds/hit7.mp3',
+  './sounds/claw1.mp3', './sounds/claw2.mp3', './sounds/claw3.mp3', './sounds/claw4.mp3',
+  './', './index.html', './main.js', './avatar.js', './textures.js', './gamemap.js', './map1.js', './manifest.webmanifest', './models/player.dae', './player.dae', './models/monster1.dae', './monster1.dae', './models/monster2.dae', './monster2.dae', './models/monster3.dae',
   './icons/icon-192.png', './icons/icon-512.png',
   'https://unpkg.com/three@0.160.0/build/three.module.js',
   'https://unpkg.com/three@0.160.0/examples/jsm/loaders/ColladaLoader.js',

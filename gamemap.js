@@ -183,19 +183,60 @@ function puddleTex(cells, x0, z0, wB, hB, seed) {
 }
 // vérrel a falra írt szöveg (lefolyó cseppekkel)
 function bloodWriting(text, seed) {
-  return canvasTex(1024, 430, (g, w, h) => {
+  // ujjal / kézzel a falra kent vér: egyenetlen szélek, beszáradt sötét perem, nedves fényes közép,
+  // ujjnyomok csíkjai, lefolyó cseppek a végükön gömbbel, fröccsenések
+  return canvasTex(1024, 512, (g, w, h) => {
     const r = rng(seed);
     g.clearRect(0, 0, w, h);
-    g.font = 'bold 250px Impact, "Arial Black", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.save(); g.translate(w / 2, h * 0.4); g.rotate((r() - 0.5) * 0.06);
-    for (let k = 0; k < 3; k++) { g.fillStyle = `rgba(${95 + k * 15},6,8,${0.55 + k * 0.15})`; g.fillText(text, (r() - 0.5) * 6, (r() - 0.5) * 6); }
-    g.restore();
-    const tw = g.measureText(text).width;
-    for (let i = 0; i < 26; i++) { const x = w / 2 - tw / 2 + r() * tw, y = h * 0.4 + 40 + r() * 40; drip(g, r, x, y, 40 + r() * 170, 4 + r() * 7, '105,6,8', 0.85); }
-    for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(100,6,8,0.8)'; g.beginPath(); g.arc(r() * w, h * 0.4 + (r() - 0.5) * 240, 1 + r() * 4, 0, 7); g.fill(); }
+    const mk = document.createElement('canvas'); mk.width = w; mk.height = h; const m = mk.getContext('2d');
+    m.font = 'bold 230px Impact, "Arial Black", sans-serif'; m.textAlign = 'center'; m.textBaseline = 'middle'; m.fillStyle = '#fff';
+    // betűnként kicsit elforgatva / elcsúsztatva (kézzel írt hatás)
+    const chars = [...text], widths = chars.map(c => m.measureText(c).width), tw = widths.reduce((a, b) => a + b, 0) * 1.06;
+    let x = w / 2 - tw / 2;
+    for (let i = 0; i < chars.length; i++) {
+      m.save(); m.translate(x + widths[i] / 2, h * 0.36 + (r() - 0.5) * 22); m.rotate((r() - 0.5) * 0.16); m.scale(0.92 + r() * 0.16, 0.9 + r() * 0.2);
+      m.fillText(chars[i], 0, 0); m.restore(); x += widths[i] * 1.06;
+    }
+    const D = m.getImageData(0, 0, w, h).data, on = (px, py) => px >= 0 && py >= 0 && px < w && py < h && D[(py * w + px) * 4 + 3] > 120;
+    const dab = (px, py, rad, col) => { g.fillStyle = col; g.beginPath(); g.ellipse(px, py, rad * (0.8 + r() * 0.5), rad * (0.7 + r() * 0.5), r() * 3, 0, 7); g.fill(); };
+    // 1) beszáradt barnás-sötét perem
+    for (let py = 0; py < h; py += 4) for (let px = 0; px < w; px += 4) if (on(px, py) && r() < 0.8) dab(px + (r() - 0.5) * 4, py + (r() - 0.5) * 4, 3 + r() * 2.5, `rgba(${48 + r() * 20 | 0},${6 + r() * 6 | 0},4,${0.35 + r() * 0.3})`);
+    // 2) friss, sűrű vér a közepén
+    for (let py = 0; py < h; py += 3) for (let px = 0; px < w; px += 3) if (on(px, py) && on(px + 5, py) && on(px - 5, py) && on(px, py + 5) && on(px, py - 5)) dab(px + (r() - 0.5) * 3, py + (r() - 0.5) * 3, 3 + r() * 3, `rgba(${105 + r() * 40 | 0},${4 + r() * 10 | 0},${6 + r() * 8 | 0},${0.55 + r() * 0.35})`);
+    // 3) ujjnyom-csíkok (a kenés iránya), itt-ott kifogyott a vér
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 9; i++) { const cx = r() * w, cy = h * 0.2 + r() * h * 0.35, rr = 25 + r() * 50, gr = g.createRadialGradient(cx, cy, 0, cx, cy, rr); gr.addColorStop(0, 'rgba(0,0,0,' + (0.25 + r() * 0.3).toFixed(2) + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(cx - rr, cy - rr, rr * 2, rr * 2); }
+    for (let i = 0; i < 260; i++) {
+      const px = (r() * w) | 0, py = (r() * h) | 0; if (!on(px, py)) continue;
+      const ang = (r() < 0.6 ? Math.PI / 2 : 0) + (r() - 0.5) * 0.5, L = 10 + r() * 34;
+      g.strokeStyle = `rgba(0,0,0,${0.18 + r() * 0.35})`; g.lineWidth = 0.8 + r() * 1.8;
+      g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(ang) * L, py + Math.sin(ang) * L); g.stroke();
+    }
+    g.globalCompositeOperation = 'source-over';
+    // 4) nedves csillogás
+    for (let i = 0; i < 900; i++) { const px = (r() * w) | 0, py = (r() * h) | 0; if (on(px, py) && on(px + 6, py + 6)) { g.fillStyle = `rgba(200,${40 + r() * 30 | 0},${40 + r() * 20 | 0},${0.08 + r() * 0.18})`; g.beginPath(); g.ellipse(px, py, 1 + r() * 3, 0.6 + r() * 1.5, -0.6, 0, 7); g.fill(); } }
+    // 5) lefolyó cseppek a betűk aljáról
+    for (let px = 6; px < w; px += 5) {
+      let low = -1; for (let py = h - 1; py > 0; py -= 2) if (on(px, py)) { low = py; break; }
+      if (low < 0 || r() > 0.2) continue;
+      const len = 25 + r() * r() * 230, wid = 2.5 + r() * 4.5;
+      let cx = px, cy = low - 3;
+      for (let k = 0; k < len; k += 2) {
+        const t = k / len, ww = wid * (1 - t * 0.45);
+        g.fillStyle = `rgba(${100 + (1 - t) * 25 | 0},6,8,${0.85 - t * 0.15})`; g.beginPath(); g.ellipse(cx, cy, ww / 2, 1.8, 0, 0, 7); g.fill();
+        cy += 2; cx += (r() - 0.5) * 0.5;
+      }
+      g.fillStyle = 'rgba(95,5,7,0.9)'; g.beginPath(); g.ellipse(cx, cy, wid * 0.62, wid * 0.8, 0, 0, 7); g.fill();
+      g.fillStyle = 'rgba(190,50,50,0.2)'; g.beginPath(); g.arc(cx - wid * 0.2, cy - wid * 0.25, wid * 0.22, 0, 7); g.fill();
+    }
+    // 6) fröccsenések (nagyobb csepp + körülötte apró pöttyök)
+    for (let i = 0; i < 14; i++) {
+      const cx = w * 0.08 + r() * w * 0.84, cy = h * 0.12 + r() * h * 0.5, R0 = 2 + r() * 6;
+      g.fillStyle = 'rgba(110,6,8,0.85)'; g.beginPath(); g.arc(cx, cy, R0, 0, 7); g.fill();
+      for (let k = 0; k < 8; k++) { const a = r() * 6.28, d = R0 + r() * 26; g.beginPath(); g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 0.6 + r() * 1.8, 0, 7); g.fill(); }
+    }
   });
-}
-// puha fényfolt (vészlámpa körüli ragyogás)
+}// puha fényfolt (vészlámpa körüli ragyogás)
 let _glow = null;
 function glowTex() {
   if (_glow) return _glow;
@@ -224,7 +265,7 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
       const c = at(gx, gy, gz);
       if (c === 0) { run++; if (OPAQUE(at(gx, gy + 1, gz)) && run >= 2 && OPAQUE(at(gx, gy - run, gz))) {
         const kind = R();
-        lamps.push({ x: gx + 0.5, y: gy + 0.9, z: gz + 0.5, on: kind > 0.16, red: false, top: gy + 1 });
+        lamps.push({ x: gx + 0.5, y: gy + 0.9, z: gz + 0.5, on: kind > 0.42, red: false, top: gy + 1 });
       } } else run = 0;
     }
   }
@@ -241,9 +282,9 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
     for (const c of cand) { if (alarms.length >= 18) break; if (alarms.every(a => (a.x - c.x) ** 2 + (a.z - c.z) ** 2 + (a.y - c.y) ** 2 > 14 * 14)) alarms.push(c); }
   }
   // fény egy pontban (rács koordinátákban), takarással
-  const LR = 10;
+  const LR = 7.5;
   function lightAt(px, py, pz, out) {
-    let r = 0.4, g = 0.4, b = 0.41; // alap szórt fény (világos, mint Gillában)
+    let r = 0.1, g = 0.105, b = 0.115; // alap szórt fény: sötét (komor), csak a lámpák körül világos
     for (const L of lampsOn) {
       const dx = L.x - px, dy = L.y - py, dz = L.z - pz, d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > LR * LR) continue;
@@ -254,7 +295,7 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
         if (OPAQUE(c)) { blocked = true; break; }
       }
       if (blocked) continue;
-      const f = Math.max(0, 1 - d / LR); const k = f * f * 0.85;
+      const f = Math.max(0, 1 - d / LR); const k = Math.pow(f, 1.9) * 1.25;
       r += k * 1.0; g += k * 0.96; b += k * 0.88;
     }
     for (const A of alarms) { const d2 = (A.x - px) ** 2 + (A.y - py) ** 2 + (A.z - pz) ** 2; if (d2 < 16) { const k = (1 - Math.sqrt(d2) / 4) ** 2 * 0.55; r += k; g += k * 0.08; b += k * 0.06; } }
@@ -264,7 +305,7 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
 
   // ---- felületek (látható lapok, összevonva max 3x3 blokkos darabokba) ----
   // csoportok: 0 fal, 1 padló, 2 mennyezet, 3 fa, 4 sárga-fekete, 5 üveg, 6 zöld üveg, 7 kék üveg
-  const buf = Array.from({ length: 8 }, () => ({ p: [], uv: [], c: [], idx: [] }));
+  const buf = Array.from({ length: 9 }, () => ({ p: [], uv: [], c: [], idx: [] }));
   const faces = []; // matricákhoz: { n, cx,cy,cz (rács), w,h }
   const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
   const L3 = [0, 0, 0];
@@ -279,12 +320,17 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
       lightAt(q[0] + n[0] * 0.3, q[1] + n[1] * 0.3 + (n[1] === 0 ? 0 : 0), q[2] + n[2] * 0.3, L3);
       // padló felé sötétedő falak (kosz)
       let k = 1;
-      if (gi === 0) { const hgt = q[1] - floorGY; k = 0.88 + 0.12 * Math.min(1, Math.max(0, hgt / 1.5)); }
+      if (gi === 0) {
+        // a fal alja koszos/sötét (a helyi padlótól mérve), a teteje is kicsit sötétebb
+        const fx = Math.floor(q[0] + n[0] * 0.5 - (n[0] ? 0 : 0.01)), fz = Math.floor(q[2] + n[2] * 0.5 - (n[2] ? 0 : 0.01));
+        let hb = 0; for (let yy = Math.floor(q[1] - 0.01); yy >= 0 && hb < 6 && !OPAQUE(at(fx, yy, fz)); yy--) hb++;
+        k = 0.5 + 0.5 * Math.min(1, Math.max(0, (hb - 0.2) / 2.2));
+      }
       // lágy sarok árnyék (a lap előtti 4 szomszéd blokkból)
       if (Number.isInteger(q[0]) && Number.isInteger(q[1]) && Number.isInteger(q[2])) {
         const ax = n[0] ? 0 : n[1] ? 1 : 2, t1 = ax === 0 ? 1 : 0, t2 = ax === 2 ? 1 : 2; let cnt = 0;
         for (const s1 of [-0.5, 0.5]) for (const s2 of [-0.5, 0.5]) { const pp = [q[0] + n[0] * 0.5, q[1] + n[1] * 0.5, q[2] + n[2] * 0.5]; pp[t1] += s1; pp[t2] += s2; if (OPAQUE(at(Math.floor(pp[0]), Math.floor(pp[1]), Math.floor(pp[2])))) cnt++; }
-        k *= 1 - 0.2 * Math.min(cnt, 3);
+        k *= 1 - 0.26 * Math.min(cnt, 3);
       }
       k *= mul; B.c.push(L3[0] * k, L3[1] * k, L3[2] * k);
     }
@@ -341,6 +387,61 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
     }
   }
 
+  // ---- szegélyek (Gilla-szerű): sötét lábazat, mennyezeti szegély, csövek, lekerekített sarkok, sárga-fekete küszöbök ----
+  const hash2 = (a, b, c) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
+  function quadFacing(gi, cs, n) {
+    const e1 = [cs[1][0] - cs[0][0], cs[1][1] - cs[0][1], cs[1][2] - cs[0][2]], e2 = [cs[3][0] - cs[0][0], cs[3][1] - cs[0][1], cs[3][2] - cs[0][2]];
+    const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    if (cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] < 0) cs = [cs[0], cs[3], cs[2], cs[1]];
+    emitQuad(gi, cs, n);
+  }
+  const pipeRuns = [];
+  {
+    const TB = 0.27, TC = 0.17, OUT = 0.06;
+    for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const alongX = nx === 0, N = alongX ? X : Z, rows = alongX ? Z : X;
+      for (let gy = 1; gy < Y - 1; gy++) for (let row = 0; row < rows; row++) for (const kind of [0, 1]) {
+        let run = -1;
+        for (let t = 0; t <= N; t++) {
+          let ok = false;
+          if (t < N) {
+            const x = alongX ? t : row, z = alongX ? row : t, fx = x + nx, fz = z + nz;
+            ok = OPAQUE(at(x, gy, z)) && !round[x + X * (z + Z * gy)] && !FULL(at(fx, gy, fz)) && (kind === 0 ? OPAQUE(at(fx, gy - 1, fz)) : OPAQUE(at(fx, gy + 1, fz)));
+          }
+          if (ok && run < 0) run = t;
+          if (!ok && run >= 0) {
+            const plane = (alongX ? row : row) + ((alongX ? nz : nx) > 0 ? 1 : 0), fp = plane + (alongX ? nz : nx) * OUT;
+            const y0 = kind === 0 ? gy : gy + 1 - TC, y1 = kind === 0 ? gy + TB : gy + 1;
+            const P = (a, y, p) => alongX ? [a, y, p] : [p, y, a];
+            const n = [nx, 0, nz];
+            quadFacing(8, [P(run, y0, fp), P(t, y0, fp), P(t, y1, fp), P(run, y1, fp)], n);
+            if (kind === 0) quadFacing(8, [P(run, y1, plane), P(t, y1, plane), P(t, y1, fp), P(run, y1, fp)], [0, 1, 0]);
+            else quadFacing(8, [P(run, y0, plane), P(t, y0, plane), P(t, y0, fp), P(run, y0, fp)], [0, -1, 0]);
+            if (kind === 1 && t - run >= 5 && hash2(row, gy, nx * 3 + nz) < 0.4) pipeRuns.push({ alongX, a0: run, a1: t, p: plane + (alongX ? nz : nx) * 0.24, y: gy + 1 - 0.36, n });
+            run = -1;
+          }
+        }
+      }
+    }
+    // sárga-fekete küszöb a vékony falak ajtónyílásaiban (+ sáv az ajtó feletti falon)
+    for (let gy = 1; gy < Y - 3; gy++) for (let gz = 1; gz < Z - 1; gz++) for (let gx = 1; gx < X - 1; gx++) {
+      if (FULL(at(gx, gy, gz)) || !OPAQUE(at(gx, gy - 1, gz)) || FULL(at(gx, gy + 1, gz))) continue;
+      const L = OPAQUE(at(gx, gy + 2, gz)) ? gy + 2 : (!FULL(at(gx, gy + 2, gz)) && OPAQUE(at(gx, gy + 3, gz))) ? gy + 3 : -1;
+      if (L < 0) continue;
+      for (const alongX of [true, false]) {
+        const f1 = alongX ? at(gx, L, gz - 1) : at(gx - 1, L, gz), f2 = alongX ? at(gx, L, gz + 1) : at(gx + 1, L, gz);
+        const s1 = alongX ? at(gx, gy, gz - 1) : at(gx - 1, gy, gz), s2 = alongX ? at(gx, gy, gz + 1) : at(gx + 1, gy, gz);
+        if (OPAQUE(f1) || OPAQUE(f2) || FULL(s1) || FULL(s2)) continue;
+        const P = (a, y, p) => alongX ? [a, y, p] : [p, y, a];
+        const a0 = alongX ? gx : gz, p0 = alongX ? gz : gx, yy = gy + 0.008;
+        quadFacing(4, [P(a0, yy, p0 + 0.28), P(a0 + 1, yy, p0 + 0.28), P(a0 + 1, yy, p0 + 0.72), P(a0, yy, p0 + 0.72)], [0, 1, 0]);
+        for (const sd of [0, 1]) {
+          const pp = p0 + sd + (sd ? 0.012 : -0.012), n = alongX ? [0, 0, sd ? 1 : -1] : [sd ? 1 : -1, 0, 0];
+          quadFacing(4, [P(a0, L, pp), P(a0 + 1, L, pp), P(a0 + 1, L + 0.32, pp), P(a0, L + 0.32, pp)], n);
+        }
+      }
+    }
+  }
   // ---- kis tárgyak (lapok, rácsok, kerítések, táblák) dobozokból ----
   const colliders = [];
   const box3 = (x0, y0, z0, x1, y1, z1) => new THREE.Box3(W(x0, y0, z0, new THREE.Vector3()), W(x1, y1, z1, new THREE.Vector3()));
@@ -438,9 +539,43 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
     const h = (y1 - y0) * S, g = new THREE.CylinderGeometry(0.46 * S, 0.46 * S, h, 16, 1, true);
     const p = W(gx + 0.5, (y0 + y1) / 2, gz + 0.5, new THREE.Vector3()); g.translate(p.x, p.y, p.z);
     const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.2, uv.getY(i) * h / 1.6);
-    bake(g, xg.pillar, [1, 1, 1], [gx + 1.3, (y0 + y1) / 2, gz + 0.5]);
+    bake(g, xg.pillar, [0.74, 0.74, 0.74], [gx + 1.3, (y0 + y1) / 2, gz + 0.5]);
   }
-  // rácsok + rájuk tekert kábelek
+  // csövek a mennyezet alatt a falak mentén (konzolokkal)
+  for (const pr of pipeRuns) {
+    for (let a = pr.a0; a < pr.a1; a += 3) {
+      const b = Math.min(pr.a1, a + 3), len = (b - a) * S;
+      const g = new THREE.CylinderGeometry(0.055, 0.055, len + 0.002, 8, 1, true);
+      if (pr.alongX) g.rotateZ(Math.PI / 2); else g.rotateX(Math.PI / 2);
+      const c = pr.alongX ? W((a + b) / 2, pr.y, pr.p, new THREE.Vector3()) : W(pr.p, pr.y, (a + b) / 2, new THREE.Vector3());
+      g.translate(c.x, c.y, c.z);
+      const lp = pr.alongX ? [(a + b) / 2, pr.y, pr.p + pr.n[2] * 0.5] : [pr.p + pr.n[0] * 0.5, pr.y, (a + b) / 2];
+      bake(g, xg.metal, [0.34, 0.35, 0.33], lp);
+      // konzol a falhoz
+      const bw = 0.24 * S, bg = new THREE.BoxGeometry(pr.alongX ? 0.03 : bw, 0.03, pr.alongX ? bw : 0.03);
+      const bc = pr.alongX ? W(a + 0.5, pr.y + 0.09, pr.p - pr.n[2] * 0.12, new THREE.Vector3()) : W(pr.p - pr.n[0] * 0.12, pr.y + 0.09, a + 0.5, new THREE.Vector3());
+      bg.translate(bc.x, bc.y, bc.z); bake(bg, xg.metal, [0.16, 0.16, 0.15], lp);
+    }
+  }
+  // lekerekített (gömbölyített) külső sarkok: a fal függőleges élein vékony henger
+  {
+    const done = new Set();
+    for (let gz = 0; gz < Z; gz++) for (let gx = 0; gx < X; gx++) for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const key = gx + ',' + gz + ',' + dx + ',' + dz;
+      let y = 0;
+      const edge = yy => OPAQUE(at(gx, yy, gz)) && !round[gx + X * (gz + Z * yy)] && !FULL(at(gx + dx, yy, gz)) && !FULL(at(gx, yy, gz + dz)) && !FULL(at(gx + dx, yy, gz + dz));
+      while (y < Y) {
+        if (!edge(y)) { y++; continue; }
+        let y1 = y; while (y1 < Y && edge(y1)) y1++;
+        const ex = gx + (dx > 0 ? 1 : 0), ez = gz + (dz > 0 ? 1 : 0), h = (y1 - y) * S;
+        const g = new THREE.CylinderGeometry(0.075, 0.075, h, 8, 1, true);
+        const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.3, uv.getY(i) * h / 1.6);
+        const p = W(ex, (y + y1) / 2, ez, new THREE.Vector3()); g.translate(p.x, p.y, p.z);
+        bake(g, xg.pillar, [0.68, 0.68, 0.68], [ex + dx * 0.4, (y + y1) / 2, ez + dz * 0.4]);
+        y = y1;
+      }
+    }
+  }  // rácsok + rájuk tekert kábelek
   const CABLE_COLS = [[0.10, 0.10, 0.10], [0.16, 0.16, 0.17], [0.42, 0.07, 0.07], [0.08, 0.17, 0.38], [0.30, 0.28, 0.08]];
   const hash = (a, b, c) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
   for (const gr of grates) {
@@ -498,7 +633,7 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
   if (data.texts) for (const t of data.texts) {
     const tex = bloodWriting(t.t, 700 + t.c[0]);
     lightAt(t.c[0] + t.n[0] * 0.6, t.c[1], t.c[2] + t.n[2] * 0.6, L3);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(t.w * S, t.w * S * 0.42), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(L3[0], L3[1], L3[2]), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(t.w * S, t.w * S * 0.5), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(Math.max(0.55, L3[0]), Math.max(0.5, L3[1]), Math.max(0.5, L3[2])), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
     W(t.c[0] + t.n[0] * 0.22, t.c[1], t.c[2] + t.n[2] * 0.22, m.position); m.lookAt(m.position.clone().add(new THREE.Vector3(t.n[0], 0, t.n[2]))); m.rotateZ((R() - 0.5) * 0.08);
     group.add(m);
   }
@@ -537,6 +672,7 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
     new THREE.MeshBasicMaterial({ color: 0xbfe6ef, vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false }),
     new THREE.MeshBasicMaterial({ color: 0x5cff5c, vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false }),
     new THREE.MeshBasicMaterial({ color: 0x4060ff, vertexColors: true, transparent: true, opacity: 0.45, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0x34352f, vertexColors: true }),   // 8: lábazat / szegély
   ];
   // a fémrudak (rács) a fal anyagát kapják, de sötétebben
   buf.forEach((B, gi) => {
@@ -547,7 +683,7 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
     g.setAttribute('color', new THREE.Float32BufferAttribute(B.c, 3));
     g.setIndex(B.idx);
     g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, mats[gi]); m.renderOrder = gi >= 5 ? 2 : 0; group.add(m);
+    const m = new THREE.Mesh(g, mats[gi]); m.renderOrder = gi >= 5 && gi <= 7 ? 2 : 0; group.add(m);
   });
   // extra hálók összevonva (kevés rajzolás)
   const xMats = {
@@ -567,13 +703,17 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
   // ---- lámpatestek ----
   const lampOn = new THREE.MeshBasicMaterial({ color: 0xfff6dc }), lampRed = new THREE.MeshBasicMaterial({ color: 0xff3020 }), lampOff = new THREE.MeshBasicMaterial({ color: 0x2a2b28 });
   const lampFrame = new THREE.MeshBasicMaterial({ color: 0x1a1b19 });
-  const flicker = [];
+  const lampGlowMat = new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xfff0c8, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const flicker = [], glowGeos = [];
   for (const L of lamps) {
     const p = W(L.x, L.top, L.z, new THREE.Vector3());
     // négyzet alakú mennyezeti lámpa fekete kerettel (mint Gillában)
     const fr = new THREE.Mesh(new THREE.BoxGeometry(0.95 * S, 0.04, 0.95 * S), lampFrame); fr.position.copy(p); fr.position.y -= 0.02; group.add(fr);
-    const pan = new THREE.Mesh(new THREE.BoxGeometry(0.8 * S, 0.02, 0.8 * S), L.on ? lampOn.clone() : lampOff); pan.position.copy(p); pan.position.y -= 0.045; group.add(pan);
-    if (L.on && R() < 0.1) flicker.push(pan);
+    const flk = L.on && R() < 0.1;
+    const pan = new THREE.Mesh(new THREE.BoxGeometry(0.8 * S, 0.02, 0.8 * S), L.on ? (flk ? lampOn.clone() : lampOn) : lampOff); pan.position.copy(p); pan.position.y -= 0.045; group.add(pan);
+    if (flk) flicker.push(pan);
+    // ragyogás a világító lámpa körül (sötétben jól látszik)
+    if (L.on) { const gg = new THREE.PlaneGeometry(1.5, 1.5); gg.rotateX(Math.PI / 2); gg.translate(p.x, p.y - 0.06, p.z); glowGeos.push(gg); }
     // kiégett lámpa: egy része leszakadt, a vezetékén lóg
     if (!L.on && R() < 0.6) {
       const drop = 0.25 + R() * 0.35, tilt = (R() < 0.5 ? -1 : 1) * (0.35 + R() * 0.5);
@@ -583,6 +723,7 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
       group.add(new THREE.Mesh(tg, lampFrame));
     }
   }
+  if (glowGeos.length) { const gm = new THREE.Mesh(mergeGeometries(glowGeos, false), lampGlowMat); gm.renderOrder = 3; group.add(gm); }
   // piros vészjelző lámpák (villognak)
   const alarmMats = [];
   for (const A of alarms) {
@@ -621,7 +762,23 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
     group.add(m); nd++;
   }
 
-  // ---- kezdőpontok (földszint, szabad hely 3 blokk magasan, nem fal mellett) ----
+  // ---- statikus kis hálók összevonása anyagonként (kevesebb rajzolás a Questen) ----
+  {
+    const byMat = new Map();
+    for (const o of group.children.slice()) {
+      if (!o.isMesh || o.geometry.attributes.position.count > 6000) continue;
+      const k = o.material.uuid + '|' + o.renderOrder; if (!byMat.has(k)) byMat.set(k, []); byMat.get(k).push(o);
+    }
+    for (const list of byMat.values()) {
+      if (list.length < 2) continue;
+      const geos = list.map(o => { o.updateMatrix(); const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrix); for (const a of Object.keys(g.attributes)) if (!['position', 'uv', 'normal', 'color'].includes(a)) g.deleteAttribute(a); return g; });
+      const keys = geos.map(g => Object.keys(g.attributes).sort().join()); if (keys.some(k => k !== keys[0])) continue;
+      const mg = mergeGeometries(geos, false); if (!mg) continue;
+      mg.computeBoundingSphere();
+      const m = new THREE.Mesh(mg, list[0].material); m.renderOrder = list[0].renderOrder;
+      for (const o of list) group.remove(o); group.add(m);
+    }
+  }  // ---- kezdőpontok (földszint, szabad hely 3 blokk magasan, nem fal mellett) ----
   const spawns = [];
   for (let gz = 2; gz < Z - 2; gz += 5) for (let gx = 2; gx < X - 2; gx += 5) {
     const gy = floorGY;

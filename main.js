@@ -9,11 +9,19 @@ import { buildGameMap } from './gamemap.js';
 import { MAP1 } from './map1.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v18 – csak VR';
+const GAME_VERSION = 'v20 – csak VR';
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
-const FORMS = ['player', 'monster1', 'monster2'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny
-const CLAW_KILL = 15;            // ennyi karmolás után szétesik
-const SHOT_KILL = 5;             // ennyi lövés után szétesik
+const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
+// sebzés (az életerő része): [alap majom célpont, szörny célpont]
+//  1-es szörny karma: 9 / 7 karmolás, 3-as szörny karma (gyengébb): 18 / 14,
+//  2-es szörny lövése: 5 / 10 lövés, 3-as szörny nagy ütése: 1 / 7 ütés
+const DMG = { c1: [1 / 9, 1 / 7], c3: [1 / 18, 1 / 14], s: [1 / 5, 1 / 10], p: [1, 1 / 7] };
+const PUNCH_SPEED = 2.2;         // ennél gyorsabban mozgó kéz (ravasz lenyomva) = nagy ütés (3-as szörny)
+const PUNCH_KNOCK = 8.5;         // az ütés ennyire löki el (m/mp)
+const KO_SPEED = 1.7;            // leütéshez legalább ilyen gyors ütés kell
+const KO_PLAYER_T = 5;           // a 2-es szörny bal kezes ütése: ennyi mp-ig fekszik a majom
+const KO_MONSTER_T = 7;          // a majom fejre ütése: ennyi mp-ig ájult a szörny
+const KO_MONSTER_CD = 16;        // felkelés után ennyi mp-ig nem lehet újra leütni a szörnyet
 const SLAM_SPEED = 4.5;          // ennél gyorsabban falnak csapódva meghal (eldobás után)
 const SHOT_SPEED = 22;
 const DEAD_TIME = 4;             // ennyi mp után újraéledsz
@@ -34,7 +42,9 @@ const JUMP_MIN = 0.25;           // ennél lassabb elengedésnél nincs extra l�
 const RELEASE_DIST = 0.003;      // ha a kezet ennyinél jobban elhúzod a felülettől, elenged (a kéz csak tolni tud)
 const SLIDE = 0;                 // csúszás a felület mentén (0 = tapad, mint Gillában)
 const GROUND_FRICTION = 10;      // földet érve gyorsan megállsz (nem csúszol tovább)
-const WALL_SLIDE = 0.3;          // falon a kéz megtart, csak ennyivel (m/mp) csúszol lefelé (a lövős szörny nem csúszik)
+const WALL_FRICTION = 9.0;       // falon (majom, karmos szörny) a kéz nem tapad: lassan csúszol, súrlódsz
+const WALL_PUSH_MIN = 0.35;      // a fal felé tolt kéz ennél gyorsabb mozgása = ellököd magad
+const WALL_JUMP = 4.6;           // ennyivel lök el a faltól (nem kell erősen tolni, elég ha ellököd magad)
 const CLIMB_LAUNCH = 2.0;        // a lövős szörny ennél erősebb lökésnél elugrik a falról (markolattal is)
 const SNAP_TURN = Math.PI / 4;   // jobb kar botkormány: 45° fordulás (opcionális)
 const NET_HZ = 15;               // hálózati frissítés / mp (kicsi terhelés)
@@ -667,7 +677,7 @@ loadModelAny('player').then(() => {
   initNPCs();
   window.__modelInfo = { ok: true };
   // a szörnyek a háttérben töltődnek
-  for (const k of ['monster1', 'monster2']) loadModelAny(k).then(() => { for (const r of net.remotes.values()) attachRemoteAvatar(r); }).catch(err => console.warn('Szörny modell hiba', k, err));
+  for (const k of ['monster1', 'monster2', 'monster3']) loadModelAny(k).then(() => { for (const r of net.remotes.values()) attachRemoteAvatar(r); }).catch(err => console.warn('Szörny modell hiba', k, err));
 }).catch(err => console.warn('Modell betöltési hiba, gömb kezek maradnak', err));
 
 // ============================================================
@@ -705,7 +715,7 @@ function ensureAudio() {
   return audioCtx;
 }
 // hangfájlok (sounds/ mappa): billentyűzet, szétszakadás
-const SOUND_FILES = { key: ['key1.mp3', 'key2.mp3'], tear: ['tear1.mp3', 'tear2.mp3'] };
+const SOUND_FILES = { key: ['key1.mp3', 'key2.mp3'], tear: ['tear1.mp3', 'tear2.mp3'], tap: ['tap1.mp3', 'tap2.mp3', 'tap3.mp3'], hit: ['hit1.mp3', 'hit2.mp3', 'hit3.mp3', 'hit4.mp3', 'hit5.mp3', 'hit6.mp3', 'hit7.mp3'], claw: ['claw1.mp3', 'claw2.mp3', 'claw3.mp3', 'claw4.mp3'], shoot: ['shoot1.mp3'] };
 const soundBufs = {};
 function loadSounds() {
   for (const [k, list] of Object.entries(SOUND_FILES)) {
@@ -765,7 +775,8 @@ let grounded = false, wasTouching = false, physTime = 0;
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
 const _head = new THREE.Vector3();
 const _hq = new THREE.Quaternion();
-const _wallOff = new THREE.Vector3(), _hv = new THREE.Vector3(), _armD = new THREE.Vector3(), wallN = new THREE.Vector3();
+const _oe1 = new THREE.Vector3(), _oe2 = new THREE.Vector3(), _oe3 = new THREE.Vector3();
+const _rigPrev = new THREE.Vector3(), _wallOff = new THREE.Vector3(), _hv = new THREE.Vector3(), _armD = new THREE.Vector3(), wallN = new THREE.Vector3();
 
 function pointPenetrates(p, r) {
   for (const b of colliders) {
@@ -891,7 +902,8 @@ function physicsStep(dt, inXR) {
   const frozen = !!me.grabbed;   // egy szörny fog: a kezét követed, nincs gravitáció / ütközés
   // falon a kéz nem ragad (csúszik), csak a lövős szörny tud falat mászni
   const slideWalls = me.form !== 2;
-  const anyTouch = !frozen && hands.some(h => h.active && h.touching && !h.busy);
+  const anyTouch = !frozen && hands.some(h => h.active && h.touching && !h.busy && !h.wall);
+  _rigPrev.copy(rig.position); let freshTouch = false, wallTouch = 0;
   const wallOff = _wallOff.set(0, 0, 0); let nWall = 0;
   const inv0 = 1 / Math.max(dt, 1e-3);
   for (const h of hands) if (h.slamCool > 0) h.slamCool -= dt;
@@ -939,7 +951,7 @@ function physicsStep(dt, inXR) {
         continue;
       }
       h.prevTgt = null;
-      if (frozen || h.busy || armGone(h)) {
+      if (frozen || h.busy || armGone(h) || me.downT > 0) {
         // ez a kéz most fog valamit (láda teteje) vagy téged fognak: nem ütközik
         h.touching = false; h.wall = false;
         for (const p of h.probes) p.last.copy(p.tgt);
@@ -953,18 +965,38 @@ function physicsStep(dt, inXR) {
         const sep = _v1.subVectors(cp.tgt, h.cphys).dot(h.normal);
         // a lövős szörny falon/plafonon jobban kapaszkodik: markolattal (vagy kicsit elhúzva) is fogja a falat
         const climb = me.form === 2 && h.normal.y < 0.7 && !(me.launchT > 0);
+        if (h.wall) {
+          // FAL (majom, karmos szörny): a kéz nem tapad. Csak kitol a falból, csúszol mellette;
+          // ha a fal felé tolod a karod, elengedéskor ellök a faltól
+          const pen = -sep;
+          const offEdge = pen > 0.002 && !sweepHand(_oe1.copy(cp.tgt).addScaledVector(h.normal, pen + 0.02), _oe2.copy(cp.tgt).addScaledVector(h.normal, -0.02), _oe3, cp.r);
+          if (sep > 0.015 || offEdge || _v1.subVectors(cp.tgt, h.cphys).addScaledVector(h.normal, -sep).length() > 0.5) {
+            h.touching = false; h.wall = false;
+            if (h.wallPush > WALL_PUSH_MIN) {
+              const vn = vel.dot(h.normal); if (vn < WALL_JUMP) vel.addScaledVector(h.normal, WALL_JUMP - vn);
+              if (vel.y < 1.6) vel.y = 1.6;
+              haptic(h, 0.6, 40);
+            }
+            h.wallPush = 0;
+          } else {
+            if (pen > 0) { h.shift.copy(h.normal).multiplyScalar(pen); wallOff.add(h.shift); nWall++; }
+            h.cphys.copy(cp.tgt).addScaledVector(h.normal, Math.max(0, pen));
+            const push = -_armD.dot(h.normal) * inv0;
+            h.wallPush = Math.max((h.wallPush || 0) * Math.exp(-5 * dt), push);
+            wallN.copy(h.normal); held = true; wallTouch++;
+          }
+        } else {
         const relDist = climb ? (h.gripBtn ? 0.3 : 0.05) : RELEASE_DIST;
         // a lövős szörny: erős ellökésnél elengedi a falat (markolattal is) és elugrik
         let launch = false;
         if (climb && sep > 0.006) { for (const e of velHistory) if (physTime - e.t < 0.15 && e.v.dot(h.normal) > CLIMB_LAUNCH) { launch = true; break; } }
         if (launch) { h.touching = false; for (const x of hands) if (x !== h && x.touching && x.normal.y < 0.7) x.touching = false; me.launchT = 0.3; }
         else if (sep < relDist && cp.tgt.distanceTo(h.cphys) < (climb ? 0.75 : 0.6)) {
-          // falon (majom, karmos szörny) a kéz megtart, csak lassan csúszol lefelé
-          if (h.wall) h.cphys.y -= WALL_SLIDE * dt;
           if (SLIDE > 0) { _v1.addScaledVector(h.normal, -sep); h.cphys.addScaledVector(_v1, SLIDE); }
           h.shift.subVectors(h.cphys, cp.tgt);
           offset.add(h.shift); n++; held = true;
         } else h.touching = false;
+        }
       }
       if (!held) {
         // melyik pont ér hozzá először valamihez? (tenyér vagy valamelyik ujj)
@@ -980,10 +1012,13 @@ function physicsStep(dt, inXR) {
           h.cp = bestI; h.touching = true;
           h.wall = slideWalls && Math.abs(h.normal.y) < 0.5;
           h.shift.subVectors(h.cphys, p.tgt);
-          offset.add(h.shift); n++;
+          if (h.wall) { const pn = Math.max(0, h.shift.dot(h.normal)); h.shift.copy(h.normal).multiplyScalar(pn); wallOff.add(h.shift); nWall++; h.wallPush = 0; h.cphys.copy(p.tgt).add(h.shift); wallN.copy(h.normal); }
+          else { offset.add(h.shift); n++; freshTouch = true; }
           // a koppanás ereje a kéz sebességétől függ
           const tapStr = Math.min(1, 0.25 + p.last.distanceTo(p.tgt) * 8);
-          haptic(h, 0.25 + tapStr * 0.4, 25); beep(bestI ? 220 : 140, 0.05, 0.03 + tapStr * 0.04, 'sine');
+          haptic(h, 0.25 + tapStr * 0.4, 25);
+          // koppanás / lépés hang (a hozzáérés helyén, erősségtől függő hangerővel)
+          if (physTime - (h.tapT || -1) > 0.07) { h.tapT = physTime; if (!playSound('tap', h.cphys, 0.25 + tapStr * 0.75)) beep(bestI ? 220 : 140, 0.05, 0.03 + tapStr * 0.04, 'sine'); }
         }
       }
       // az egész kéz együtt mozog a hozzáérő ponttal
@@ -994,12 +1029,17 @@ function physicsStep(dt, inXR) {
   const inv = 1 / Math.max(dt, 1e-3);
   // fal (majom, karmos szörny): a kéz csak kitol a falból, nincs pattogás.
   // A falba menő sebesség eltűnik, a fal mentén súrlódás lassít (lassan lecsúszol, mint ha végighúznád a kezed)
+  if (nWall > 0) { wallOff.divideScalar(nWall); rig.position.add(wallOff); }
+  if (nWall > 0 || wallTouch > 0) {
+    if (n === 0) {
+      const vn = vel.dot(wallN); if (vn < 0) vel.addScaledVector(wallN, -vn);   // nincs visszapattanás
+      _v1.copy(vel).addScaledVector(wallN, -vel.dot(wallN)).multiplyScalar(1 - Math.exp(-WALL_FRICTION * dt)); vel.sub(_v1);
+    }
+  }
   if (n > 0) {
     offset.divideScalar(n);
     rig.position.add(offset);
     physTime += dt;
-    velHistory.push({ v: offset.clone().multiplyScalar(inv), t: physTime });
-    while (velHistory.length && physTime - velHistory[0].t > VEL_WINDOW) velHistory.shift();
     wasTouching = true;
     vel.set(0, 0, 0); // fogás közben a test a kezekhez van kötve
   } else {
@@ -1039,6 +1079,12 @@ function physicsStep(dt, inXR) {
     g2 = resolveSphere(bodyC, BODY_R);
   }
   grounded = g1 || g2;
+  // a lökés mérése: a test VALÓDI elmozdulása (az ütközés utáni helyen), így a
+  // kéz és a test egymást tologatása nem számít lökésnek (ez okozta a pattogást)
+  if (n > 0 && !freshTouch) {
+    velHistory.push({ v: _v4.subVectors(rig.position, _rigPrev).multiplyScalar(inv).clone(), t: physTime });
+    while (velHistory.length && physTime - velHistory[0].t > VEL_WINDOW) velHistory.shift();
+  }
   if (grounded && n === 0 && vel.y <= 0.3) {   // (felfelé ugrásnál nem fékez)
     const f = Math.exp(-GROUND_FRICTION * dt);
     vel.x *= f; vel.z *= f;
@@ -1295,6 +1341,7 @@ function myState() {
     gl: LH.grab ? LH.grab.id : '', gr: RH.grab ? RH.grab.id : '',
     pl: me.pillHand ? (me.pillHand === LH ? 1 : 2) : 0,
     ms: me.missing,
+    k: me.downT > 0 ? 1 : 0,
   };
 }
 
@@ -1357,7 +1404,7 @@ function applyRemote(p) {
   const gl = p.gl || '', gr = p.gr || '';
   if (gl !== r.gl) r.glT = gameT;
   if (gr !== r.gr) r.grT = gameT;
-  r.gl = gl; r.gr = gr; r.pl = p.pl | 0;
+  r.gl = gl; r.gr = gr; r.pl = p.pl | 0; r.k = p.k | 0;
   if (p.c !== r.c && COLORS[p.c]) { r.c = p.c; r.handMat.color.setHex(COLORS[p.c].hex); if (r.avatar) r.avatar.setColor(COLORS[p.c].hex); }
   r.th.set(p.h[0], p.h[1], p.h[2]);
   if (p.q) r.tq.set(p.q[0], p.q[1], p.q[2], p.q[3]).normalize();
@@ -1388,7 +1435,8 @@ function updateRemotes(dt) {
     if (r.pill.visible) { r.pill.position.copy(r.pl === 1 ? r.l : r.r); r.pill.position.y += 0.03; }
     if (r.lq) { r.lq.slerp(r.tlq, k); r.rq.slerp(r.trq, k); }
     for (let i = 0; i < 6; i++) r.f[i] += ((+r.tf[i] || 0) - r.f[i]) * k;
-    if (r.avatar) r.avatar.update(r.h, r.q,
+    if (r.avatar && r.k) layDown(r.avatar, r.h, r.q, dt);   // leütve / ájultan fekszik
+    else if (r.avatar) r.avatar.update(r.h, r.q,
       { p: r.l, q: r.lq, f: r.f.slice(0, 3) },
       { p: r.r, q: r.rq, f: r.f.slice(3, 6) }, dt);
     if (r.avatar && !r.d) bleedFx(r.avatar, dt);
@@ -1547,6 +1595,7 @@ function handleEv(ev) {
     case 'die': onRemoteDie(ev); break;
     case 'tear': if (ev.to === myIdOr()) dieMe('tear'); break;
     case 'slam': if (ev.to === myIdOr()) dieMe('slam'); break;
+    case 'ko': onKO(ev); break;
     case 'limb': onLimb(ev); break;
     case 'throw': if (ev.to === myIdOr() && !me.dead) {
       vel.copy(V3(ev.v)); me.thrownT = 1.5; me.grabbed = null; me.ignoreGrab = ev.from; me.ignoreT = 0.5;
@@ -1570,7 +1619,7 @@ function applyWorld(w) {
 // ============================================================
 //  SAJÁT ÁLLAPOT (forma, sérülés, halál, megfogva)
 // ============================================================
-const me = { form: 0, dead: false, deadT: 0, cs: 0, ss: 0, grabbed: null, thrownT: 0, slam: false, pillHand: null, flash: 0, ignoreGrab: null, ignoreT: 0, deathPos: new THREE.Vector3(), missing: 0, bleedT: 0, wasInSB: false };
+const me = { form: 0, dead: false, deadT: 0, cs: 0, ss: 0, dmg: 0, downT: 0, grabbed: null, thrownT: 0, slam: false, pillHand: null, flash: 0, ignoreGrab: null, ignoreT: 0, deathPos: new THREE.Vector3(), missing: 0, bleedT: 0, wasInSB: false };
 // letépett karral az a kéz nem tud kapaszkodni / fogni
 function armGone(h) { return !!(me.missing & (h.side === 'left' ? 2 : 4)); }
 function setMyMissing(mask) {
@@ -1977,7 +2026,7 @@ function updatePill() {
   heldPill.quaternion.copy(h.gq);
   if (hands.some(x => x.bDown)) {
     me.pillHand = null; heldPill.visible = false;
-    const f = 1 + Math.floor(Math.random() * 2);
+    const f = 1 + Math.floor(Math.random() * 3);
     beep(140, 0.5, 0.09, 'sawtooth'); beep(70, 0.7, 0.08, 'square');
     for (const x of hands) haptic(x, 1, 300);
     setForm(f);
@@ -2004,7 +2053,7 @@ function rebuildMyAvatars() {
 }
 function setForm(k) {
   const prev = me.form;
-  if (k !== prev) { me.missing = 0; me.bleedT = 0; }   // új test: minden testrész a helyén
+  if (k !== prev) { me.missing = 0; me.bleedT = 0; me.dmg = 0; me.downT = 0; }   // új test: minden testrész a helyén
   me.form = k;
   if (!rebuildMyAvatars()) { me.form = prev; rebuildMyAvatars(); }
   for (const h of hands) if (h.grab) releaseGrab(h, false);
@@ -2024,7 +2073,7 @@ const npcs = NPC_SPOTS.map(([x, z], i) => ({
 const npcQuat = new THREE.Quaternion();
 const npcById = id => npcs.find(n => n.id === id);
 function spawnNPC(n) {
-  n.alive = true; n.cs = 0; n.ss = 0; n.flying = false; n.heldOff = null; n.holdKey = null; n.vel.set(0, 0, 0);
+  n.alive = true; n.cs = 0; n.ss = 0; n.dmg = 0; n.flying = false; n.heldOff = null; n.holdKey = null; n.vel.set(0, 0, 0);
   n.missing = 0; n.bleedT = 0;
   const drop = n.avatar ? n.avatar.drop : 0.7;
   n.head.set(n.home.x, drop + 0.01, n.home.z);
@@ -2090,6 +2139,7 @@ function updateNPCs(dt) {
 function killNPC(n, cause, v, silent) {
   if (!n.alive) return;
   n.alive = false;
+  if (cause === 'slam') playSound('hit', n.head, 1.4);
   for (const h of hands) if (h.grab && h.grab.id === n.id) { h.grab = null; h.busy = false; }
   if (n.avatar && !silent) {
     const pieces = n.avatar.explode(cause === 'decap' || cause === 'bleed');
@@ -2402,23 +2452,34 @@ function onHit(ev) {
   bloodBurst(p, ev.k === 's' ? 30 : 24, 2.0);
   woundSpray(p, targetAvatar(ev.to), ev.k === 's' ? 45 : 38);
   _sd.set(0, -1, 0); bloodJet(p, _sd, 10, 0.4, 0.5);
+  if (ev.k !== 's') playSound('claw', p, 1.3);
+  if (ev.k === 'p') playSound('hit', p, 1.4);
+  const dmgKey = ev.k === 's' ? 's' : ev.k === 'p' ? 'p' : ev.af === 3 ? 'c3' : 'c1';
   if (ev.to === myIdOr()) {
     if (me.dead) return;
     if (ev.k === 's') me.ss++; else me.cs++;
-    if (myMirrorAvatar) myMirrorAvatar.addMark(p, ev.k, ev.s || 0);
-    me.flash = Math.max(me.flash, 0.35);
-    for (const h of hands) haptic(h, 0.9, 80);
-    beep(110, 0.12, 0.07, 'sawtooth');
-    if (me.cs >= CLAW_KILL) dieMe('c'); else if (me.ss >= SHOT_KILL) dieMe('s');
+    if (myMirrorAvatar && ev.k !== 'p') myMirrorAvatar.addMark(p, ev.k, ev.s || 0);
+    me.flash = Math.max(me.flash, ev.k === 'p' ? 0.6 : 0.35);
+    for (const h of hands) haptic(h, ev.k === 'p' ? 1 : 0.9, ev.k === 'p' ? 200 : 80);
+    if (ev.k !== 'p') beep(110, 0.12, 0.07, 'sawtooth');
+    me.dmg += DMG[dmgKey][me.form ? 1 : 0];
+    if (me.dmg >= 0.999) { if (ev.k === 'p' && ev.v) vel.copy(V3(ev.v)); dieMe(ev.k === 'p' ? 'slam' : ev.k); }
+    else if (ev.k === 'p' && ev.v) {
+      // nagy ütés: elrepülsz (a kezed elengedi, amibe kapaszkodott)
+      for (const h of hands) h.touching = false;
+      vel.add(V3(ev.v)); if (vel.length() > 13) vel.setLength(13);
+      wasTouching = false; velHistory.length = 0;
+    }
     return;
   }
   const n = npcById(ev.to);
   if (n) {
     if (!n.alive) return;
-    n.avatar.addMark(p, ev.k, ev.s || 0);
+    if (ev.k !== 'p') n.avatar.addMark(p, ev.k, ev.s || 0);
     if (ev.k === 's') n.ss++; else n.cs++;
-    beep(130, 0.1, 0.05, 'sawtooth');
-    if (n.cs >= CLAW_KILL || n.ss >= SHOT_KILL) killNPC(n, ev.k, null);
+    if (ev.k !== 'p') beep(130, 0.1, 0.05, 'sawtooth');
+    n.dmg = (n.dmg || 0) + DMG[dmgKey][0];
+    if (n.dmg >= 0.999) killNPC(n, ev.k === 'p' ? 'slam' : ev.k, ev.v ? V3(ev.v) : null);
     return;
   }
   const r = net.remotes.get(ev.to);
@@ -2426,9 +2487,9 @@ function onHit(ev) {
 }
 // 1-es szörny: a karom (kéz hitbox) hozzáér valakihez -> karmolás nyom
 function updateClaws() {
-  if (me.form !== 1) return;
+  if ((me.form !== 1 && me.form !== 3) || me.downT > 0) return;
   for (const h of hands) {
-    if (!h.active) continue;
+    if (!h.active || (me.form === 3 && h.trig)) continue;
     if (!h.clawIn) { h.clawIn = new Set(); h.clawT = {}; }
     const now = new Set();
     forEachTarget((id, av) => {
@@ -2439,7 +2500,7 @@ function updateClaws() {
       now.add(id);
       if (!h.clawIn.has(id) && gameT - (h.clawT[id] || 0) > 0.25) {
         h.clawT[id] = gameT;
-        emit({ e: 'hit', to: id, k: 'c', p: A3(hitP), s: Math.floor(Math.random() * 1000) });
+        emit({ e: 'hit', to: id, k: 'c', af: me.form, p: A3(hitP), s: Math.floor(Math.random() * 1000) });
         haptic(h, 0.9, 50);
       }
     });
@@ -2469,12 +2530,14 @@ function updateMonsterHands(dt) {
       if (!h.trig || me.dead || me.form === 0 || !targetAlive(h.grab.id)) releaseGrab(h, !!h.trig === false && !me.dead && targetAlive(h.grab.id));
       continue;
     }
-    if (me.dead || h.used || me.pillHand === h || h.busy || armGone(h)) continue;
+    if (me.dead || h.used || me.pillHand === h || h.busy || armGone(h) || me.downT > 0) continue;
     if (!h.trigDown) continue;
     if (me.form !== 0) {
       // kéz nélküli kar (2-es szörny bal karja) = fegyver: a ravasz lő
       const hasHand = !myFPAvatar || !myFPAvatar.hasHand || myFPAvatar.hasHand[h.side];
       if (!hasHand) { if (h.shotCool <= 0) fire(h); continue; }
+      // 2-es / 3-as szörny: gyors mozdulat = ütés (updateStrikes), csak lassan lehet megfogni
+      if (me.form >= 2 && h.wvel.length() > KO_SPEED) continue;
       let best = null, bd = 0.16, part = 'body';
       forEachTarget((id, av, base) => {
         if (!base) return; // csak az alap majom fogható meg
@@ -2588,7 +2651,7 @@ function spawnProjectile(p, d, mine) {
   const tr = new THREE.Mesh(projGeo, projTrailMat); tr.scale.set(0.7, 0.7, 4); m.add(tr); tr.position.z = 0.09;
   m.lookAt(_tmpV.copy(p).sub(d));
   projectiles.push({ m, v: d.clone().normalize().multiplyScalar(SHOT_SPEED), life: 2, mine });
-  beep(mine ? 900 : 700, 0.07, 0.05, 'sawtooth');
+  if (!playSound('shoot', p, mine ? 0.8 : 1.1)) beep(mine ? 900 : 700, 0.07, 0.05, 'sawtooth');
 }
 function segSphere(a, b, c, r) {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, fx = a.x - c.x, fy = a.y - c.y, fz = a.z - c.z;
@@ -2617,6 +2680,99 @@ function updateProjectiles(dt) {
     }
     pr.m.position.copy(_pb);
     if (pr.life <= 0) { scene.remove(pr.m); projectiles.splice(i, 1); }
+  }
+}
+
+// ============================================================
+//  ÜTÉSEK: 3-as szörny nagy ütése, 2-es szörny bal kezes leütése,
+//  a majom fejre ütése (a szörny elájul, de nem hal meg)
+// ============================================================
+const koState = new Map();   // id -> { down: meddig fekszik, imm: meddig nem lehet újra leütni } (gameT)
+function koOf(id) { let s = koState.get(id); if (!s) { s = { down: 0, imm: [0, 0] }; koState.set(id, s); } return s; }
+// m: 0 = majom leütése (2-es szörny), 1 = szörny ájulása (majom fejre üti) – külön számolva
+function canKO(id, m = 0) { const s = koOf(id); return gameT >= s.down && gameT >= s.imm[m]; }
+function targetHeadPos(id, out) {
+  if (id === myIdOr()) return getHead(out);
+  const n = npcById(id); if (n) return out.copy(n.head);
+  const r = net.remotes.get(id); return r ? out.copy(r.h) : null;
+}
+function onKO(ev) {
+  const s = koOf(ev.to);
+  const m = ev.m ? 1 : 0;
+  if (!canKO(ev.to, m)) return;                    // még fekszik / nemrég kelt fel
+  const t = +ev.t || KO_PLAYER_T;
+  s.down = gameT + t; s.imm[m] = gameT + t + (m ? KO_MONSTER_CD : 1.5);
+  if (targetHeadPos(ev.to, _v1)) playSound('hit', _v1, 1.4);
+  if (ev.to === myIdOr() && !me.dead) {
+    me.downT = t; me.flash = Math.max(me.flash, 0.5);
+    for (const h of hands) { haptic(h, 1, 250); h.touching = false; if (h.grab) releaseGrab(h, false); if (h.piece) releasePiece(h); }
+    if (ev.v) { vel.add(V3(ev.v)); if (vel.length() > 6) vel.setLength(6); }
+    wasTouching = false; velHistory.length = 0;
+  }
+}
+const koText = makeNameTag('LEÜTÖTTEK');
+koText.material.depthTest = false; koText.renderOrder = 1000; koText.position.set(0, -0.03, -0.3); koText.scale.set(0.2, 0.05, 1); koText.visible = false; camera.add(koText);
+function updateKO(dt) {
+  if (me.downT > 0) {
+    me.downT -= dt;
+    if (me.dead) me.downT = 0;
+    deathFx.visible = true; deathFx.material.color.setHex(0x050505); deathFx.material.opacity = me.downT > 0.6 ? 0.82 : Math.max(0, me.downT) * 1.3;
+    koText.visible = me.downT > 0; koText.userData.setText((me.form ? 'ELÁJULTÁL ' : 'LEÜTÖTTEK ') + Math.max(1, Math.ceil(me.downT)));
+    if (me.downT <= 0) { deathFx.material.color.setHex(0x9a0000); koText.visible = false; }
+  } else if (koText.visible) { koText.visible = false; deathFx.material.color.setHex(0x9a0000); }
+}
+// a fekvő test: a karakter a törzse alja körül hanyatt dől és a földön fekszik
+const _layQ = new THREE.Quaternion(), _layAx = new THREE.Vector3(), _layP = new THREE.Vector3(), _layB = new THREE.Vector3();
+function layDown(av, headPos, headQ, dt) {
+  av.update(headPos, headQ, null, null, dt);
+  av.bottomPos(_layB);
+  _layAx.set(1, 0, 0).applyQuaternion(av.root.quaternion).normalize();
+  _layQ.setFromAxisAngle(_layAx, -Math.PI / 2);
+  _layP.subVectors(av.root.position, _layB).applyQuaternion(_layQ);
+  av.root.position.copy(_layB).add(_layP); av.root.position.y -= 0.12;
+  av.root.quaternion.premultiply(_layQ);
+  av.root.updateMatrixWorld(true);
+}
+// a kéz pontjai közül melyik ér egy gömbhöz
+function handTouches(h, c, r) { for (const p of h.probes) if (p.last.distanceTo(c) < r + p.r) return p.last; return null; }
+function updateStrikes(dt) {
+  if (me.dead || me.downT > 0 || me.grabbed) return;
+  for (const h of hands) {
+    if (!h.active || h.busy || h.grab || armGone(h)) continue;
+    h.strikeCool = (h.strikeCool || 0) - dt;
+    if (h.strikeCool > 0) continue;
+    const sp = h.wvel.length();
+    const hasHand = !myFPAvatar || !myFPAvatar.hasHand || myFPAvatar.hasHand[h.side];
+    if (me.form === 3 && h.trig && hasHand && sp > PUNCH_SPEED) {
+      // NAGY ÜTÉS: bárkit eltalál (majmot egyből megöl, szörnyet 7 ütésből), messzire löki
+      let hit = null;
+      forEachTarget((id, av) => { if (hit) return; for (const s of av.bodySpheres()) { const p = handTouches(h, s.c, s.r + 0.05); if (p) { hit = { id, p: p.clone() }; return; } } });
+      if (hit) {
+        _v1.copy(h.wvel).normalize(); _v1.y = Math.max(_v1.y, 0) + 0.35; _v1.normalize().multiplyScalar(PUNCH_KNOCK);
+        emit({ e: 'hit', to: hit.id, k: 'p', af: 3, p: A3(hit.p), v: A3(_v1), s: Math.floor(Math.random() * 1000) });
+        h.strikeCool = 0.6; haptic(h, 1, 120);
+        if (h.clawT) h.clawT[hit.id] = gameT;
+      }
+    } else if (me.form === 2 && h.trig && hasHand && sp > KO_SPEED) {
+      // 2-es szörny bal keze: leüti a majmot (nem hal meg, 5 mp-ig fekszik)
+      let hit = null;
+      forEachTarget((id, av, base) => { if (hit || !base || !canKO(id, 0)) return; for (const s of av.bodySpheres()) { const p = handTouches(h, s.c, s.r + 0.04); if (p) { hit = id; return; } } });
+      if (hit) {
+        _v1.copy(h.wvel).normalize().multiplyScalar(2.5);
+        emit({ e: 'ko', to: hit, t: KO_PLAYER_T, m: 0, v: A3(_v1) });
+        h.strikeCool = 0.8; haptic(h, 1, 120);
+      }
+    } else if (me.form === 0 && h.fing.some(x => x > 0.6) && sp > KO_SPEED) {
+      // majom: ököllel (valamelyik ujj lenyomva) fejbe vágja a szörnyet -> 7 mp-ig ájult (nem hal meg)
+      let hit = null;
+      for (const [id, r] of net.remotes) {
+        if (r.d || r.m === 0 || !r.avatar || r.k || !canKO(id, 1)) continue;
+        const hs = r.avatar.bodySpheres()[0]; if (!hs || r.avatar.missing & 1) continue;
+        const tp = handTouches(h, hs.c, hs.r + 0.03);
+        if (tp && tp.y > hs.c.y - hs.r * 0.5) { hit = id; break; }   // csak a fejet (nem a vállat / mellkast)
+      }
+      if (hit) { emit({ e: 'ko', to: hit, t: KO_MONSTER_T, m: 1 }); h.strikeCool = 0.8; haptic(h, 1, 120); }
+    }
   }
 }
 
@@ -2687,6 +2843,7 @@ function dieMe(cause) {
     _gc.copy(_head); _gc.y += bodyOff.y * 0.5;
     spawnGore(pieces, _gc, cause, vel);
   }
+  if (cause === 'slam') playSound('hit', _head, 1.4);
   sendEv({ e: 'die', id: myIdOr(), c: cause });
   for (const h of hands) { if (h.grab) releaseGrab(h, false); if (h.piece) releasePiece(h); h.touching = false; }
   me.bleedT = 0;
@@ -2703,7 +2860,7 @@ function updateDeath(dt) {
     deathFx.material.opacity = Math.min(0.75, 0.35 + (DEAD_TIME - me.deadT) * 0.12);
     deathText.userData.setText(me.deadT > 0 ? 'MEGHALTÁL ' + Math.ceil(me.deadT) : '');
     if (me.deadT <= 0) {
-      me.dead = false; me.cs = 0; me.ss = 0;
+      me.dead = false; me.cs = 0; me.ss = 0; me.dmg = 0; me.downT = 0;
       if (me.form !== 0) setForm(0);
       setMyMissing(0); me.bleedT = 0;
       if (myMirrorAvatar) myMirrorAvatar.clearMarks();
@@ -2719,6 +2876,7 @@ function updateDeath(dt) {
 function onRemoteDie(ev) {
   const r = net.remotes.get(ev.id); if (!r) return;
   r.d = true; r.dHold = gameT + 1.5;
+  if (ev.c === 'slam') playSound('hit', r.h, 1.4);
   if (r.avatar && r.avatar.root.visible) {
     const pieces = r.avatar.explode(ev.c === 'decap' || ev.c === 'bleed');
     _gc.copy(r.h); _gc.y -= 0.35;
@@ -2747,6 +2905,7 @@ const gm = buildGameMap(MAP1, { origin: MAP_ORIGIN, S: 0.6 });
 scene.add(gm.group);
 const mapColliders = gm.colliders;
 const inMapArea = p => gm.bounds.containsPoint(p);
+const LOBBY_FOG = { c: new THREE.Color(0x1a1f1b), n: 11, f: 26 }, MAP_FOG = { c: new THREE.Color(0x050605), n: 3.5, f: 17 };
 function mapSpawn(i) { const s = gm.spawns[((i % gm.spawns.length) + gm.spawns.length) % gm.spawns.length]; return s.clone().add(new THREE.Vector3(0, 0.3, 0)); }
 
 // --- átdobó ajtók ---
@@ -2913,7 +3072,7 @@ function updateGameAuth(dt) {
         const pool = gm.spawns.map((_, k) => k); for (let k = pool.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [pool[k], pool[j]] = [pool[j], pool[k]]; }
         const sp = ids.map((_, k) => pool[k % pool.length]);
         const ch = game.mode === 'pvp' ? sp.map((k, n) => A3(chestSpotNear(gm.spawns[k], n * 3 + 1))) : [];
-        emit({ e: 'gstart', mode: game.mode, map: best, players: ids, seekers: ids.slice(0, nSeek), sf: ids.slice(0, nSeek).map(() => 1 + Math.floor(Math.random() * 2)), sp, ch, dur: game.mode === 'hs' ? HS_T : PVP_T });
+        emit({ e: 'gstart', mode: game.mode, map: best, players: ids, seekers: ids.slice(0, nSeek), sf: ids.slice(0, nSeek).map(() => 1 + Math.floor(Math.random() * 3)), sp, ch, dur: game.mode === 'hs' ? HS_T : PVP_T });
       }
     }
   } else if (game.ph === 'play') {
@@ -3078,6 +3237,8 @@ function updateGameLobby(dt) {
   boardT -= dt;
   if (boardT <= 0) { boardT = 0.25; if (show) drawBoard(); drawHud(); }
   gm.update(dt);
+  // a pályán sötétebb, sűrűbb köd (komor, félelmetes hangulat)
+  { const inM = inMapArea(rig.position), fc = inM ? MAP_FOG : LOBBY_FOG; scene.fog.color.lerp(fc.c, Math.min(1, dt * 3)); scene.fog.near += (fc.n - scene.fog.near) * Math.min(1, dt * 3); scene.fog.far += (fc.f - scene.fog.far) * Math.min(1, dt * 3); scene.background.copy(scene.fog.color); }
 }
 
 makeDoor(lobbyDoorGroup, box3(7.86, 0, -1.45, 8.2, 3.3, 1.45), 3.3).lights = doorLights; // doors[0] = lobby ajtó
@@ -3162,7 +3323,9 @@ function stepGame(dt, inXR) {
     updateChest(dt);
     updateClaws();
     updateMonsterHands(dt);
+    updateStrikes(dt);
   }
+  updateKO(dt);
   updatePill();
   updateDeath(dt);
   for (const k of keys) {

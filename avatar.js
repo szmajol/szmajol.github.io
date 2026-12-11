@@ -25,16 +25,15 @@ const C = {
 
 // szörnyek színei (a képek alapján)
 export const MONSTER_STYLE = {
+  // beteges, sápadt, rothadó bőr; sötét, véres karmok; sötét vörös száj
   monster1: {
-    body: 0xe6e1d6, forearm: 0xe2dbcf, claw: 0xc9a46a, nail: 0xf4f1ea, spike: 0xd8c08e, head: 0xebe5da,
-    mouth: 0x7c0c12, teeth: 0xf6f3ec,
-    teethBones: ['internal24', 'internal27', 'internal30', 'internal33', 'internal36'],
-    bloodyTeeth: ['internal27', 'internal33'],
-    dirty: true,
+    body: 0xb2ac98, forearm: 0x9c937e, claw: 0x2b1b14, nail: 0x150d0a, spike: 0x7e6e50, head: 0xb8b09c,
+    mouth: 0x2e0204, teeth: 0xcfc29a, teethBones: [], dirty: true, scary: 1,
   },
-  monster2: { body: 0xe8e3da, forearm: 0xc8201f, claw: 0xc9b9a0, spike: 0xcdb08a, head: 0xebe6dc, dirty: true },
-};
-export const PART_BIT = { head: 1, armL: 2, armR: 4 };
+  monster2: { body: 0xa3a794, forearm: 0x6e0b0b, claw: 0x1f1611, spike: 0x6e5e44, head: 0xaaab98, mouth: 0x2e0204, dirty: true, scary: 1 },
+  monster3: { body: 0xaaa190, forearm: 0x8e8474, claw: 0x23170f, spike: 0x5e1010, head: 0xb0a694, ear: 0x6a0e10, mouth: 0x2e0204, dirty: true, scary: 1,
+    boneCat: { internal27: 'ear', internal33: 'ear' } },
+};export const PART_BIT = { head: 1, armL: 2, armR: 4 };
 
 // egyszerű 3D zaj (kosz / vér foltokhoz)
 function hash3(x, y, z) { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1274126177) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
@@ -70,36 +69,57 @@ let sharedMat = null;
 function getSharedMat() { if (!sharedMat) sharedMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: furTexture() }); return sharedMat; }
 // szörny bőr: ráncos, koszos, erezett, véres pöttyökkel; kicsit nedvesen csillog
 function monsterSkinTexture() {
+  // ijesztő bőr: foltos, ráncos, pórusos, sötét erekkel, varrott sebhelyekkel, alvadt vérrel
   const s = 512, c = document.createElement('canvas'); c.width = c.height = s;
   const g = c.getContext('2d'), r = rng(19);
-  g.fillStyle = '#ece8e0'; g.fillRect(0, 0, s, s);
-  for (let i = 0; i < 9000; i++) { const v = 150 + Math.floor(r() * 105); g.fillStyle = `rgba(${v},${v - 8},${v - 20},0.35)`; g.fillRect(r() * s, r() * s, 1 + r() * 3, 1 + r() * 3); }
+  g.fillStyle = '#d8d2c6'; g.fillRect(0, 0, s, s);
+  const wrap = (fn) => { for (const dx of [-s, 0, s]) for (const dy of [-s, 0, s]) { g.save(); g.translate(dx, dy); fn(); g.restore(); } };
+  // foltosság (sötétebb / sárgásabb / lilásabb területek)
+  for (let i = 0; i < 90; i++) {
+    const x = r() * s, y = r() * s, R = 20 + r() * 70, col = r() < 0.4 ? '80,70,50' : r() < 0.7 ? '70,40,60' : '60,70,40';
+    wrap(() => { const gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, `rgba(${col},${0.12 + r() * 0.2})`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.fillRect(x - R, y - R, R * 2, R * 2); });
+  }
+  // pórusok, szemcsék
+  for (let i = 0; i < 14000; i++) { const v = 110 + Math.floor(r() * 120); g.fillStyle = `rgba(${v},${v - 10},${v - 18},${0.25 + r() * 0.3})`; g.fillRect(r() * s, r() * s, 1 + r() * 2, 1 + r() * 2); }
   // ráncok
   g.lineCap = 'round';
-  for (let i = 0; i < 260; i++) {
-    let x = r() * s, y = r() * s; g.strokeStyle = `rgba(90,75,60,${0.15 + r() * 0.3})`; g.lineWidth = 0.6 + r() * 1.6;
-    g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (r() - 0.5) * 30; y += (r() - 0.3) * 22; g.lineTo(x, y); } g.stroke();
+  for (let i = 0; i < 380; i++) {
+    let x = r() * s, y = r() * s; g.strokeStyle = `rgba(60,45,35,${0.15 + r() * 0.35})`; g.lineWidth = 0.6 + r() * 1.4;
+    g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (r() - 0.5) * 26; y += (r() - 0.3) * 18; g.lineTo(x, y); } g.stroke();
   }
-  // erek
-  for (let i = 0; i < 40; i++) {
-    let x = r() * s, y = r() * s; g.strokeStyle = `rgba(110,20,30,${0.25 + r() * 0.3})`; g.lineWidth = 0.8 + r() * 1.5;
-    g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 8; k++) { x += (r() - 0.5) * 26; y += (r() - 0.5) * 26; g.lineTo(x, y); } g.stroke();
+  // erek: elágazó, sötét lilás-vörös
+  const vein = (x, y, a, w, depth) => {
+    for (let k = 0; k < 14 && w > 0.3; k++) {
+      const nx = x + Math.cos(a) * (8 + r() * 10), ny = y + Math.sin(a) * (8 + r() * 10);
+      g.strokeStyle = `rgba(${55 + r() * 30 | 0},${8 + r() * 10 | 0},${30 + r() * 25 | 0},${0.35 + r() * 0.3})`; g.lineWidth = w;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke();
+      x = nx; y = ny; a += (r() - 0.5) * 0.9; w *= 0.9;
+      if (depth < 2 && r() < 0.22) vein(x, y, a + (r() < 0.5 ? 0.9 : -0.9), w * 0.8, depth + 1);
+    }
+  };
+  for (let i = 0; i < 34; i++) vein(r() * s, r() * s, r() * 6.28, 1.5 + r() * 2.2, 0);
+  // varrott sebhelyek
+  for (let i = 0; i < 7; i++) {
+    let x = r() * s, y = r() * s; const a = r() * 6.28, L = 40 + r() * 90, dx = Math.cos(a), dy = Math.sin(a);
+    g.strokeStyle = 'rgba(90,20,25,0.75)'; g.lineWidth = 3.5; g.beginPath(); g.moveTo(x, y);
+    const pts = []; for (let t = 0; t <= L; t += 6) { const px = x + dx * t + (r() - 0.5) * 3, py = y + dy * t + (r() - 0.5) * 3; pts.push([px, py]); g.lineTo(px, py); } g.stroke();
+    g.strokeStyle = 'rgba(40,10,10,0.9)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x, y); for (const p of pts) g.lineTo(p[0], p[1]); g.stroke();
+    g.strokeStyle = 'rgba(25,20,18,0.85)'; g.lineWidth = 1.3;
+    for (let t = 6; t < L; t += 11) { const px = x + dx * t, py = y + dy * t; g.beginPath(); g.moveTo(px - dy * 6, py + dx * 6); g.lineTo(px + dy * 6, py - dx * 6); g.stroke(); }
   }
-  // kosz foltok
-  for (let i = 0; i < 70; i++) { const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1); gr.addColorStop(0, 'rgba(70,55,35,0.35)'); gr.addColorStop(1, 'rgba(70,55,35,0)'); g.save(); g.translate(r() * s, r() * s); g.scale(20 + r() * 50, 15 + r() * 40); g.fillStyle = gr; g.fillRect(-1, -1, 2, 2); g.restore(); }
-  // vér pöttyök és fröccsenés
-  for (let i = 0; i < 240; i++) { g.fillStyle = `rgba(${90 + r() * 60 | 0},0,${r() * 10 | 0},${0.5 + r() * 0.5})`; g.beginPath(); g.arc(r() * s, r() * s, 0.8 + r() * 3.5, 0, 7); g.fill(); }
-  for (let i = 0; i < 18; i++) {
-    const x = r() * s, y = r() * s;
-    g.fillStyle = 'rgba(100,0,8,0.8)'; g.beginPath(); g.arc(x, y, 4 + r() * 8, 0, 7); g.fill();
-    g.fillRect(x - 1.5, y, 3, 20 + r() * 50);
+  // alvadt vér foltok, fröccsenés, lecsorgások
+  for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${70 + r() * 60 | 0},0,${r() * 10 | 0},${0.5 + r() * 0.5})`; g.beginPath(); g.arc(r() * s, r() * s, 0.8 + r() * 3.5, 0, 7); g.fill(); }
+  for (let i = 0; i < 22; i++) {
+    const x = r() * s, y = r() * s, w = 3 + r() * 5;
+    g.fillStyle = 'rgba(80,0,6,0.85)'; g.beginPath(); g.arc(x, y, w * 1.6, 0, 7); g.fill();
+    const gr = g.createLinearGradient(0, y, 0, y + 40 + r() * 70); gr.addColorStop(0, 'rgba(80,0,6,0.85)'); gr.addColorStop(1, 'rgba(80,0,6,0)');
+    g.fillStyle = gr; g.fillRect(x - w / 2, y, w, 110);
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3);
   return t;
-}
-let monsterMat = null;
-function getMonsterMat() { if (!monsterMat) monsterMat = new THREE.MeshPhongMaterial({ vertexColors: true, map: monsterSkinTexture(), shininess: 28, specular: 0x2a1a1a }); return monsterMat; }
+}let monsterMat = null;
+function getMonsterMat() { if (!monsterMat) monsterMat = new THREE.MeshPhongMaterial({ vertexColors: true, map: monsterSkinTexture(), shininess: 42, specular: 0x3a2222 }); return monsterMat; }
 
 // szétszakadt darabok anyaga: kívül a karakter színe, a nyitott belseje véres
 export const goreMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -214,10 +234,12 @@ function buildMonsterColors(mesh, rig, style) {
       if (style.nail) for (const f of kidsOf(a.palm)) { const ch = chainOf(f); cat.set(ch[ch.length - 1], 'nail'); }
     }
   }
+  if (style.boneCat) for (const b of bones) if (style.boneCat[b.name]) b.traverse(x => { if (x.isBone) cat.set(x, style.boneCat[b.name]); });
   const teeth = new Set(style.teethBones || []), bloodyT = new Set(style.bloodyTeeth || []);
   const col = {}; for (const k of Object.keys(style)) if (typeof style[k] === 'number') col[k] = new THREE.Color(style[k]);
   const fixed = new Float32Array(n * 3), fur = new Float32Array(n), shade = new Float32Array(n);
-  const tmp = new THREE.Color(), dirtC = new THREE.Color(0x5a4a34), bloodC = new THREE.Color(0x5e0508), bloodC2 = new THREE.Color(0x8e0d12);
+  const tmp = new THREE.Color(), dirtC = new THREE.Color(0x4a3e2a), bloodC = new THREE.Color(0x4a0306), bloodC2 = new THREE.Color(0x7e0a0f);
+  const veinC = new THREE.Color(0x3a0a1e), bruiseC = new THREE.Color(0x4a2c3c), rotC = new THREE.Color(0x4f5028), fleshC = new THREE.Color(0x6a0a0e);
   // a fej közepe (a száj belseje befelé néz ehhez képest)
   mesh.updateMatrixWorld(true);
   const P = new Float32Array(n * 3), v = new THREE.Vector3(), nn = new THREE.Vector3();
@@ -262,9 +284,39 @@ function buildMonsterColors(mesh, rig, style) {
       // sötét karcolások / sebhelyek
       if (Math.abs(vnoise(x * 18 + 5, y * 18, z * 18) - 0.5) < 0.018) tmp.lerp(new THREE.Color(0x3a0506), 0.8);
     }
+    if (style.scary && c !== 'mouth') {
+      // erek (sötét lilás-vörös hálózat), zúzódások, rothadó zöldes foltok
+      const vein = Math.abs(vnoise(x * 11 + 7, y * 11, z * 11) - 0.5);
+      if (vein < 0.035 && c !== 'teeth' && c !== 'nail') tmp.lerp(veinC, (1 - vein / 0.035) * 0.7);
+      const br = fbm(x * 3.1 + 40, y * 3.1, z * 3.1);
+      if (br > 0.58 && c !== 'teeth') tmp.lerp(bruiseC, Math.min(0.55, (br - 0.58) * 3));
+      const rot = fbm(x * 4.2 - 20, y * 4.2 + 9, z * 4.2);
+      if (rot > 0.62 && c !== 'teeth' && c !== 'claw' && c !== 'nail') tmp.lerp(rotC, Math.min(0.6, (rot - 0.62) * 3.5));
+      // nyitott sebek (nyers hús)
+      const wd = vnoise(x * 14 + 3, y * 14 + 8, z * 14);
+      if (wd > 0.8 && (c === 'body' || c === 'head' || c === 'forearm')) tmp.lerp(fleshC, Math.min(0.95, (wd - 0.8) * 7));
+      // a karmok/kezek vérben áznak (a végük felé egyre sötétebb vörös)
+      if (c === 'claw' || c === 'nail') tmp.lerp(bloodC, 0.35 + 0.35 * vnoise(x * 25, y * 25, z * 25));
+      if (c === 'teeth') tmp.lerp(new THREE.Color(0x6b5a2a), 0.35 * vnoise(x * 80, y * 80, z * 80));
+      tmp.multiplyScalar(0.84);
+    }
     const nz = nor ? nor.getZ(i) : 0;
-    shade[i] = (c === 'mouth' ? 0.6 : 0.7) + 0.3 * (nz * 0.5 + 0.5);
+    shade[i] = (c === 'mouth' ? 0.5 : 0.62) + 0.38 * (nz * 0.5 + 0.5);
     fixed[i * 3] = tmp.r; fixed[i * 3 + 1] = tmp.g; fixed[i * 3 + 2] = tmp.b;
+  }
+  if (style.scary && mouthIdx.length > 10) {
+    const Mc = new THREE.Vector3(); for (const i of mouthIdx) { Mc.x += P[i * 3]; Mc.y += P[i * 3 + 1]; Mc.z += P[i * 3 + 2]; } Mc.divideScalar(mouthIdx.length);
+    for (let i = 0; i < n; i++) {
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+      const d = Math.hypot(x - Mc.x, y - Mc.y, z - Mc.z);
+      let k = d < 0.14 ? (1 - d / 0.14) * 0.85 : 0;
+      // lefolyó csíkok a száj alól (áll, nyak, mellkas)
+      const hz = Math.hypot(x - Mc.x, (z - Mc.z) * 0.8);
+      if (y < Mc.y && hz < 0.16 && z > Mc.z - 0.12) { const st = vnoise(x * 38 + 1, 0.5, z * 38); if (st > 0.55) k = Math.max(k, Math.min(0.92, (st - 0.55) * 4) * Math.max(0, 1 - (Mc.y - y) / 0.55)); }
+      if (k <= 0) continue;
+      tmp.setRGB(fixed[i * 3], fixed[i * 3 + 1], fixed[i * 3 + 2]).lerp(vnoise(x * 50, y * 50, z * 50) > 0.5 ? bloodC : bloodC2, k);
+      fixed[i * 3] = tmp.r; fixed[i * 3 + 1] = tmp.g; fixed[i * 3 + 2] = tmp.b;
+    }
   }
   return { fixed, fur, shade, n, mouthIdx };
 }
@@ -643,6 +695,34 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
 
   let yaw = 0, firstUpdate = true;
 
+  // ---- állkapocs (a modellekben külön csont csoport): beszédnél ezt nyitjuk ----
+  // a fej alatti csontok közül az, amelyiknek legalább 4 gyereke van és a gyerekei a legalacsonyabban vannak
+  let jaw = null, jawIdx = -1; const jawAxis = new THREE.Vector3(1, 0, 0); let jawSign = 1;
+  {
+    root.updateMatrixWorld(true);
+    let best = Infinity;
+    head.traverse(b => {
+      if (!b.isBone || b === head) return;
+      const k = kidsOf(b); if (k.length < 4) return;
+      let y = 0; for (const c of k) y += c.getWorldPosition(_v1).y; y /= k.length;
+      if (y < best) { best = y; jaw = b; }
+    });
+    if (jaw) {
+      jawIdx = bones.indexOf(jaw);
+      // a modell oldalirányú tengelye az állkapocs saját terében
+      jawAxis.set(1, 0, 0).applyQuaternion(jaw.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize();
+      // irány: amerre a legelöl lévő (a modell -Z felé néz) gyerek lefelé mozdul
+      const k = kidsOf(jaw); let front = k[0], fz = Infinity;
+      for (const c of k) { const z = c.getWorldPosition(_v1).z; if (z < fz) { fz = z; front = c; } }
+      const y0 = front.getWorldPosition(_v1).y, q0 = jaw.quaternion.clone();
+      jaw.quaternion.multiply(_q1.setFromAxisAngle(jawAxis, 0.3)); jaw.updateMatrixWorld(true);
+      if (front.getWorldPosition(_v1).y > y0) jawSign = -1;
+      jaw.quaternion.copy(q0); root.updateMatrixWorld(true);
+    }
+  }
+  const JAW_OPEN = template.monster ? 0.66 : 0.8;   // nagyra nyitott száj (radián)
+  let voiceLvl = 0, talkHold = 0, mouthAmt = 0, mouthT = Math.random() * 10;
+
   function setColor(hex) {
     const cd = template.colorData, c = new THREE.Color(hex), a = colAttr.array;
     for (let i = 0; i < cd.n; i++) {
@@ -722,6 +802,14 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     _q2.copy(root.quaternion).multiply(_q1).multiply(headBindRel);
     head.parent.getWorldQuaternion(_q3).invert();
     head.quaternion.copy(_q3.multiply(_q2));
+    // száj: beszéd közben nagyra nyitva, közben kicsit mozog (nyílik-csukódik)
+    mouthT += dt;
+    if (voiceLvl > 0.05) talkHold = 0.18; else talkHold -= dt;
+    const talking = talkHold > 0;
+    const tgt = talking ? Math.min(1, 0.62 + voiceLvl * 1.2) * (0.78 + 0.22 * Math.sin(mouthT * 13.0) * Math.sin(mouthT * 5.3 + 1)) : 0;
+    mouthAmt += (tgt - mouthAmt) * (1 - Math.exp(-(tgt > mouthAmt ? 28 : 12) * dt));
+    if (jaw) { jaw.quaternion.multiply(_q3.setFromAxisAngle(jawAxis, jawSign * JAW_OPEN * mouthAmt)); }
+    else if (mesh.morphTargetInfluences) mesh.morphTargetInfluences[0] = mouthAmt;
     head.updateMatrixWorld(true);
     anchor.getWorldPosition(_v1);
     root.position.add(_v2.subVectors(headPos, _v1));
@@ -915,14 +1003,14 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
 
   // beszéd: a száj nyitása (0..1)
   let mouth = 0;
-  function setMouth(v) { mouth = Math.min(1, Math.max(0, v)); if (mesh.morphTargetInfluences) mesh.morphTargetInfluences[0] = mouth; }
+  function setMouth(v) { mouth = Math.min(1, Math.max(0, v)); voiceLvl = mouth; }
   // egy véletlen karmolás nyom helye (onnan csöpög a vér)
   function randomMark(out) { if (!marks.length) return false; marks[Math.floor(Math.random() * marks.length)].getWorldPosition(out); return true; }
 
   const fingerProbes = { left: left.probeLocal, right: right.probeLocal };
   return {
     root, setColor, update, fingerProbes, bodySpheres, bottomPos, addMark, clearMarks, explode, dispose, model, monster: template.monster, drop: template.drop, hasHand, gunTip,
-    grabTest, detachPart, setMissing, stumpInfo, randomMark, setMouth, headPos: out => head.getWorldPosition(out),
+    jawInfo: () => ({ name: jaw && jaw.name, sign: jawSign, axis: jawAxis.toArray(), amt: mouthAmt, kids: jaw ? kidsOf(jaw).map(b => b.name) : [] }), grabTest, detachPart, setMissing, stumpInfo, randomMark, setMouth, headPos: out => head.getWorldPosition(out),
     get missing() { return missing; }, get markCount() { return marks.length; },
   };
 }
