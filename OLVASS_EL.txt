@@ -205,6 +205,13 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v29-BEN (PC)
+-----------------
+- Q / E + W: még kicsit nagyobb ugrás előre.
+- Q / E + S: ugyanígy hátra ugrasz.
+- Javítva: ha az R móddal lehúzott karral ugrottál, a kezed a padló alá bugolt. Most ugrás
+  közben is a padló / fal felszínén marad.
+
 ÚJ A v28-BAN (PC)
 -----------------
 - Q / E + W: erősebb előreugrás.

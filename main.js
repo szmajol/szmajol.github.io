@@ -9,7 +9,7 @@ import { buildGameMap } from './gamemap.js';
 import { MAP1 } from './map1.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v28 – VR + PC';
+const GAME_VERSION = 'v29 – VR + PC';
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -1031,7 +1031,7 @@ function physicsStep(dt, inXR) {
         } else h.touching = false;
         }
       }
-      if (!held && !(me.deskPushT > 0)) {
+      if (!held) {
         // melyik pont ér hozzá először valamihez? (tenyér vagy valamelyik ujj)
         let bestI = -1, bestT = Infinity;
         for (let i = 0; i < h.probes.length; i++) {
@@ -1040,7 +1040,10 @@ function physicsStep(dt, inXR) {
             bestT = sweepT; bestI = i; h.cphys.copy(_v2); h.normal.copy(sweepNormal);
           }
         }
-        if (bestI >= 0) {
+        if (bestI >= 0 && me.deskPushT > 0) {
+          // PC lökés közben: nem ragad, csak a felszínen marad (nem megy a padló / fal alá)
+          h.shift.subVectors(h.cphys, h.probes[bestI].tgt); h.touching = false;
+        } else if (bestI >= 0) {
           const p = h.probes[bestI];
           h.cp = bestI; h.touching = true;
           h.wall = slideWalls && Math.abs(h.normal.y) < 0.5;
@@ -1276,9 +1279,10 @@ window.addEventListener('keydown', e => {
     return;
   }
   const k = e.key.toLowerCase();
-  if (['q', 'e', 'a', 'b', 'x', 'w', 'r', 'shift'].includes(k) || e.key === 'Shift') e.preventDefault();
+  if (['q', 'e', 'a', 'b', 'x', 'w', 's', 'r', 'shift'].includes(k) || e.key === 'Shift') e.preventDefault();
   if (k === 'x' && !e.repeat) { if (!deskTear()) deskUse(); }
-  if (k === 'w' && !e.repeat) deskPush();
+  if (k === 'w' && !e.repeat) deskPush(1);
+  if (k === 's' && !e.repeat) deskPush(-1);
   if (k === 'r' && !e.repeat) { desk.vert = !desk.vert; deskHelp(); beep(desk.vert ? 760 : 520, 0.06, 0.05, 'sine'); }
   desk.keys.add(k === 'shift' ? 'shift' : k);
 });
@@ -1331,7 +1335,7 @@ function updateDesk() {
   const sel = deskSel(), act = sel.length ? sel : ['right'];
   for (const h of hands) {
     const o = desk.off[h.side] || desk.off.right, side = h.side === 'left' ? 'left' : 'right';
-    desk.punch[side] = Math.max(0, desk.punch[side] - 1 / 60 * 4);
+    desk.punch[side] -= Math.sign(desk.punch[side]) * Math.min(Math.abs(desk.punch[side]), 1 / 60 * 4);   // W: előre, S: hátra lendül
     _dv.copy(o); _dv.z -= desk.punch[side] * 0.25;         // W lökésnél a kéz előre lendül
     h.grip.position.set(0, DESK_HEAD, 0).add(_dv.applyQuaternion(_dq));
     h.grip.quaternion.copy(_dq).multiply(DESK_HAND_Q);
@@ -1362,16 +1366,16 @@ function deskTear() {
   return false;
 }
 // PC: Q/E (vagy mindkettő) + W -> a kéz(ek)kel előrelöki magát egy kicsit (a kéz előre is lendül)
-function deskPush() {
+function deskPush(dir = 1) {
   const sel = deskSel();
   if (!sel.length || me.dead || me.grabbed || game.seat || game.frozenAt || gameT < (desk.pushNext || 0)) return;
   desk.pushNext = gameT + 0.45;
   camera.getWorldDirection(_dv); _dv.y = 0; if (_dv.lengthSq() < 1e-6) return; _dv.normalize();
-  const sp = sel.length === 2 ? 4.6 : 3.3;
-  vel.copy(_dv).multiplyScalar(sp); vel.y = 1.9;
+  const sp = sel.length === 2 ? 5.2 : 3.8;
+  vel.copy(_dv).multiplyScalar(sp * dir); vel.y = 2.1;
   me.deskPushT = 0.28;                                    // ennyi ideig a kezek nem tapadnak vissza
   for (const h of hands) { h.touching = false; h.wall = false; }
-  for (const side of sel) desk.punch[side] = 1;
+  for (const side of sel) desk.punch[side] = dir;
   if (!playSound('tap', null, 0.5)) beep(160, 0.06, 0.05, 'sine');
 }
 // PC: X a gomb közelében = megnyomja, láda közelében = kinyitja / becsukja
