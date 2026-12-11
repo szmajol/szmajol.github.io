@@ -9,7 +9,7 @@ import { buildGameMap } from './gamemap.js';
 import { MAP1 } from './map1.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v16 – csak VR';
+const GAME_VERSION = 'v18 – csak VR';
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny
 const CLAW_KILL = 15;            // ennyi karmolás után szétesik
@@ -24,17 +24,18 @@ const BODY_OFFSET = 0.5;         // test ütköző a fej alatt ennyivel
 const BODY_R = 0.25;             // test ütköző sugara (kisebb: guggolva sem akad a földbe)
 const HEAD_R = 0.18;
 const GRAVITY = 9.8;
-const MAX_SPEED = 9.0;           // max dobás sebesség
-const VEL_MULT = 1.25;           // dobás erősítés (ugrás)
-const STRONG_PUSH = 1.6;         // ennél erősebb lökésnél extra erősítés jár
-const STRONG_MULT = 1.5;         // erős lökés erősítése (a VEL_MULT helyett, fokozatos átmenettel)
+const MAX_SPEED = 11.0;          // max dobás sebesség
+const VEL_MULT = 1.4;            // dobás erősítés (ugrás)
+const STRONG_PUSH = 1.4;         // ennél erősebb lökésnél extra erősítés jár
+const STRONG_MULT = 1.85;         // erős lökés erősítése (a VEL_MULT helyett, fokozatos átmenettel)
 const VEL_WINDOW = 0.2;          // az elengedés előtti ennyi mp-ben a LEGERŐSEBB lökés számít
 const VEL_AVG = 3;               // (ennyi egymás utáni képkocka átlaga, a remegés ellen)
-const JUMP_MIN = 0.35;           // ennél lassabb elengedésnél nincs extra lökés
+const JUMP_MIN = 0.25;           // ennél lassabb elengedésnél nincs extra lökés
 const RELEASE_DIST = 0.003;      // ha a kezet ennyinél jobban elhúzod a felülettől, elenged (a kéz csak tolni tud)
 const SLIDE = 0;                 // csúszás a felület mentén (0 = tapad, mint Gillában)
-const GROUND_FRICTION = 14;      // földet érve gyorsan megállsz (nem csúszol tovább)
-const WALL_FRICTION = 2.5;       // falon súrlódás (a majom és a karmos szörny nem tapad, csak lassabban csúszik le)
+const GROUND_FRICTION = 10;      // földet érve gyorsan megállsz (nem csúszol tovább)
+const WALL_SLIDE = 0.3;          // falon a kéz megtart, csak ennyivel (m/mp) csúszol lefelé (a lövős szörny nem csúszik)
+const CLIMB_LAUNCH = 2.0;        // a lövős szörny ennél erősebb lökésnél elugrik a falról (markolattal is)
 const SNAP_TURN = Math.PI / 4;   // jobb kar botkormány: 45° fordulás (opcionális)
 const NET_HZ = 15;               // hálózati frissítés / mp (kicsi terhelés)
 const MAX_PLAYERS = 10;
@@ -890,10 +891,11 @@ function physicsStep(dt, inXR) {
   const frozen = !!me.grabbed;   // egy szörny fog: a kezét követed, nincs gravitáció / ütközés
   // falon a kéz nem ragad (csúszik), csak a lövős szörny tud falat mászni
   const slideWalls = me.form !== 2;
-  const anyTouch = !frozen && hands.some(h => h.active && h.touching && !h.busy && !h.wall);
+  const anyTouch = !frozen && hands.some(h => h.active && h.touching && !h.busy);
   const wallOff = _wallOff.set(0, 0, 0); let nWall = 0;
   const inv0 = 1 / Math.max(dt, 1e-3);
   for (const h of hands) if (h.slamCool > 0) h.slamCool -= dt;
+  if (me.launchT > 0) me.launchT -= dt;
 
   if (!anyTouch && !frozen) {
     vel.y -= GRAVITY * dt;
@@ -950,24 +952,15 @@ function physicsStep(dt, inXR) {
         const cp = h.probes[h.cp];
         const sep = _v1.subVectors(cp.tgt, h.cphys).dot(h.normal);
         // a lövős szörny falon/plafonon jobban kapaszkodik: markolattal (vagy kicsit elhúzva) is fogja a falat
-        const climb = me.form === 2 && h.normal.y < 0.7;
+        const climb = me.form === 2 && h.normal.y < 0.7 && !(me.launchT > 0);
         const relDist = climb ? (h.gripBtn ? 0.3 : 0.05) : RELEASE_DIST;
-        if (h.wall) {
-          // falon: a kéz nem ragad, csak súrlódik (a falba nyomást tolja vissza)
-          if (sep < 0) {
-            h.cphys.copy(cp.tgt).addScaledVector(h.normal, -sep);
-            h.shift.subVectors(h.cphys, cp.tgt);
-            wallOff.add(h.shift); nWall++; held = true; wallN.copy(h.normal);
-            // a karod a falba tol -> ezt jegyezzük (elengedéskor ennyi lendület jár, szorzó nélkül)
-            const push = -_armD.dot(h.normal) * inv0;
-            h.wallPush = Math.max((h.wallPush || 0) * Math.exp(-8 * dt), push);
-          } else {
-            h.touching = false; h.wall = false;
-            const p = Math.min(5, h.wallPush || 0);
-            if (p > 1.2) { const vn = vel.dot(h.normal); if (vn < p) vel.addScaledVector(h.normal, p - vn); }
-            h.wallPush = 0;
-          }
-        } else if (sep < relDist && cp.tgt.distanceTo(h.cphys) < (climb ? 0.75 : 0.6)) {
+        // a lövős szörny: erős ellökésnél elengedi a falat (markolattal is) és elugrik
+        let launch = false;
+        if (climb && sep > 0.006) { for (const e of velHistory) if (physTime - e.t < 0.15 && e.v.dot(h.normal) > CLIMB_LAUNCH) { launch = true; break; } }
+        if (launch) { h.touching = false; for (const x of hands) if (x !== h && x.touching && x.normal.y < 0.7) x.touching = false; me.launchT = 0.3; }
+        else if (sep < relDist && cp.tgt.distanceTo(h.cphys) < (climb ? 0.75 : 0.6)) {
+          // falon (majom, karmos szörny) a kéz megtart, csak lassan csúszol lefelé
+          if (h.wall) h.cphys.y -= WALL_SLIDE * dt;
           if (SLIDE > 0) { _v1.addScaledVector(h.normal, -sep); h.cphys.addScaledVector(_v1, SLIDE); }
           h.shift.subVectors(h.cphys, cp.tgt);
           offset.add(h.shift); n++; held = true;
@@ -987,7 +980,7 @@ function physicsStep(dt, inXR) {
           h.cp = bestI; h.touching = true;
           h.wall = slideWalls && Math.abs(h.normal.y) < 0.5;
           h.shift.subVectors(h.cphys, p.tgt);
-          if (h.wall) { wallOff.add(h.shift); nWall++; wallN.copy(h.normal); h.wallPush = 0; } else { offset.add(h.shift); n++; }
+          offset.add(h.shift); n++;
           // a koppanás ereje a kéz sebességétől függ
           const tapStr = Math.min(1, 0.25 + p.last.distanceTo(p.tgt) * 8);
           haptic(h, 0.25 + tapStr * 0.4, 25); beep(bestI ? 220 : 140, 0.05, 0.03 + tapStr * 0.04, 'sine');
@@ -1001,17 +994,6 @@ function physicsStep(dt, inXR) {
   const inv = 1 / Math.max(dt, 1e-3);
   // fal (majom, karmos szörny): a kéz csak kitol a falból, nincs pattogás.
   // A falba menő sebesség eltűnik, a fal mentén súrlódás lassít (lassan lecsúszol, mint ha végighúznád a kezed)
-  if (nWall > 0) {
-    wallOff.divideScalar(nWall);
-    rig.position.add(wallOff);
-    if (n === 0) {
-      const vn = vel.dot(wallN);
-      if (vn < 0) vel.addScaledVector(wallN, -vn);
-      const vnn = vel.dot(wallN);
-      _v1.copy(vel).addScaledVector(wallN, -vnn).multiplyScalar(1 - Math.exp(-WALL_FRICTION * dt));
-      vel.sub(_v1);
-    }
-  }
   if (n > 0) {
     offset.divideScalar(n);
     rig.position.add(offset);
@@ -2817,7 +2799,7 @@ function updatePortals(dt) {
   for (const p of portals) {
     p.cool -= dt; if (p.cool > 0) continue;
     _v1.subVectors(_head, p.pos);
-    if (_v1.dot(p.normal) < -0.22 && Math.abs(_v1.dot(p.tang)) < 0.85 && _head.y < p.pos.y + 2.9 && _v1.dot(p.normal) > -1.2) { p.cool = 1; p.onEnter(); }
+    if (_v1.dot(p.normal) < -0.08 && Math.abs(_v1.dot(p.tang)) < 0.9 && _head.y < p.pos.y + 2.9 && _v1.dot(p.normal) > -1.2) { p.cool = 1; p.onEnter(); }
   }
 }
 
@@ -2854,7 +2836,7 @@ function buildGameLobby() {
   addBox(W + 0.4, H, 0.2, cx, H / 2, GL.z1 + 0.1, wallM);       // dél
   addBox(0.2, H, D, GL.x1 + 0.1, H / 2, cz, wallM);             // kelet (szavazó fal)
   // nyugat: LOBBY ajtó nyílással (z -0.8..0.8, 2.6 m magas)
-  addBox(0.2, H, cz + 0.8 - GL.z0, GL.x0 - 0.1, H / 2, (GL.z0 + cz - 0.8) / 2, wallM);
+  addBox(0.2, H, cz - 0.8 - GL.z0, GL.x0 - 0.1, H / 2, (GL.z0 + cz - 0.8) / 2, wallM);
   addBox(0.2, H, GL.z1 - cz - 0.8, GL.x0 - 0.1, H / 2, (cz + 0.8 + GL.z1) / 2, wallM);
   addBox(0.2, H - 2.6, 1.6, GL.x0 - 0.1, 2.6 + (H - 2.6) / 2, cz, wallM);
   buildPortal(V(GL.x0, 0, cz), V(1, 0, 0), 'LOBBY', 'VISSZA AZ ELŐTÉRBE', '#3dff7a', () => teleportTo(ANTE_SPAWN, ANTE_YAW));

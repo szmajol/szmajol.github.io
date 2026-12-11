@@ -42,79 +42,48 @@ function streak(g, r, x, y, len, wid, color, alpha) {
   g.closePath(); g.fill();
 }
 
-// --- fal panelek (2 panel széles), kosszal, rozsdás szegecsekkel ---
+// folt, ami a textúra szélén átfordul (így ismétléskor nem látszik a varrat)
+function blotW(g, w, h, x, y, rad, color, alpha) { for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) if (x + ox + rad > 0 && x + ox - rad < w && y + oy + rad > 0 && y + oy - rad < h) blot(g, x + ox, y + oy, rad, color, alpha); }
+// --- tiszta, világos beton fal (Gilla stílus): finom felhős árnyalat, apró pórusok, alig látható foltok ---
 export function wallTexture(seed = 1) {
-  return make(1024, 512, (g, w, h) => {
+  return make(512, 512, (g, w, h) => {
     const r = rng(seed);
-    g.fillStyle = '#d9dad6'; g.fillRect(0, 0, w, h);
-    for (let p = 0; p < 2; p++) {
-      const x0 = p * 512;
-      // panel árnyalat
-      const tone = 205 + Math.floor(r() * 25);
-      g.fillStyle = `rgb(${tone},${tone + 1},${tone - 4})`; g.fillRect(x0 + 6, 6, 500, h - 12);
-      speckle(g, w, h, r, 0, []);
-      // por
-      for (let i = 0; i < 1400; i++) { const v = 150 + Math.floor(r() * 60); g.fillStyle = `rgba(${v},${v - 5},${v - 15},${0.08 + r() * 0.12})`; g.fillRect(x0 + r() * 512, r() * h, 1 + r() * 3, 1 + r() * 3); }
-      // nagy kosz foltok
-      for (let i = 0; i < 4; i++) blot(g, x0 + r() * 512, r() * h, 40 + r() * 120, '90,85,60', 0.12 + r() * 0.12);
-      // lefolyó vízfoltok a panel tetejéről
-      const ns = 2 + Math.floor(r() * 5);
-      for (let i = 0; i < ns; i++) streak(g, r, x0 + 20 + r() * 470, 6, 80 + r() * 330, 6 + r() * 22, r() < 0.5 ? '96,80,50' : '70,75,60', 0.18 + r() * 0.25);
-      // alul sötétebb (kosz a padló felől)
-      const gb = g.createLinearGradient(0, h - 160, 0, h); gb.addColorStop(0, 'rgba(60,55,40,0)'); gb.addColorStop(1, 'rgba(60,55,40,0.35)');
-      g.fillStyle = gb; g.fillRect(x0, h - 160, 512, 160);
-      // panel keret
-      g.strokeStyle = 'rgba(90,92,90,0.9)'; g.lineWidth = 5; g.strokeRect(x0 + 4, 4, 504, h - 8);
-      g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2; g.strokeRect(x0 + 9, 9, 494, h - 18);
-      // szegecsek rozsdával
-      for (const [sx, sy] of [[22, 22], [490, 22], [22, h - 22], [490, h - 22], [256, 22], [256, h - 22]]) {
-        blot(g, x0 + sx, sy + 6, 18, '130,70,30', 0.35);
-        streak(g, r, x0 + sx, sy, 30 + r() * 70, 5, '120,65,25', 0.35);
-        g.fillStyle = '#8e9090'; g.beginPath(); g.arc(x0 + sx, sy, 5, 0, 7); g.fill();
-        g.fillStyle = '#5b5c5c'; g.beginPath(); g.arc(x0 + sx + 1, sy + 1, 2.5, 0, 7); g.fill();
-      }
-      // karcok
-      g.strokeStyle = 'rgba(80,80,80,0.25)'; g.lineWidth = 1;
-      for (let i = 0; i < 12; i++) { const sx = x0 + r() * 512, sy = r() * h; g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + (r() - 0.5) * 60, sy + (r() - 0.5) * 20); g.stroke(); }
-    }
+    g.fillStyle = '#d7d5cf'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) blotW(g, w, h, r() * w, r() * h, 60 + r() * 160, r() < 0.5 ? '170,168,160' : '235,233,228', 0.08 + r() * 0.08);
+    for (let i = 0; i < 5000; i++) { const v = 175 + Math.floor(r() * 60); g.fillStyle = `rgba(${v},${v - 1},${v - 5},0.18)`; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); }
+    // apró pórusok / lyukak a betonban
+    for (let i = 0; i < 260; i++) { const x = r() * w, y = r() * h, rad = 0.8 + r() * 2.2; g.fillStyle = `rgba(95,92,86,${0.35 + r() * 0.35})`; g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,0.25)'; g.beginPath(); g.arc(x + 0.8, y + 0.8, rad * 0.7, 0, 7); g.fill(); }
   }, { repeat: [8, 2.5] });
 }
 
-// --- padló csempe: piszkos fugák, foltos lapok, repedések ---
+// --- nagy szürke padlólapok, vékony fuga ---
 export function floorTexture(seed = 2) {
   return make(512, 512, (g, w, h) => {
     const r = rng(seed);
-    const T = 128;
-    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
-      const v = 178 + Math.floor(r() * 26);
-      g.fillStyle = `rgb(${v},${v + 2},${v + 4})`; g.fillRect(x * T, y * T, T, T);
-      if (r() < 0.3) blot(g, x * T + T / 2, y * T + T / 2, T * 0.7, '80,75,55', 0.18 + r() * 0.2);
+    const T = 256;
+    for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) {
+      const v = 132 + Math.floor(r() * 14);
+      g.fillStyle = `rgb(${v},${v},${v - 2})`; g.fillRect(x * T, y * T, T, T);
+      g.save(); g.beginPath(); g.rect(x * T, y * T, T, T); g.clip();
+      for (let i = 0; i < 7; i++) blot(g, x * T + r() * T, y * T + r() * T, 30 + r() * 90, r() < 0.5 ? '110,110,106' : '160,160,156', 0.12 + r() * 0.12);
+      g.restore();
     }
-    for (let i = 0; i < 3000; i++) { const v = 110 + Math.floor(r() * 80); g.fillStyle = `rgba(${v},${v},${v - 10},0.25)`; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); }
-    for (let i = 0; i < 5; i++) blot(g, r() * w, r() * h, 60 + r() * 120, '70,65,45', 0.15);
-    // fugák
-    g.strokeStyle = 'rgba(55,52,42,0.95)'; g.lineWidth = 5;
-    for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * T, 0); g.lineTo(i * T, h); g.stroke(); g.beginPath(); g.moveTo(0, i * T); g.lineTo(w, i * T); g.stroke(); }
-    // repedések
-    g.strokeStyle = 'rgba(50,48,40,0.35)'; g.lineWidth = 1;
-    for (let i = 0; i < 2; i++) {
-      let x = r() * w, y = r() * h, a = r() * 6.28; g.beginPath(); g.moveTo(x, y);
-      for (let s = 0; s < 6; s++) { a += (r() - 0.5) * 0.9; x += Math.cos(a) * 12; y += Math.sin(a) * 12; g.lineTo(x, y); }
-      g.stroke();
-    }
+    for (let i = 0; i < 6000; i++) { const v = 100 + Math.floor(r() * 80); g.fillStyle = `rgba(${v},${v},${v},0.16)`; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); }
+    g.strokeStyle = 'rgba(70,70,68,0.9)'; g.lineWidth = 3;
+    for (let i = 0; i <= 2; i++) { g.beginPath(); g.moveTo(i * T, 0); g.lineTo(i * T, h); g.stroke(); g.beginPath(); g.moveTo(0, i * T); g.lineTo(w, i * T); g.stroke(); }
+    g.strokeStyle = 'rgba(200,200,196,0.35)'; g.lineWidth = 1;
+    for (let i = 0; i < 2; i++) { g.beginPath(); g.moveTo(i * T + 3, 0); g.lineTo(i * T + 3, h); g.stroke(); g.beginPath(); g.moveTo(0, i * T + 3); g.lineTo(w, i * T + 3); g.stroke(); }
   }, { repeat: [8, 8] });
 }
 
 export function ceilingTexture(seed = 3) {
   return make(256, 256, (g, w, h) => {
     const r = rng(seed);
-    g.fillStyle = '#c4c6c3'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 900; i++) { const v = 120 + Math.floor(r() * 80); g.fillStyle = `rgba(${v},${v},${v - 10},0.25)`; g.fillRect(r() * w, r() * h, 2, 2); }
-    for (let i = 0; i < 3; i++) blot(g, r() * w, r() * h, 30 + r() * 60, '110,95,60', 0.3); // beázás
-    g.strokeStyle = '#7d807d'; g.lineWidth = 4; g.strokeRect(0, 0, w, h);
+    g.fillStyle = '#d2d1cc'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 10; i++) blotW(g, w, h, r() * w, r() * h, 30 + r() * 70, '185,184,178', 0.15);
+    for (let i = 0; i < 1500; i++) { const v = 170 + Math.floor(r() * 60); g.fillStyle = `rgba(${v},${v},${v - 4},0.2)`; g.fillRect(r() * w, r() * h, 1.5, 1.5); }
   }, { repeat: [8, 8] });
 }
-
 // --- zöld fém láda: megerősített élek, csavarok, felirat, karcok ---
 export function crateTexture(seed = 4, label = 'LAB-07', hazard = false) {
   return make(512, 512, (g, w, h) => {

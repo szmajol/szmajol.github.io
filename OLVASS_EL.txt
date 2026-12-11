@@ -100,6 +100,27 @@ LÁDA, PIRULA, SZÖRNYEK
 - (v12) A lövős szörny falat mászik: a kéz megfogja a falat (a plafont is).
   Ha a MARKOLAT gombot nyomva tartod, akkor gyors rántásra sem enged el.
 
+v18 VÁLTOZÁSOK (PÁLYA)
+----------------------
+- A zöld "üveg" helyén kiömlött zöld folyadék van a padlón.
+- A táblák helyén beszögelt deszkák vannak.
+- A rácsok fém rácsok, rájuk tekert kábelekkel; a mennyezeten belógó
+  kábelek futnak a lámpák között.
+- Kiégett lámpák (néhány leszakadt és a vezetékén lóg), villogó lámpák,
+  piros villogó vészjelző lámpák a falakon.
+- A magányos oszlopok kerekek; pár helyen kosz és vér a falon/padlón.
+- A két kiesős hely (keleti külső fal nyílása az emeleten és az emeleti
+  híd oldala) be van falazva és deszkázva, mellette vérrel: HELP!!! / RUN !!
+v17 VÁLTOZÁSOK
+--------------
+- Gilla stílusú grafika: tiszta, világos betonfalak, nagy szürke padlólapok,
+  négyzet alakú mennyezeti lámpák, lágy árnyék a sarkokban. A pályán csak
+  ritkán, pár helyen van vér; penész és erős kosz nincs.
+- Falon mozgás: a kéz megtart a falon (csak lassan csúszol), és a falról
+  ugyanúgy el lehet rugaszkodni, mint a földről. Az elrugaszkodás erősebb.
+- Lövöldözős szörny: továbbra is mászik a falon és nem csúszik, de erős
+  ellökésnél elugrik a faltól (markolattal is).
+- A játék váró LOBBY ajtaja most a teljes szélességében átdob.
 EGY LINK, AUTOMATIKUS FRISSÍTÉS (v16-tól)
 -----------------------------------------
 - A játék mindig ezen a linken van: https://szmajol.github.io/
