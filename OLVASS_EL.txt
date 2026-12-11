@@ -205,6 +205,31 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v23-BAN
+------------
+- Ha a revolver elsül, a 4 revolver hang (rev1-4.mp3) közül szól egy véletlen.
+
+ÚJ A v22-BEN
+------------
+- ÚJ JÁTÉKMÓD: OROSZ RULETT (a játék váróban a zöld gomb). Max. 15 fő.
+  Mindenki majom, egy kerek zöld asztalnál ül, nem tud elmozdulni (csak a
+  fejét és a kezeit mozgatja). Minden körben a revolver az asztal közepén
+  megpörög, majd odacsúszik valakihez és megáll előtte.
+  Megfogás: jobb kéz "previous tool" / bal kéz "cutter on/off" lenyomva tartva.
+  Lövés: jobb kéz "use active tool" / bal kéz "set cut". Körönként 1 lövés.
+  A dobban 6 hely és 1 golyó van (minden kattanás után nő az esély).
+  A fejedhez tartva magadat lövöd le, másra tartva őt. Aki utolsónak él, nyer.
+- Ütés / leütés: a test elrepül és elesik, a karok lógnak, himbálóznak (nem
+  T-póz). A fekvő test a padlón fekszik (nem megy bele a padlóba / falba).
+  Ütés közben falnak csapódva nem halsz meg (a 3-as szörny ütése a majmot így
+  is megöli). A leütött NPC is elesik és fekszik.
+- Falba bugolás javítva: a fej és a test nem mehet át a falon (sem a kéz
+  húzásától, sem ha a valódi fejeddel belehajolsz).
+- 1-es szörny karma: majom 5, szörny 16 karmolás.
+- Lobby billentyűzet javítva: egy érintés = egy betű (a két gép billentyűzete
+  összeakadt, ezért írta le többször).
+- Max. játékos egy szobában: 15.
+
 HANG CSEVEGÉS (v12)
 -------------------
 - A kezdő képernyőn nyomd meg a MIKROFON ENGEDÉLYEZÉSE gombot (vagy a VR
@@ -218,7 +243,7 @@ HANGOK
 ------
 A sounds mappában: key1/key2.mp3 (billentyűzet), tear1/tear2.mp3 (szétszakadás),
 step1.mp3 (kézzel hozzáérsz valamihez / lépsz egyet), claw1-4.mp3 (karmolás),
-shoot1.mp3 (lövés), hit1-7.mp3 (ütés / földhöz vágás / leütés).
+shoot1.mp3 (lövés), hit1-7.mp3 (ütés / földhöz vágás / leütés), rev1-4.mp3 (revolver elsülés).
 
 TÜKÖR
 -----
