@@ -205,6 +205,22 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v30-BAN
+------------
+PC irányítás átalakítva:
+- Alapból kinyújtott karral áll a majom, és W A S D-vel ugrál minden irányba
+  (nyomva tartva folyamatosan, két gomb egyszerre = átlósan). Q / E + egér továbbra is a
+  pontos kézmozgás (egér előre/hátra = kéz előre/hátra, SHIFT + egér vagy görgő = fel/le).
+- R = karok kinyújtva / behúzva.
+- A régi "a" gomb (hüvelykujj) most a C billentyűn van (az A az ugrálásé lett).
+- Kő papír olló PC-n: 1 = PAPÍR, 2 = OLLÓ, 3 = KŐ.
+- Orosz rulett PC-n: X = a revolver felvétele (a saját körödben), BAL KLIKK = lövés,
+  a cső a képernyő közepén lévő célkereszt felé néz. F = a revolvert a saját fejedhez fordítod
+  (még egy F = vissza).
+- A kéz PC-n legfeljebb kb. 3 m/s-mal követi az egeret (mint egy valódi kar).
+Falba bugolás javítva (VR-ban is): eddig egy nagy rántásnál (2 m felett egy képkocka alatt)
+kimaradt az ellenőrzés, és át lehetett repülni a falon. Most mindig megáll a falnál.
+
 ÚJ A v29-BEN (PC)
 -----------------
 - Q / E + W: még kicsit nagyobb ugrás előre.

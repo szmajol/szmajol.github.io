@@ -29,6 +29,8 @@
     display: none; font: bold 20px monospace; color: #c8ffc0; background: #1d3a24; border: 2px solid #3dff7a; border-radius: 12px;
     padding: 12px 34px; cursor: pointer;
   }
+  #pcCross { display: none; position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%;
+    background: #3dff7a; box-shadow: 0 0 0 2px rgba(0,0,0,.6); z-index: 5; pointer-events: none; }
   #pcHelp {
     display: none; position: fixed; left: 10px; bottom: 10px; z-index: 5; color: #c8ffc0; font: 12px/1.45 monospace;
     background: rgba(0,0,0,.45); padding: 8px 12px; border-radius: 8px; pointer-events: none; white-space: pre;
@@ -60,13 +62,16 @@
   <div id="micMsg"></div>
   <div id="startDiag"></div>
 </div>
+<div id="pcCross"></div>
 <div id="pcHelp">KATTINTS a képre: egér = nézés
+W A S D = ugrálás (nyomva tartva folyamatosan)
 Q + egér = BAL kéz   E + egér = JOBB kéz   Q+E = mindkettő
-  (egér előre/hátra = kéz előre/hátra, R = vált: fel/le; GÖRGŐ = fel/le)
-Q / E + W = előre ugrás   Q / E + S = hátra ugrás
+  (egér előre/hátra = kéz előre/hátra, SHIFT+egér vagy GÖRGŐ = fel/le)
+R = karok kinyújtva / behúzva
 BAL KLIKK = ravasz   JOBB KLIKK = markolat
-A = "a"/"x" gomb   B = pirula megevése
-X = fej / kar letépése (szörnyként fogva), gomb, láda
+C = "a"/"x" gomb   B = pirula megevése
+X = revolver felvétele, fej/kar letépése (szörnyként), gomb, láda
+F = (orosz rulett) revolver a fejedhez   1/2/3 = papír / olló / kő
 ALT a gépnél = gépelés a monitoron   ESC = ki</div>
 <script type="module" src="main.js"></script>
 </body>
