@@ -205,6 +205,14 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v27-BEN (PC)
+-----------------
+- Q / E + egér: az egér előre-hátra mozgatása a kezet előre nyújtja / hátra húzza
+  (eddig fel-le vitte). Fel-le: SHIFT + egér, vagy a görgő.
+- Q / E (vagy mindkettő) + W: a kéz(ek)kel előrelököd magad egy kicsit (két kézzel nagyobbat).
+- X: a gomb közelében megnyomja a gombot, a láda közelében kinyitja / becsukja a ládát.
+  (Szörnyként fogott játékosnál továbbra is a fejét / karját tépi le.)
+
 ÚJ A v26-BAN
 ------------
 - Lövöldözős szörny: egy másik szörnyet 23 lövésből, egy player modelt 5 lövésből öl meg.
