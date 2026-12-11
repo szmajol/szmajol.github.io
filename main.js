@@ -9,7 +9,7 @@ import { buildGameMap } from './gamemap.js';
 import { MAP1 } from './map1.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v33 – VR + PC';
+const GAME_VERSION = 'v34 – VR + PC';
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -841,6 +841,13 @@ function sweepHand(from, to, out, R = HAND_R) {
   for (const b of colliders) {
     const hit = segBox(from, to, b, R);
     if (!hit) continue;
+    if (b.step && (hit.inside || hit.axis !== 1)) {
+      // rámpa lépcsőfoka: a kéz nem az oldalába ütközik, hanem a tetejére kerül (mint egy lejtőn)
+      if (to.y >= b.max.y + R) continue;
+      const t = hit.inside ? 0 : hit.t;
+      if (!best || t < best.t) best = { t, step: b };
+      continue;
+    }
     if (hit.inside) {
       // a pont már bent volt (pl. lassú kúszás): a legközelebbi felszínre toljuk
       let bestPen = Infinity;
@@ -856,6 +863,7 @@ function sweepHand(from, to, out, R = HAND_R) {
     if (!best || hit.t < best.t) best = hit;
   }
   if (!best) return false;
+  if (best.step) { out.copy(to); out.y = best.step.max.y + R + 0.001; sweepNormal.set(0, 1, 0); sweepT = best.t; return true; }
   out.copy(from).lerp(to, best.t);
   out[AX[best.axis]] += best.sign * 0.001;
   sweepNormal.set(0, 0, 0); sweepNormal[AX[best.axis]] = best.sign;
@@ -863,9 +871,17 @@ function sweepHand(from, to, out, R = HAND_R) {
   return true;
 }
 
+const STEP_UP = 0.3;              // ilyen magas lépcsőfokra (rámpa) a test magától fellép
 function resolveSphere(center, r) {
   let ground = false;
   for (const b of colliders) {
+    if (b.step && center.y - r > b.max.y - STEP_UP && center.y - r < b.max.y
+      && Math.hypot(Math.max(b.min.x - center.x, 0, center.x - b.max.x), Math.max(b.min.z - center.z, 0, center.z - b.max.z)) < r) {
+      // rámpa lépcsőfoka: fel a tetejére (nem lök vissza)
+      const up = b.max.y - (center.y - r);
+      rig.position.y += up; center.y += up; if (vel.y < 0) vel.y = 0; ground = true;
+      continue;
+    }
     _v1.set(
       Math.max(b.min.x, Math.min(center.x, b.max.x)),
       Math.max(b.min.y, Math.min(center.y, b.max.y)),
@@ -905,6 +921,7 @@ function sweepSphereT(c, motion, r) {
   let best = 1;
   _ms1.copy(c).add(motion);
   for (const b of colliders) {
+    if (b.step && c.y - r > b.max.y - STEP_UP) continue;   // a rámpa fokára fellép, nem állítja meg
     const hit = segBox(c, _ms1, b, r);
     if (hit && !hit.inside && hit.t < best) best = hit.t;
   }
@@ -3322,7 +3339,12 @@ const MAPS = [{ name: MAP1.name, data: MAP1 }];
 
 // --- a játék pálya (messze a lobbytól) ---
 const MAP_ORIGIN = new THREE.Vector3(100, 0, -30);
-const gm = buildGameMap(MAP1, { origin: MAP_ORIGIN, S: 0.6 });
+// feljárók a teraszokra (a terasz szélének 2 blokkja + az irány, amerre lefelé megy; 9 blokk hosszú, 5 blokk magas)
+const MAP1_RAMPS = [
+  { top: [[70, 71], [71, 71]], d: [0, -1] }, { top: [[39, 76], [38, 76]], d: [0, 1] }, { top: [[67, 96], [68, 96]], d: [0, -1] },
+  { top: [[89, 56], [89, 55]], d: [-1, 0] }, { top: [[87, 23], [87, 24]], d: [-1, 0] }, { top: [[59, 43], [58, 43]], d: [0, 1] },
+];
+const gm = buildGameMap(MAP1, { origin: MAP_ORIGIN, S: 0.6, ramps: MAP1_RAMPS });
 scene.add(gm.group);
 const mapColliders = gm.colliders;
 const inMapArea = p => gm.bounds.containsPoint(p);

@@ -205,6 +205,13 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v34-BEN
+------------
+- A LABOR pályán 6 feljáró (rámpa) vezet fel a 3 m magas teraszokra, a pálya különböző
+  részein, a falak mellett (deszka, sárga-fekete szegéllyel). PC-n W-vel (vagy W+SPACE)
+  felugrálhatsz rajta, VR-ban is lehet rajta közlekedni. A lobbyban nincs változás.
+  (A helyük a main.js-ben a MAP1_RAMPS listában van, könnyen áthelyezhető / bővíthető.)
+
 ÚJ A v33-BAN
 ------------
 - PC: behúzott karral (R) nem lehetett ugrani / előre menni, beleragadt a földbe. Javítva:

@@ -246,7 +246,7 @@ function glowTex() {
 
 // ---------------- a pálya felépítése ----------------
 // origin: a rács (0,0,0) sarka a világban; floorY: ennél a rács magasságnál van a padló teteje (világ y = 0)
-export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floorGY = 1 } = {}) {
+export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floorGY = 1, ramps = [] } = {}) {
   const { X, Y, Z } = data;
   const grid = decode(data);
   const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= X || y >= Y || z >= Z) ? 0 : grid[x + X * (z + Z * y)];
@@ -454,6 +454,28 @@ export function buildGameMap(data, { origin = new THREE.Vector3(), S = 0.6, floo
     ];
     for (const q of quads) emitQuad(gi, q.slice(0, 4), q[4]);
     if (collide) colliders.push(box3(x0, y0, z0, x1, y1, z1));
+  }
+  // ---- feljárók (rámpák) a teraszokra: ferde lap + apró lépcsőfok ütközők ----
+  for (const rp of ramps) {
+    const [[ax, az], [bx, bz]] = rp.top, [dx, dz] = rp.d, alongZ = dz !== 0, sg = alongZ ? dz : dx;
+    const RL = rp.len || 9, yT = rp.yTop || 6, yB = rp.yBot || 1;
+    const e = alongZ ? (dz > 0 ? az + 1 : az) : (dx > 0 ? ax + 1 : ax);            // a terasz széle
+    const p0 = (alongZ ? Math.min(ax, bx) : Math.min(az, bz)) + 0.04, p1 = (alongZ ? Math.max(ax, bx) : Math.max(az, bz)) + 1 - 0.04;
+    const Pt = (s, y, p) => alongZ ? [p, y, e + sg * s] : [e + sg * s, y, p];
+    const slope = (yT - yB) / RL, nTop = alongZ ? [0, 1, sg * slope] : [sg * slope, 1, 0];
+    quadFacing(3, [Pt(0, yT, p0), Pt(0, yT, p1), Pt(RL, yB, p1), Pt(RL, yB, p0)], nTop);
+    for (const [p, sd] of [[p0, -1], [p1, 1]]) {
+      const n = alongZ ? [sd, 0, 0] : [0, 0, sd];
+      quadFacing(4, [Pt(0, yT, p), Pt(0, yT - 0.18, p), Pt(RL, yB - 0.18 + 0.001, p), Pt(RL, yB, p)], n);      // sárga-fekete szegély
+      quadFacing(0, [Pt(0, yT - 0.18, p), Pt(0, yB, p), Pt(RL, yB, p), Pt(RL, yB - 0.18 + 0.002, p)], n);
+    }
+    const N = 30;
+    for (let i = 0; i < N; i++) {
+      const s0 = i * RL / N, s1 = (i + 1) * RL / N, yy = yT - slope * (s0 + s1) / 2;
+      const a = Pt(s0, yB - 0.2, p0), b = Pt(s1, yy, p1);
+      const bx = box3(Math.min(a[0], b[0]), a[1], Math.min(a[2], b[2]), Math.max(a[0], b[0]), b[1], Math.max(a[2], b[2]));
+      bx.step = true; colliders.push(bx);          // lépcsőfok: a test fellép rá (nem fal)
+    }
   }
   const signs = [], grates = [], puddleCells = [];
   for (let gy = 0; gy < Y; gy++) for (let gz = 0; gz < Z; gz++) for (let gx = 0; gx < X; gx++) {
