@@ -205,6 +205,17 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v38-BAN
+------------
+- Javítva: csatlakozási hiba (pl. két PC-s játékos között). Ha a második gép nem érte el
+  5 mp alatt a hostot, ő is hostnak próbált állni, ami nem sikerült (a szoba foglalt), és
+  végül "HIBA: UNAVAILABLE-ID" lett belőle. Most:
+  - 12 mp-ig vár, és 3-szor újra próbálja (nem áll be hostnak, ha már van host);
+  - ha így sem megy, a nyilvános szobák közül a következőbe megy (ott is lehet játszani);
+  - hálózati hibánál (pl. nem érte el a szervert) pár mp múlva magától újra próbálja;
+  - több STUN szerver + a PeerJS közvetítő szervere van beállítva, hogy két gép akkor is
+    elérje egymást, ha közvetlenül nem tudnak kapcsolódni.
+
 ÚJ A v37-BEN: PÁLYA + MODELL SZERKESZTŐ (PC)
 --------------------------------------------
 Megnyitás: a kezdőképernyőn a "PÁLYA + MODELL SZERKESZTŐ (PC)" gomb,

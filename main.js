@@ -9,7 +9,7 @@ import { buildGameMap } from './gamemap.js';
 import { MAP1 } from './map1.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v37 – VR + PC';
+const GAME_VERSION = 'v38 – VR + PC';
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -1552,6 +1552,13 @@ const net = {
   hostConn: null, conns: new Map(), states: new Map(), remotes: new Map(), retries: 0, session: 0,
 };
 function setStatus(s) { net.status = s; screenDirty = true; }
+// több STUN szerver + a PeerJS közvetítő (TURN) szervere: ha két gép közvetlenül nem éri el egymást, ezen át megy
+const PEER_OPTS = { debug: 0, config: { sdpSemantics: 'unified-plan', iceServers: [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
+] } };
+const CONN_TIMEOUT = 12000, CONN_TRIES = 3;
 function sanitizeCode(c) { return c.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10); }
 
 function leaveRoom(silent) {
@@ -1580,12 +1587,12 @@ function joinRoom(rawCode, isRetry, keepMM) {
   if (!code) return;
   if (typeof Peer === 'undefined') { setStatus('NINCS NET (PEERJS)'); return; }
   if (!isRetry && !keepMM) net.mm = null;      // saját kód: csak abba a szobába megy
-  if (!isRetry) net.retries = 0;
+  if (!isRetry) { net.retries = 0; net.connFails = 0; net.netFails = 0; }
   leaveRoom(true);
   const session = net.session;
   net.room = code; net.synced = false;
   setStatus('CSATLAKOZÁS...');
-  const peer = new Peer(undefined, { debug: 0 });
+  const peer = new Peer(undefined, PEER_OPTS);
   net.peer = peer; setupVoice(peer, session);
   let decided = false;
   const becomeHostOnce = () => { if (decided || session !== net.session) return; decided = true; becomeHost(code); };
@@ -1593,10 +1600,21 @@ function joinRoom(rawCode, isRetry, keepMM) {
     if (session !== net.session) return;
     net.myId = id;
     const conn = peer.connect(NET_PREFIX + code, { reliable: true });
-    const timer = setTimeout(becomeHostOnce, 5000);
+    // a host létezik (különben 'peer-unavailable' hibát kapnánk), csak a kapcsolat nem jön létre:
+    // NEM leszünk host (az foglalt), hanem újra próbáljuk; nyilvános szobánál végül a következő szoba jön
+    const connFailed = () => {
+      if (decided || session !== net.session) return;
+      decided = true;
+      net.connFails = (net.connFails || 0) + 1;
+      if (net.connFails < CONN_TRIES) { setStatus('KAPCSOLÓDÁS A HOSTHOZ... (' + (net.connFails + 1) + '. PRÓBA)'); setTimeout(() => { if (session === net.session) joinRoom(code, true, true); }, 500); }
+      else if (net.mm && net.mm.k < PUB_MAX) { net.mm.k++; setStatus('NEM ÉRHETŐ EL, KÖVETKEZŐ SZOBA...'); const k = net.mm.k; setTimeout(() => { if (session === net.session && net.mm) joinRoom('PUB' + k, false, true); }, 300); }
+      else { leaveRoom(true); setStatus('NEM SIKERÜLT CSATLAKOZNI (HÁLÓZAT)'); }
+    };
+    const timer = setTimeout(connFailed, CONN_TIMEOUT);
+    conn.on('error', () => { clearTimeout(timer); connFailed(); });
     conn.on('open', () => {
       if (session !== net.session) return;
-      clearTimeout(timer); decided = true;
+      clearTimeout(timer); decided = true; net.connFails = 0; net.netFails = 0;
       net.hostConn = conn; net.isHost = false; net.connected = true;
       setStatus(net.mm ? 'ONLINE SZOBA ' + code + ' (VENDÉG)' : 'BENT VAGY (VENDÉG)');
     });
@@ -1612,7 +1630,7 @@ function joinRoom(rawCode, isRetry, keepMM) {
   peer.on('error', err => {
     if (session !== net.session) return;
     if (err.type === 'peer-unavailable') becomeHostOnce();
-    else if (!net.connected) { setStatus('HIBA: ' + String(err.type || 'NET').toUpperCase()); }
+    else if (!net.connected) netRetry(code, err);
   });
 }
 
@@ -1621,11 +1639,11 @@ function becomeHost(code) {
   const session = net.session;
   net.room = code;
   setStatus('SZERVER INDÍTÁSA...');
-  const peer = new Peer(NET_PREFIX + code, { debug: 0 });
+  const peer = new Peer(NET_PREFIX + code, PEER_OPTS);
   net.peer = peer; setupVoice(peer, session);
   peer.on('open', id => {
     if (session !== net.session) return;
-    net.myId = id; net.isHost = true; net.connected = true;
+    net.myId = id; net.isHost = true; net.connected = true; net.netFails = 0;
     setStatus(net.mm ? 'ONLINE SZOBA ' + code + ' - VÁROD A TÖBBIEKET' : 'SZERVER FUT (HOST)');
   });
   peer.on('connection', conn => {
@@ -1651,11 +1669,18 @@ function becomeHost(code) {
   peer.on('error', err => {
     if (session !== net.session) return;
     if (err.type === 'unavailable-id' && net.retries++ < 5) {
-      setTimeout(() => { if (session === net.session) joinRoom(code, true); }, 700);
-    } else if (!net.connected) setStatus('HIBA: ' + String(err.type || 'NET').toUpperCase());
+      setTimeout(() => { if (session === net.session) joinRoom(code, true, true); }, 700 + Math.random() * 800);
+    } else if (!net.connected) netRetry(code, err);
   });
 }
 
+// hálózati hiba (pl. nem éri el a PeerJS szervert): pár másodperc múlva újra próbálja
+function netRetry(code, err) {
+  const t = String(err && err.type || 'NET').toUpperCase();
+  net.netFails = (net.netFails || 0) + 1;
+  if (net.netFails <= 4) { setStatus('HÁLÓZATI HIBA (' + t + '), ÚJRA...'); const s = net.session; setTimeout(() => { if (s === net.session) joinRoom(code, true, true); }, 2500); }
+  else setStatus('HIBA: ' + t);
+}
 function onClientData(d) {
   if (!d) return;
   if (d.t === 'full') {
