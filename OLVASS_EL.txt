@@ -205,6 +205,13 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v28-BAN (PC)
+-----------------
+- Q / E + W: erősebb előreugrás.
+- R: kézmozgás mód váltása. Alapból az egér előre/hátra = kéz előre/hátra.
+  R megnyomása után: egér előre = kar fel, hátra = kar le. Még egy R = vissza.
+  (A képernyő sarkában látszik, melyik mód megy.)
+
 ÚJ A v27-BEN (PC)
 -----------------
 - Q / E + egér: az egér előre-hátra mozgatása a kezet előre nyújtja / hátra húzza

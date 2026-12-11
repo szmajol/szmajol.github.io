@@ -9,7 +9,7 @@ import { buildGameMap } from './gamemap.js';
 import { MAP1 } from './map1.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v27 – VR + PC';
+const GAME_VERSION = 'v28 – VR + PC';
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -1227,9 +1227,11 @@ async function startVR() {
 //  Szörnyként fogott játékos: X = letépi a fejét vagy egy karját. A gépnél ALT = a monitorba lépsz (gépelés), ESC = ki.
 // ============================================================
 const pcBtn = document.getElementById('startPC'), pcHelp = document.getElementById('pcHelp');
-const desk = { on: false, yaw: 0, pitch: 0, keys: new Set(), lmb: false, rmb: false, mon: null, punch: { left: 0, right: 0 }, pushNext: 0,
+const desk = { vert: false, on: false, yaw: 0, pitch: 0, keys: new Set(), lmb: false, rmb: false, mon: null, punch: { left: 0, right: 0 }, pushNext: 0,
   off: { left: new THREE.Vector3(-0.24, -0.3, -0.45), right: new THREE.Vector3(0.24, -0.3, -0.45) } };
 const DESK_HEAD = 1.5;
+const DESK_HELP = pcHelp ? pcHelp.textContent : '';
+function deskHelp() { if (pcHelp) pcHelp.textContent = DESK_HELP + '\n\nKÉZ MÓD (R): ' + (desk.vert ? 'EGÉR ELŐRE = FEL, HÁTRA = LE' : 'EGÉR ELŐRE = ELŐRE, HÁTRA = HÁTRA'); }
 function deskLock() { try { const p = renderer.domElement.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 const _dq = new THREE.Quaternion(), _dq2 = new THREE.Quaternion(), _dv = new THREE.Vector3(), _de = new THREE.Euler(0, 0, 0, 'YXZ');
 const DESK_HAND_Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);   // ujjak előre, hüvelyk fel
@@ -1239,7 +1241,7 @@ function deskSel() {                  // melyik kéz(ek)et irányítod most
 }
 function startPC() {
   ensureAudio();
-  desk.on = true; startScreen.style.display = 'none'; pcHelp.style.display = 'block';
+  desk.on = true; startScreen.style.display = 'none'; pcHelp.style.display = 'block'; deskHelp();
   for (const h of hands) {
     h.gamepad = { buttons: [0, 1, 2, 3, 4, 5].map(() => ({ pressed: false, touched: false, value: 0 })), axes: [0, 0, 0, 0], hapticActuators: [] };
     h.active = true; h.justStarted = true; setFingerProbes(h);
@@ -1274,9 +1276,10 @@ window.addEventListener('keydown', e => {
     return;
   }
   const k = e.key.toLowerCase();
-  if (['q', 'e', 'a', 'b', 'x', 'w', 'shift'].includes(k) || e.key === 'Shift') e.preventDefault();
+  if (['q', 'e', 'a', 'b', 'x', 'w', 'r', 'shift'].includes(k) || e.key === 'Shift') e.preventDefault();
   if (k === 'x' && !e.repeat) { if (!deskTear()) deskUse(); }
   if (k === 'w' && !e.repeat) deskPush();
+  if (k === 'r' && !e.repeat) { desk.vert = !desk.vert; deskHelp(); beep(desk.vert ? 760 : 520, 0.06, 0.05, 'sine'); }
   desk.keys.add(k === 'shift' ? 'shift' : k);
 });
 window.addEventListener('keyup', e => { if (!desk.on) return; if (e.key === 'Alt') e.preventDefault(); desk.keys.delete(e.key.toLowerCase()); });
@@ -1299,7 +1302,8 @@ window.addEventListener('mousemove', e => {
   }
   for (const side of sel) {
     const o = desk.off[side];
-    if (desk.keys.has('shift')) o.y -= dy * 0.0016; else { o.x += dx * 0.0016; o.z += dy * 0.0016; }
+    o.x += dx * 0.0016;
+    if (desk.vert !== desk.keys.has('shift')) o.y -= dy * 0.0016; else o.z += dy * 0.0016;   // R: fel/le mód, SHIFT: a másik
     deskClampOff(o, side);
   }
 });
@@ -1363,8 +1367,8 @@ function deskPush() {
   if (!sel.length || me.dead || me.grabbed || game.seat || game.frozenAt || gameT < (desk.pushNext || 0)) return;
   desk.pushNext = gameT + 0.45;
   camera.getWorldDirection(_dv); _dv.y = 0; if (_dv.lengthSq() < 1e-6) return; _dv.normalize();
-  const sp = sel.length === 2 ? 3.4 : 2.4;
-  vel.copy(_dv).multiplyScalar(sp); vel.y = 1.4;
+  const sp = sel.length === 2 ? 4.6 : 3.3;
+  vel.copy(_dv).multiplyScalar(sp); vel.y = 1.9;
   me.deskPushT = 0.28;                                    // ennyi ideig a kezek nem tapadnak vissza
   for (const h of hands) { h.touching = false; h.wall = false; }
   for (const side of sel) desk.punch[side] = 1;
