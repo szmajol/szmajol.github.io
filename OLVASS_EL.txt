@@ -205,6 +205,22 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v33-BAN
+------------
+- PC: behúzott karral (R) nem lehetett ugrani / előre menni, beleragadt a földbe. Javítva:
+  a földön lévő kéz "elengedése" nullázta az ugrás lendületét.
+- VR (és PC): gyors haladásnál a földet csak súroló kéz megtapadt, ezért a föld visszarántott,
+  és a kar beleragadt a földbe. Most 2,6 m/s felett a súroló kéz csúszik a földön (a lendület
+  fokozatosan fogy). Ha a karodat hátrafelé húzod (újabb lökés), ugyanúgy megkapaszkodik és ellök.
+
+ÚJ A v32-BEN (PC)
+-----------------
+- Szörnyként JOBB KLIKK = elkapod az előtted lévő játékost kicsit messzebbről is (kb. 1,6 m),
+  amíg nyomva tartod, fogod (elengedve eldobod). X-szel letépheted a fejét / karját.
+- Majomként JOBB KLIKK = ütés; ha előtted (kb. 1,5 m-en belül) szörny van, leüti (7 mp ájulás,
+  felkelés után 16 mp-ig nem lehet újra leütni, mint VR-ban).
+- W + SPACE nyomva tartva = folyamatos nagy ugrások előre (SPACE egyedül = nagy ugrások helyben).
+
 ÚJ A v31-BEN (PC)
 -----------------
 - F a láda közelében = kiveszed a pirulát (ha csukva van, ki is nyílik); a jobb kezedbe kerül,
