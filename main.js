@@ -7,7 +7,7 @@ import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from 
 import * as TX from './textures.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v12 – csak VR';
+const GAME_VERSION = 'v13 – csak VR';
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny
 const CLAW_KILL = 15;            // ennyi karmolás után szétesik
@@ -31,7 +31,8 @@ const VEL_AVG = 3;               // (ennyi egymás utáni képkocka átlaga, a r
 const JUMP_MIN = 0.35;           // ennél lassabb elengedésnél nincs extra lökés
 const RELEASE_DIST = 0.003;      // ha a kezet ennyinél jobban elhúzod a felülettől, elenged (a kéz csak tolni tud)
 const SLIDE = 0;                 // csúszás a felület mentén (0 = tapad, mint Gillában)
-const GROUND_FRICTION = 2.5;     // földön csúszás lassulása (kicsi: megmarad a lendület)
+const GROUND_FRICTION = 14;      // földet érve gyorsan megállsz (nem csúszol tovább)
+const WALL_FRICTION = 2.5;       // falon súrlódás (a majom és a karmos szörny nem tapad, csak lassabban csúszik le)
 const SNAP_TURN = Math.PI / 4;   // jobb kar botkormány: 45° fordulás (opcionális)
 const NET_HZ = 15;               // hálózati frissítés / mp (kicsi terhelés)
 const MAX_PLAYERS = 10;
@@ -759,7 +760,7 @@ let grounded = false, wasTouching = false, physTime = 0;
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
 const _head = new THREE.Vector3();
 const _hq = new THREE.Quaternion();
-const _wallOff = new THREE.Vector3(), _hv = new THREE.Vector3();
+const _wallOff = new THREE.Vector3(), _hv = new THREE.Vector3(), _armD = new THREE.Vector3(), wallN = new THREE.Vector3();
 
 function pointPenetrates(p, r) {
   for (const b of colliders) {
@@ -905,6 +906,10 @@ function physicsStep(dt, inXR) {
       // a kéz pontjai (tenyér + ujjhegyek) a világban
       for (const p of h.probes) p.tgt.copy(p.off).applyMatrix4(h.grip.matrixWorld);
       h.target.copy(h.probes[0].tgt);
+      // a karod saját mozgása (a játéktérben, a test mozgása nélkül) -> szándékos ellökés a faltól
+      if (!h.prevLocal) h.prevLocal = h.grip.position.clone();
+      _armD.subVectors(h.grip.position, h.prevLocal).applyQuaternion(rig.quaternion);
+      h.prevLocal.copy(h.grip.position);
       if (h.justStarted) {
         for (const p of h.probes) p.last.copy(p.tgt);
         h.justStarted = false; h.touching = false;
@@ -940,14 +945,25 @@ function physicsStep(dt, inXR) {
         // marad a kéz, amíg nem húzod el a felülettől (a felület normálisa mentén)
         const cp = h.probes[h.cp];
         const sep = _v1.subVectors(cp.tgt, h.cphys).dot(h.normal);
+        // a lövős szörny falon/plafonon jobban kapaszkodik: markolattal (vagy kicsit elhúzva) is fogja a falat
+        const climb = me.form === 2 && h.normal.y < 0.7;
+        const relDist = climb ? (h.gripBtn ? 0.3 : 0.05) : RELEASE_DIST;
         if (h.wall) {
-          // falon: a kéz a fal mentén csúszik, csak a falba nyomást tolja vissza
+          // falon: a kéz nem ragad, csak súrlódik (a falba nyomást tolja vissza)
           if (sep < 0) {
             h.cphys.copy(cp.tgt).addScaledVector(h.normal, -sep);
             h.shift.subVectors(h.cphys, cp.tgt);
-            wallOff.add(h.shift); nWall++; held = true;
-          } else { h.touching = false; h.wall = false; }
-        } else if (sep < RELEASE_DIST && cp.tgt.distanceTo(h.cphys) < 0.6) {
+            wallOff.add(h.shift); nWall++; held = true; wallN.copy(h.normal);
+            // a karod a falba tol -> ezt jegyezzük (elengedéskor ennyi lendület jár, szorzó nélkül)
+            const push = -_armD.dot(h.normal) * inv0;
+            h.wallPush = Math.max((h.wallPush || 0) * Math.exp(-8 * dt), push);
+          } else {
+            h.touching = false; h.wall = false;
+            const p = Math.min(5, h.wallPush || 0);
+            if (p > 1.2) { const vn = vel.dot(h.normal); if (vn < p) vel.addScaledVector(h.normal, p - vn); }
+            h.wallPush = 0;
+          }
+        } else if (sep < relDist && cp.tgt.distanceTo(h.cphys) < (climb ? 0.75 : 0.6)) {
           if (SLIDE > 0) { _v1.addScaledVector(h.normal, -sep); h.cphys.addScaledVector(_v1, SLIDE); }
           h.shift.subVectors(h.cphys, cp.tgt);
           offset.add(h.shift); n++; held = true;
@@ -967,7 +983,7 @@ function physicsStep(dt, inXR) {
           h.cp = bestI; h.touching = true;
           h.wall = slideWalls && Math.abs(h.normal.y) < 0.5;
           h.shift.subVectors(h.cphys, p.tgt);
-          if (h.wall) { wallOff.add(h.shift); nWall++; } else { offset.add(h.shift); n++; }
+          if (h.wall) { wallOff.add(h.shift); nWall++; wallN.copy(h.normal); h.wallPush = 0; } else { offset.add(h.shift); n++; }
           // a koppanás ereje a kéz sebességétől függ
           const tapStr = Math.min(1, 0.25 + p.last.distanceTo(p.tgt) * 8);
           haptic(h, 0.25 + tapStr * 0.4, 25); beep(bestI ? 220 : 140, 0.05, 0.03 + tapStr * 0.04, 'sine');
@@ -979,15 +995,17 @@ function physicsStep(dt, inXR) {
     }
   }
   const inv = 1 / Math.max(dt, 1e-3);
-  // falról: csak eltolás kifelé + lendület (fallökés), nem kapaszkodás
-  if (nWall > 0 && n === 0) {
+  // fal (majom, karmos szörny): a kéz csak kitol a falból, nincs pattogás.
+  // A falba menő sebesség eltűnik, a fal mentén súrlódás lassít (lassan lecsúszol, mint ha végighúznád a kezed)
+  if (nWall > 0) {
     wallOff.divideScalar(nWall);
     rig.position.add(wallOff);
-    const len = wallOff.length();
-    if (len > 1e-5) {
-      _v1.copy(wallOff).divideScalar(len);
-      const want = Math.min(MAX_SPEED * 0.6, len * inv * VEL_MULT), vn = vel.dot(_v1);
-      if (vn < want) vel.addScaledVector(_v1, want - vn);
+    if (n === 0) {
+      const vn = vel.dot(wallN);
+      if (vn < 0) vel.addScaledVector(wallN, -vn);
+      const vnn = vel.dot(wallN);
+      _v1.copy(vel).addScaledVector(wallN, -vnn).multiplyScalar(1 - Math.exp(-WALL_FRICTION * dt));
+      vel.sub(_v1);
     }
   }
   if (n > 0) {
@@ -1035,7 +1053,7 @@ function physicsStep(dt, inXR) {
     g2 = resolveSphere(bodyC, BODY_R);
   }
   grounded = g1 || g2;
-  if (grounded && n === 0) {
+  if (grounded && n === 0 && vel.y <= 0.3) {   // (felfelé ugrásnál nem fékez)
     const f = Math.exp(-GROUND_FRICTION * dt);
     vel.x *= f; vel.z *= f;
   }

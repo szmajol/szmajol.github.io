@@ -94,8 +94,11 @@ LÁDA, PIRULA, SZÖRNYEK
 - Haláltól 4 mp múlva újraéledsz majomként (a SAND BOX-ban halva ott).
 - (v12) A kézben vitt test nem megy át a falon. Ha gyorsan a falnak
   csapod, meghal; ha csak lassan nekinyomod, nem.
-- (v12) Falon a kéz nem ragad: a majom és a karmos szörny csak ellöki
-  magát a faltól. A lövős szörny továbbra is tud falat mászni.
+- (v12) Falon a kéz nem ragad és nem pattog, csak súrlódik: ha nekiugrasz
+  a falnak, lassabban lecsúszol. Erős, szándékos lökéssel el tudod lökni
+  magad a faltól. Földet érve nem csúszol tovább.
+- (v12) A lövős szörny falat mászik: a kéz megfogja a falat (a plafont is).
+  Ha a MARKOLAT gombot nyomva tartod, akkor gyors rántásra sem enged el.
 
 HANG CSEVEGÉS (v12)
 -------------------

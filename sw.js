@@ -1,5 +1,5 @@
 // Service worker: elmenti a játék fájljait, hogy gyorsabban induljon
-const CACHE = 'lablobby-v12';
+const CACHE = 'lablobby-v13';
 const FILES = [
   './sounds/key1.mp3', './sounds/key2.mp3', './sounds/tear1.mp3', './sounds/tear2.mp3',
   './', './index.html', './main.js', './avatar.js', './textures.js', './manifest.webmanifest', './models/player.dae', './player.dae', './models/monster1.dae', './monster1.dae', './models/monster2.dae', './monster2.dae',
