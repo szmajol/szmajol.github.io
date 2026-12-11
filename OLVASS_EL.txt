@@ -205,6 +205,20 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v24-BEN
+------------
+- Orosz rulett: a játékosok rendesen ülnek az ülőkén (nem lebegnek fölötte), bárhogy
+  ülsz vagy állsz a valóságban.
+- A revolverrel csak akkor lehet lőni, ha a cső egy játékosra néz (vagy a saját fejedhez
+  tartod). Máshova célozva meg sem húzható (nem kattan, nem fogy a kör). HUD: "CÉLOZZ VALAKIRE!".
+- Új revolver: fekete, hosszú csövű, fehér markolat; a karakter a markolatánál fogja.
+- Játék váró: a szavazó gombok pontosan a kijelző feliratai alatt vannak.
+- SPECTATOR: a gépeken új menüpont (▲▼ -> SPECTATOR). A gép előtt állva a monitoron élőben
+  látod a futó játékot, és a hangját is onnan hallod. PVP: egy véletlen élő játékos szeme
+  (ha meghal, másikra vált), BÚJÓCSKA: a szörny szeme, OROSZ RULETT: a szoba sarkából.
+  ◀ ▶ = másik játékos. Ha játék közben meghalsz, a gépen már ez a menü vár.
+- Pirula: ha a SAND BOX-ból kimész, a pirula eltűnik a kezedből (visszakerül a ládába).
+
 ÚJ A v23-BAN
 ------------
 - Ha a revolver elsül, a 4 revolver hang (rev1-4.mp3) közül szól egy véletlen.
