@@ -31,7 +31,7 @@ export const MONSTER_STYLE = {
     mouth: 0x2e0204, teeth: 0xcfc29a, teethBones: [], dirty: true, scary: 1,
   },
   monster2: { body: 0xa3a794, forearm: 0x6e0b0b, claw: 0x1f1611, spike: 0x6e5e44, head: 0xaaab98, mouth: 0x2e0204, dirty: true, scary: 1 },
-  monster3: { body: 0xaaa190, forearm: 0x8e8474, claw: 0x23170f, spike: 0x5e1010, head: 0xb0a694, ear: 0x6a0e10, mouth: 0x2e0204, dirty: true, scary: 1, flipHand: true,
+  monster3: { body: 0xaaa190, forearm: 0x8e8474, claw: 0x23170f, spike: 0x5e1010, head: 0xb0a694, ear: 0x6a0e10, mouth: 0x2e0204, dirty: true, scary: 1, fingerBasis: true,
     boneCat: { internal27: 'ear', internal33: 'ear' } },
 };export const PART_BIT = { head: 1, armL: 2, armR: 4 };
 
@@ -644,9 +644,17 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     const Y = new THREE.Vector3().subVectors(El, W).normalize();
     const Z = new THREE.Vector3().subVectors(W, thumbTip);
     Z.addScaledVector(Y, -Z.dot(Y)).normalize();
-    // (a 3-as szörny keze a modellben fordítva áll: 180°-kal elforgatva az alkar körül)
-    if ((MONSTER_STYLE[model] || {}).flipHand) Z.negate();
     const X = new THREE.Vector3().crossVectors(Y, Z).normalize();
+    // (a 3-as szörnynél a hüvelykujj párhuzamos a többivel és a csukló meg van törve: ott az ujjak iránya adja
+    //  a kéz tengelyét, a tenyér oldala marad az eredeti -> az ujjak előre állnak és befelé hajlanak)
+    if ((MONSTER_STYLE[model] || {}).fingerBasis && arm.fingers.length > 1) {
+      const F = new THREE.Vector3(); for (const ch of arm.fingers.slice(1)) F.add(tipOf(ch).sub(W));
+      if (F.lengthSq() > 1e-8) {
+        Y.copy(F.normalize().negate());
+        X.addScaledVector(Y, -X.dot(Y)).normalize();
+        Z.crossVectors(X, Y).normalize();
+      }
+    }
     arm.basisInv = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)).invert();
     arm.wrRest = arm.wr.getWorldQuaternion(new THREE.Quaternion());
     const palmDir = X.clone().multiplyScalar(arm.side > 0 ? -1 : 1);

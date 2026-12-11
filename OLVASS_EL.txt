@@ -205,6 +205,40 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v26-BAN
+------------
+- Lövöldözős szörny: egy másik szörnyet 23 lövésből, egy player modelt 5 lövésből öl meg.
+- AUTOMATIKUS SZOBA (VR és PC): indításkor magától bedob egy online szobába, ahol van szabad
+  hely (max. 15 fő / szoba; a szobák neve PUB1, PUB2, ...). Ha még egyik sem fut, te leszel
+  az első, és oda jönnek a többiek. Saját kódot beírva (ENTER) csak abba a szobába mész.
+- A gépek billentyűzetén új hosszú gomb: JOIN PLAYERS = átdob egy online szobába a többiekhez.
+- PC MÓD: az indító képernyőn "JÁTSSZ PC-N". Kattints a képre (egér befogása):
+    egér            = nézés
+    Q + egér        = bal kéz mozgatása, E + egér = jobb kéz, Q+E = mindkettő
+    SHIFT + egér fel/le vagy görgő = a kéz előre / hátra
+    BAL KLIKK       = ravasz (bal kéz: "set cut", jobb kéz: "use active tool")
+    JOBB KLIKK      = markolat (bal kéz: "cutter on/off", jobb kéz: "previous tool")
+    (a klikk arra a kézre hat, amelyiket Q / E-vel fogod; ha egyiket sem, a jobbra)
+    A               = az "a" / "x" gomb,  B = pirula megevése
+    X               = szörnyként fogott játékosnak letépi a fejét vagy egy karját
+    ALT a gépnél    = belépsz a monitorba: a billentyűzeted gépel, a nyilakkal választasz,
+                      ENTER / BACKSPACE működik, ESC = kilépés a monitorból
+
+ÚJ A v25-BEN
+------------
+- Monster 3 keze: a kézfej rendesen áll (az ujjak előre mutatnak), és az ujjak befelé,
+  a tenyér felé hajlanak.
+- Orosz rulett: ha megnyeri a szavazást, jön egy második szavazás: RANDOM vagy KŐ PAPÍR OLLÓ.
+  - RANDOM: ahogy eddig (a revolver véletlenül választ, 6 töltényűr, 1 golyó).
+  - KŐ PAPÍR OLLÓ: a játék mindig 2 véletlen játékost választ, a fejük fölött piros nyíl.
+    15 mp-ük van mutatni valamit a MAGASABBAN tartott kezükkel:
+      KŐ    = minden ujj behúzva (ravasz + markolat + A/X gomb)
+      PAPÍR = egy ujj sincs behúzva
+      OLLÓ  = pontosan egy ujj behúzva (bármelyik)
+    Aki nyer, az kapja a revolvert. Döntetlennél újra (10 mp). Ha valaki nem mutat érvényeset,
+    a másik nyer; ha egyikük sem, véletlen. Ebben a módban a revolver nincs fixen betöltve:
+    minden lövésnél 50% az esély, hogy elsül.
+
 ÚJ A v24-BEN
 ------------
 - Orosz rulett: a játékosok rendesen ülnek az ülőkén (nem lebegnek fölötte), bárhogy
