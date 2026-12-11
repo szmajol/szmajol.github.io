@@ -31,7 +31,7 @@ export const MONSTER_STYLE = {
     mouth: 0x2e0204, teeth: 0xcfc29a, teethBones: [], dirty: true, scary: 1,
   },
   monster2: { body: 0xa3a794, forearm: 0x6e0b0b, claw: 0x1f1611, spike: 0x6e5e44, head: 0xaaab98, mouth: 0x2e0204, dirty: true, scary: 1 },
-  monster3: { body: 0xaaa190, forearm: 0x8e8474, claw: 0x23170f, spike: 0x5e1010, head: 0xb0a694, ear: 0x6a0e10, mouth: 0x2e0204, dirty: true, scary: 1,
+  monster3: { body: 0xaaa190, forearm: 0x8e8474, claw: 0x23170f, spike: 0x5e1010, head: 0xb0a694, ear: 0x6a0e10, mouth: 0x2e0204, dirty: true, scary: 1, flipHand: true,
     boneCat: { internal27: 'ear', internal33: 'ear' } },
 };export const PART_BIT = { head: 1, armL: 2, armR: 4 };
 
@@ -155,28 +155,28 @@ function buildColorData(geo) {
   const list = [...comps.values()]; for (const o of list) { o.x /= o.n; o.y /= o.n; o.z /= o.n; }
   list.sort((a, b) => b.n - a.n);
   const type = new Map();
-  const big = list.filter(o => o.n >= 1500);
-  for (const o of big) if (Math.abs(o.x) > 0.15) type.set(o.id, 'arm');
-  const midBig = big.filter(o => !type.has(o.id)).sort((a, b) => b.z - a.z);
-  if (midBig.length) type.set(midBig[0].id, midBig.length > 1 ? 'head' : 'body');
-  for (let i = 1; i < midBig.length; i++) type.set(midBig[i].id, 'body');
-  const headZ = midBig.length > 1 ? midBig[0].z : 1.0;
-  const small = list.filter(o => o.n < 1500);
-  const eyeParts = small.filter(o => o.n > 150 && o.z > headZ + 0.1).sort((a, b) => b.z - a.z);
+  // (v21) az új player modell részei: test, fej, 2 kézfej, a szem körüli bőrszínű kupola,
+  // a szemgolyó, egy pici fehér csillanás pötty a szemen, és a száj belseje
+  for (const o of list) if (o.n >= 1500 && Math.abs(o.x) > 0.15) type.set(o.id, 'arm');
+  const mid = list.filter(o => !type.has(o.id));
+  const bodyC = mid[0];
+  if (bodyC) type.set(bodyC.id, 'body');
+  const headC = mid.slice(1).find(o => o.n >= 1500 && bodyC && o.z > bodyC.z + 0.15);
+  if (headC) type.set(headC.id, 'head');
+  const headZ = headC ? headC.z : 1.0;
   let eyeCenter = new THREE.Vector3(0, -0.12, 1.23);
-  if (eyeParts.length) {
-    type.set(eyeParts[0].id, 'antenna');
-    const rest = eyeParts.slice(1).sort((a, b) => b.n - a.n);
-    if (rest[0]) type.set(rest[0].id, 'lid');
-    if (rest[1]) type.set(rest[1].id, 'ball');
-    if (rest[2]) { type.set(rest[2].id, 'iris'); }
-    const ec = rest[1] || rest[0]; if (ec) eyeCenter.set(ec.x, ec.y, ec.z);
-  }
-  for (const o of small) {
+  // a fej közepe fölötti részek: a legelöl lévő (nem pici) = szemgolyó, pici = csillanás, többi = szemhéj (bőr)
+  const top = mid.filter(o => !type.has(o.id) && o.z > headZ + 0.04);
+  const ball = top.filter(o => o.n > 150).sort((a, b) => a.y - b.y)[0];
+  for (const o of top) type.set(o.id, o === ball ? 'ball' : o.n <= 150 ? 'glint' : 'lid');
+  const hasGlint = top.some(o => o !== ball && o.n <= 150);
+  const ballInfo = ball ? { c: new THREE.Vector3(ball.x, ball.y, ball.z), r: 0 } : null;
+  for (const o of mid) {
     if (type.has(o.id)) continue;
     if (o.n <= 100) type.set(o.id, 'teeth');
-    else type.set(o.id, o.z < headZ + 0.05 ? 'tongue' : 'skin');
+    else type.set(o.id, 'tongue');
   }
+  if (ballInfo) for (let i = 0; i < n; i++) if (compOf[i] === ball.id) ballInfo.r = Math.max(ballInfo.r, Math.hypot(pos.getX(i) - ball.x, pos.getZ(i) - ball.z));
   const irisInfo = new Map();
   for (const o of list) if (type.get(o.id) === 'iris') irisInfo.set(o.id, { c: o, r: 0 });
   for (let i = 0; i < n; i++) { const ii = irisInfo.get(compOf[i]); if (ii) { const dx = pos.getX(i) - ii.c.x, dz = pos.getZ(i) - ii.c.z; ii.r = Math.max(ii.r, Math.hypot(dx, dz)); } }
@@ -195,12 +195,15 @@ function buildColorData(geo) {
     else if (t === 'arm') {
       f = smooth(0.38, 0.47, z);
       tmp.copy(C.hand).multiplyScalar(0.8 + 0.2 * smooth(0.15, 0.35, z));
-    } else if (t === 'head') {
-      const front = smooth(0.0, 0.035, -y), low = 1 - smooth(1.12, 1.16, z);
-      f = 1 - front * low;
-    } else if (t === 'antenna') { f = 1; }
+    } else if (t === 'head') { f = 1; }
+    else if (t === 'antenna') { f = 1; }
     else if (t === 'lid') { tmp.copy(C.skin).multiplyScalar(0.95); }
-    else if (t === 'ball') { tmp.copy(C.eyeWhite); }
+    else if (t === 'glint') { tmp.setRGB(1, 1, 1); }
+    else if (t === 'ball') {
+      // fekete szem, egy fehér pöttyel (fent, kicsit oldalt)
+      tmp.copy(C.pupil);
+      if (ballInfo && !hasGlint) { const r = ballInfo.r || 0.03; const dx = x - (ballInfo.c.x - r * 0.3), dz = z - (ballInfo.c.z + r * 0.35); if (y < ballInfo.c.y && Math.hypot(dx, dz) < r * 0.22) tmp.setRGB(1, 1, 1); }
+    }
     else if (t === 'iris') {
       const ii = irisInfo.get(compOf[i]); const d = Math.hypot(x - ii.c.x, z - ii.c.z) / (ii.r || 1);
       tmp.copy(d < 0.42 ? C.pupil : C.iris);
@@ -641,6 +644,8 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     const Y = new THREE.Vector3().subVectors(El, W).normalize();
     const Z = new THREE.Vector3().subVectors(W, thumbTip);
     Z.addScaledVector(Y, -Z.dot(Y)).normalize();
+    // (a 3-as szörny keze a modellben fordítva áll: 180°-kal elforgatva az alkar körül)
+    if ((MONSTER_STYLE[model] || {}).flipHand) Z.negate();
     const X = new THREE.Vector3().crossVectors(Y, Z).normalize();
     arm.basisInv = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)).invert();
     arm.wrRest = arm.wr.getWorldQuaternion(new THREE.Quaternion());

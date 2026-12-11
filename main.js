@@ -9,7 +9,7 @@ import { buildGameMap } from './gamemap.js';
 import { MAP1 } from './map1.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v20 – csak VR';
+const GAME_VERSION = 'v21 – csak VR';
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -715,7 +715,7 @@ function ensureAudio() {
   return audioCtx;
 }
 // hangfájlok (sounds/ mappa): billentyűzet, szétszakadás
-const SOUND_FILES = { key: ['key1.mp3', 'key2.mp3'], tear: ['tear1.mp3', 'tear2.mp3'], tap: ['tap1.mp3', 'tap2.mp3', 'tap3.mp3'], hit: ['hit1.mp3', 'hit2.mp3', 'hit3.mp3', 'hit4.mp3', 'hit5.mp3', 'hit6.mp3', 'hit7.mp3'], claw: ['claw1.mp3', 'claw2.mp3', 'claw3.mp3', 'claw4.mp3'], shoot: ['shoot1.mp3'] };
+const SOUND_FILES = { key: ['key1.mp3', 'key2.mp3'], tear: ['tear1.mp3', 'tear2.mp3'], tap: ['step1.mp3'], hit: ['hit1.mp3', 'hit2.mp3', 'hit3.mp3', 'hit4.mp3', 'hit5.mp3', 'hit6.mp3', 'hit7.mp3'], claw: ['claw1.mp3', 'claw2.mp3', 'claw3.mp3', 'claw4.mp3'], shoot: ['shoot1.mp3'] };
 const soundBufs = {};
 function loadSounds() {
   for (const [k, list] of Object.entries(SOUND_FILES)) {
@@ -901,7 +901,9 @@ function heldSlam(h, speed) {
 function physicsStep(dt, inXR) {
   const frozen = !!me.grabbed;   // egy szörny fog: a kezét követed, nincs gravitáció / ütközés
   // falon a kéz nem ragad (csúszik), csak a lövős szörny tud falat mászni
-  const slideWalls = me.form !== 2;
+  // v21: a fal ugyanúgy viselkedik, mint a padló: a kéz ott marad, ahol hozzáért (nem csúszik le, nem megy a padló alá),
+  // elhúzva azonnal elenged, ellökve ellök – mindegy, honnan  
+  const slideWalls = false;
   const anyTouch = !frozen && hands.some(h => h.active && h.touching && !h.busy && !h.wall);
   _rigPrev.copy(rig.position); let freshTouch = false, wallTouch = 0;
   const wallOff = _wallOff.set(0, 0, 0); let nWall = 0;
