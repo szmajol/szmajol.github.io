@@ -205,6 +205,54 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v37-BEN: PÁLYA + MODELL SZERKESZTŐ (PC)
+--------------------------------------------
+Megnyitás: a kezdőképernyőn a "PÁLYA + MODELL SZERKESZTŐ (PC)" gomb,
+vagy közvetlenül: https://szmajol.github.io/editor.html
+(Egérrel és billentyűzettel kell használni, PC-n. A játékot nem változtatja meg.)
+
+🔨 PÁLYA SZERKESZTŐ
+- Bal oldalt a játék tárgyai (nincs köztük játékos, NPC vagy szörny):
+  🧱 Építés: fal, padló, plafon, hasáb, emelvény, rámpa, lépcső, oszlop, gerenda,
+     üvegfal, rácsfal, korlát, cső, henger, csíkos szegély
+     -> ezek NYÚJTHATÓK: külön állítható a hossz, magasság, vastagság (a textúra nem nyúlik meg)
+  📦 Tárgyak: ládák, gyógyszeres láda, iratszekrény nyitott fiókkal, labor asztal,
+     íróasztal + monitor, polc, minta tartály, hordó, lombik, revolver, papírok, kábel, pirula
+  💡 Lámpák, gépek: mennyezeti lámpa, riasztó lámpa, szellőző, gomb, biztonsági ajtó,
+     szelep, számítógép szekrény
+  ⚠ Táblák: VESZÉLY (biológiai / nukleáris / Grox), TILOS BELÉPNI, saját szövegű tábla,
+     zöld felirat
+  📍 Kezdőpontok: játékos, szörny, gyógyszeres láda helye
+  ⭐ Saját modellek (amiket a modell készítőben csinálsz)
+  🖌 Festés: vér, kéznyom, kenet, vonszolás, karmolás, penész, kosz, nedves csík,
+     zöld/sárga/lila vegyszer, tócsa, papírok. Kattints vagy húzd az egeret a falon.
+     Radírral törölhető. A festék a falhoz tapad: ha a falat mozgatod, megy vele.
+- Lerakás: válassz bal oldalt, kattints a pályára. SHIFT + kattintás = többet rak le.
+  R lerakás közben = forgatás. A táblák, szellőzők, gombok a falra tapadnak.
+- Kijelölt tárgy: nyilakkal mozgatás (G), forgatás (R), méretezés (T),
+  vagy jobb oldalt csúszkákkal. A nem nyújtható tárgyak csak egyben nagyíthatók.
+- Fal anyag ecset: a falakat, padlót más anyagra / színre festheted.
+- Kamera: bal gomb húzva = forgatás, jobb gomb = eltolás, görgő = zoom,
+  W A S D = repülés, Q / E = le / fel (SHIFT = gyorsabban), F = odanéz a kijelöltre.
+- Del = törlés, Ctrl+D = másolat, Ctrl+Z = visszavonás, Ctrl+Y = újra.
+
+🧩 MODELL KÉSZÍTŐ
+- Bal oldalt alkatrészek (alap formák, tetők, csövek / gépek, ajtók, ablakok, díszek, labor).
+  Kattints egyre, aztán a talapzatra vagy egy másik alkatrészre: odatapad a felületére.
+- Jobb oldalt a festés: színek és anyagok (beton, csempe, fém, rozsda, fa, tégla,
+  hullámlemez, rács, sárga-fekete csík, láda, márvány, üveg, világító...).
+  Ha van kijelölt alkatrész, azt festi. "Ecset BE": kattintással festesz. "Mindet befest".
+- Szimmetria gomb: tükrözve a másik oldalra is lerakja az alkatrészt.
+- Alul írd be a nevét, és "Mentés a könyvtárba". Bepipálhatod, hogy nyújtható
+  (vastagítható) legyen-e a pályán, vagy csak egyben nagyítható.
+- A mentett modell a pálya szerkesztőben a ⭐ fülön van.
+
+💾 MENTÉS ÉS BEKÜLDÉS
+- Minden automatikusan mentődik a böngésződbe (ugyanazon a gépen, ugyanabban a böngészőben).
+- ⬇ EXPORTÁLÁS: letölt egy "lablobby_palya_....json" fájlt a pályával és az összes
+  saját modelleddel. EZT KÜLDD EL, és beteszem a játékba.
+- Megnyitás: egy korábban exportált fájlt tölt vissza. 📷 Kép: képet ment a nézetről.
+
 ÚJ A v36-BAN
 ------------
 - Javítva: játék végén néha 1 játékos a lobbyba került a játék váró helyett. Ez az volt, aki

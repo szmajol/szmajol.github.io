@@ -98,7 +98,7 @@ function hazardTex() {
   });
 }
 // matricák
-function splatTex(seed, kind) {
+export function splatTex(seed, kind) {
   return canvasTex(256, 256, (g, w, h) => {
     const r = rng(seed); g.clearRect(0, 0, w, h);
     if (kind === 'blood') {
