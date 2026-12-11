@@ -205,6 +205,13 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v31-BEN (PC)
+-----------------
+- F a láda közelében = kiveszed a pirulát (ha csukva van, ki is nyílik); a jobb kezedbe kerül,
+  B-vel megeheted. (Orosz rulettben, ha nálad a revolver, az F továbbra is a fejedhez fordítja.)
+- SPACE = nagy ugrás (kb. 1 m magas; W/A/S/D-vel együtt arra is messzebb). Csak a földről
+  működik, a levegőben nem lehet újra nyomni. Ha ugrás közben nyomod, földet éréskor elsül.
+
 ÚJ A v30-BAN
 ------------
 PC irányítás átalakítva:
