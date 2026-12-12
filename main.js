@@ -4,16 +4,16 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=54';
-import * as TX from './textures.js?v=54';
-import { buildGameMap } from './gamemap.js?v=54';
-import { MAP1 } from './map1.js?v=54';
-import { buildSchoolMap } from './schoolmap.js?v=54';
-import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=54';
+import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=55';
+import * as TX from './textures.js?v=55';
+import { buildGameMap } from './gamemap.js?v=55';
+import { MAP1 } from './map1.js?v=55';
+import { buildSchoolMap } from './schoolmap.js?v=55';
+import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=55';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v54 – VR + PC';
-const BUILD = 54;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
+const GAME_VERSION = 'v55 – VR + PC';
+const BUILD = 55;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -599,6 +599,7 @@ function drawScreen() {
   scrTex.needsUpdate = true;
 }
 
+const KEY_COOL = 2.0;   // (v55) a gépek billentyűzetén egy gomb 2 mp-ig nem nyomható meg újra
 function pressKey(code, kk) {
   const k = kk || keys.find(k => k.code === code); if (k) k.pressT = 0.15;
   if (!playSound('key', k ? k.mesh.getWorldPosition(new THREE.Vector3()) : null, 1.0)) beep(code.length === 1 ? 900 : 650, 0.04);
@@ -1350,7 +1351,7 @@ function checkKeyTouches() {
       if (inside && !h.inKeys.has(k)) {
         h.inKeys.add(k);
         if (wasEmpty && !pressed && gameT >= (h.keyNext || 0) && gameT >= (k.next || 0)) {
-          pressed = true; h.keyNext = gameT + 0.3; k.next = gameT + 0.7;     // mint a szavazó gomboknál
+          pressed = true; h.keyNext = gameT + 0.3; k.next = gameT + KEY_COOL;     // (v55) egy gomb 2 mp-ig nem nyomható újra
           pressKey(k.code, k); haptic(h, 0.6, 40);
         }
       } else if (!near) h.inKeys.delete(k);
@@ -1446,7 +1447,12 @@ window.addEventListener('keydown', e => {
     if (e.key === 'Escape') { desk.mon = null; beep(400, 0.05); return; }
     if (e.repeat) return;
     const k = DESK_KEYMAP[e.key] || (/^[a-zA-Z0-9]$/.test(e.key) ? e.key.toUpperCase() : null);
-    if (k && (k.length > 1 || keys.some(x => x.code === k))) pressKey(k);
+    if (k && (k.length > 1 || keys.some(x => x.code === k))) {
+      const kk = keys.find(x => x.code === k);   // (v55) PC-n is 2 mp várakozás gombonként
+      if (kk && gameT < (kk.next || 0)) return;
+      if (kk) kk.next = gameT + KEY_COOL;
+      pressKey(k);
+    }
     return;
   }
   const k = e.key.toLowerCase();
@@ -1896,7 +1902,7 @@ function myState() {
     m: me.form, d: me.dead ? 1 : 0,
     gl: LH.grab ? LH.grab.id : '', gr: RH.grab ? RH.grab.id : '',
     pl: me.pillHand ? (me.pillHand === LH ? 1 : 2) : 0,
-    ms: me.missing, ...myItemState(), ht: me.hat || 0, bv: BUILD,
+    ms: me.missing, ...myItemState(), ht: me.hat || 0, fc: me.face || 0, bv: BUILD,
     k: me.downT > 0 ? 1 : 0,
     fl: me.flungT > 0 ? 1 : 0,
     rv: rr.hold ? (rr.hold.side === 'left' ? 1 : 2) : 0,
@@ -1965,7 +1971,7 @@ function applyRemote(p) {
   const gl = p.gl || '', gr = p.gr || '';
   if (gl !== r.gl) r.glT = gameT;
   if (gr !== r.gr) r.grT = gameT;
-  r.it = p.it || 0; r.iq = p.iq || 0; r.hs = p.hs | 0; r.bk = p.bk | 0; r.ht = typeof p.ht === 'string' && HAT_BY_KEY[p.ht] ? p.ht : '';
+  r.it = p.it || 0; r.iq = p.iq || 0; r.hs = p.hs | 0; r.bk = p.bk | 0; r.ht = typeof p.ht === 'string' && HAT_BY_KEY[p.ht] ? p.ht : ''; r.fc = typeof p.fc === 'string' && HAT_BY_KEY[p.fc] ? p.fc : '';
   r.gl = gl; r.gr = gr; r.pl = p.pl | 0; r.k = p.k | 0; r.fl = p.fl | 0; r.rv = p.rv | 0; r.g = p.g | 0; if (Array.isArray(p.rvq)) (r.rvq || (r.rvq = new THREE.Quaternion())).set(p.rvq[0], p.rvq[1], p.rvq[2], p.rvq[3]).normalize(); else r.rvq = null;
   if (p.c !== r.c && COLORS[p.c]) { r.c = p.c; r.handMat.color.setHex(COLORS[p.c].hex); if (r.avatar) r.avatar.setColor(COLORS[p.c].hex); }
   r.th.set(p.h[0], p.h[1], p.h[2]);
@@ -2198,20 +2204,31 @@ const me = { form: 0, dead: false, deadT: 0, cs: 0, ss: 0, dmg: 0, downT: 0, flu
 // ---- (v51) PONTOK + KALAPOK (a gépen mentve) ----
 me.points = parseInt(load('lab_points', '500'), 10); if (!isFinite(me.points) || me.points < 0) me.points = 500;
 me.ownHats = new Set(String(load('lab_hats', '')).split(',').filter(k => HAT_BY_KEY[k]));
-me.hat = HAT_BY_KEY[load('lab_hat', '')] && me.ownHats.has(load('lab_hat', '')) ? load('lab_hat', '') : '';
-function saveHatState() { store('lab_points', String(me.points | 0)); store('lab_hats', [...me.ownHats].join(',')); store('lab_hat', me.hat || ''); }
-// a kalap a fej horgonyára kerül (a fejjel mozog); ha nincs (vagy más kalap van rajta), lecseréli
-function syncHat(av, k) {
+// (v55) két hely: KALAP (me.hat) + ARC KIEGÉSZÍTŐ (me.face) – mindkettőből egyszerre 1 lehet rajtad
+const slotOf = k => (HAT_BY_KEY[k] && HAT_BY_KEY[k].slot) || 'hat';
+const okWear = (k, slot) => HAT_BY_KEY[k] && slotOf(k) === slot && me.ownHats.has(k) ? k : '';
+me.hat = okWear(load('lab_hat', ''), 'hat'); me.face = okWear(load('lab_face', ''), 'face');
+me.tryHat = ''; me.tryFace = '';
+const wornIn = s => s === 'face' ? me.face : me.hat;
+const setWorn = (s, k) => { if (s === 'face') me.face = k; else me.hat = k; };
+const tryIn = s => s === 'face' ? me.tryFace : me.tryHat;
+const setTry = (s, k) => { if (s === 'face') me.tryFace = k; else me.tryHat = k; };
+function saveHatState() { store('lab_points', String(me.points | 0)); store('lab_hats', [...me.ownHats].join(',')); store('lab_hat', me.hat || ''); store('lab_face', me.face || ''); }
+// a kalap a fej horgonyára kerül (a fejjel mozog); a küldött modellek (cilinder, cserép, maszkok) a fej csontra, úgy ahogy a modellben voltak
+function syncHat(av, k, slot = 'hat') {
   if (!av || !av.hatAnchor) return;
   k = k || '';
-  if (av._hatK === k) return;
-  if (av._hatM) { av._hatM.parent && av._hatM.parent.remove(av._hatM); av._hatM = null; }
-  av._hatK = k;
+  const KK = '_acc_' + slot + 'K', MM = '_acc_' + slot + 'M';
+  if (av[KK] === k) return;
+  if (av[MM]) { av[MM].parent && av[MM].parent.remove(av[MM]); av[MM] = null; }
+  av[KK] = k;
   if (!k) return;
   const m = makeHat(k); if (!m) return;
-  const sc = (av.hatAnchor.userData.r || HAT_R) / HAT_R; m.scale.multiplyScalar(sc); m.position.set(0, -0.016 * sc, 0.028 * sc);   // kicsit lejjebb és hátrébb ül a fejen (v53)
   const ly = av.layer != null ? av.layer : 0; m.traverse(o => o.layers.set(ly));
-  av.hatAnchor.add(m); av._hatM = m;
+  if (m.userData.bone && av.hatAnchor.parent) { av.hatAnchor.parent.add(m); av[MM] = m; return; }
+  // (v55) a saját kalapjaim úgy ülnek, ahogy a küldött cilinder: mélyebben és hátrébb a fejen
+  const sc = (av.hatAnchor.userData.r || HAT_R) / HAT_R; m.scale.multiplyScalar(sc); m.position.set(0, -0.028 * sc, 0.06 * sc);
+  av.hatAnchor.add(m); av[MM] = m;
 }
 // letépett karral az a kéz nem tud kapaszkodni / fogni
 function armGone(h) { return !!(me.missing & (h.side === 'left' ? 2 : 4)); }
@@ -4088,7 +4105,7 @@ function tryBackDraw(h) {
   return false;
 }
 function updateBack() {
-  syncHat(myMirrorAvatar, me.tryHat || me.hat);   // (v51) (v54: felpróbált kalap a boltban) a saját kalapod (a tükörben látszik); újraéledéskor is megmarad
+  syncHat(myMirrorAvatar, me.tryHat || me.hat); syncHat(myMirrorAvatar, me.tryFace || me.face, 'face');   // (v51) (v54: felpróbált kalap a boltban) a saját kalapod (a tükörben látszik); újraéledéskor is megmarad
   const ks = Object.keys(me.back); if (!ks.length) return;
   if (me.dead || !inSandArea(getHead(_ib))) { for (const k of ks) scene.remove(me.back[k].m); me.back = {}; return; }   // a tárgyak a SAND BOX-ban maradnak
   myBackFrame();
@@ -4502,7 +4519,7 @@ function onItemShot(ev) {
 // távoli játékosok kezében lévő tárgyak
 function remoteItemsUpdate(r) {
   remoteBackUpdate(r);
-  syncHat(r.avatar, r.ht);   // (v51) kalap
+  syncHat(r.avatar, r.ht); syncHat(r.avatar, r.fc, 'face');   // (v51) kalap, (v55) arc kiegészítő
   if (!r.items) r.items = [null, null];
   const codes = Array.isArray(r.it) && !r.d ? r.it : [0, 0];
   for (let s = 0; s < 2; s++) {
@@ -6868,7 +6885,7 @@ function scrBg(g, w, h, edge = '#3dff7a') {
   g.strokeStyle = edge; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12);
 }
 function drawShopScreens() {
-  const sel = HAT_BY_KEY[shop.sel], wear = HAT_BY_KEY[me.hat];
+  const sel = HAT_BY_KEY[shop.sel], wear = HAT_BY_KEY[me.hat], wearF = HAT_BY_KEY[me.face];
   { const S = shop.scr.till; if (S) { const { g, c } = S, w = c.width, h = c.height; scrBg(g, w, h);
     scrText(g, 'KASSZA', w / 2, 46, 52, '#3dff7a');
     if (sel) { scrText(g, sel.name, w / 2, 120, 50, '#ffffff', 'center', w - 40); scrText(g, me.ownHats.has(sel.k) ? 'MÁR A TIÉD' : sel.price + ' PONT', w / 2, 180, 46, me.ownHats.has(sel.k) ? '#7dffb0' : '#ffe14a'); }
@@ -6878,8 +6895,8 @@ function drawShopScreens() {
     S.t.needsUpdate = true; } }
   { const S = shop.scr.mirror; if (S) { const { g, c } = S, w = c.width, h = c.height; scrBg(g, w, h);
     scrText(g, 'TÜKÖR', w / 2, 40, 44, '#3dff7a');
-    const tr = HAT_BY_KEY[me.tryHat];
-    scrText(g, tr ? 'PRÓBA: ' + tr.name + (me.ownHats.has(tr.k) ? '' : ' (' + tr.price + ' P)') : 'RAJTAD: ' + (wear ? wear.name : 'NINCS KALAP'), w / 2, 100, 32, tr ? '#7fe0ff' : '#ffffff', 'center', w - 30);
+    const tr = HAT_BY_KEY[me.tryHat], trF = HAT_BY_KEY[me.tryFace];
+    scrText(g, 'KALAP: ' + (tr ? tr.name + ' (PRÓBA)' : wear ? wear.name : '-') + '   ARC: ' + (trF ? trF.name + ' (PRÓBA)' : wearF ? wearF.name : '-'), w / 2, 100, 26, (tr || trF) ? '#7fe0ff' : '#ffffff', 'center', w - 30);
     scrText(g, 'KIVÁLASZTVA: ' + (sel ? sel.name : '-'), w / 2, 150, 28, '#ffe14a', 'center', w - 30);
     scrText(g, 'PONTJAID: ' + me.points, w / 2, 200, 30, '#7fe0ff');
     S.t.needsUpdate = true; } }
@@ -6889,16 +6906,20 @@ function drawShopScreens() {
     S.t.needsUpdate = true; } }
   for (const h of HATS) { const pm = shop.price[h.k]; if (!pm) continue; const own = me.ownHats.has(h.k), want = own ? 'own' : 'buy';
     if (pm.userData.st !== want) { pm.userData.st = want; pm.material.map = signTex(h.name, own ? 'A TIÉD' : h.price + ' PONT', own ? '#7dffb0' : '#ffe14a', '#141a16', 0.4 / 0.13); pm.material.needsUpdate = true; } }
-  for (const h of HATS) { const gm = shop.glow[h.k]; if (gm) gm.color.setHex(h.k === shop.sel ? 0xffe14a : me.hat === h.k ? 0x7dffb0 : 0x2fbf6a); }
+  for (const h of HATS) { const gm = shop.glow[h.k]; if (gm) gm.color.setHex(h.k === shop.sel ? 0xffe14a : wornIn(h.slot) === h.k ? 0x7dffb0 : 0x2fbf6a); }
   // (v54) a tükör alatti gombok széle: sárga = rajtad, kék = próbálod, zöld = a tiéd, szürke = még nem vetted meg
-  for (const h of HATS) { const sm = shop.trySide[h.k]; if (!sm) continue; const c = me.hat === h.k && !me.tryHat ? 0xffe14a : me.tryHat === h.k ? 0x46c8ff : me.ownHats.has(h.k) ? 0x2fbf6a : 0x6a706c; sm.color.setHex(c); sm.emissive.setHex(c); }
+  for (const h of HATS) { const sm = shop.trySide[h.k]; if (!sm) continue; const c = wornIn(h.slot) === h.k && !tryIn(h.slot) ? 0xffe14a : tryIn(h.slot) === h.k ? 0x46c8ff : me.ownHats.has(h.k) ? 0x2fbf6a : 0x6a706c; sm.color.setHex(c); sm.emissive.setHex(c); }
 }
 // (v54) tükör alatti kalap gomb: a tiéd = felveszed (váltás), nem a tiéd = felpróbálod (csak a tükörben, a boltban)
 function shopTry(k) {
   const h = HAT_BY_KEY[k]; if (!h) return;
   shop.sel = k;
-  if (me.ownHats.has(k)) { me.hat = k; me.tryHat = ''; saveHatState(); shop.msg = 'FELVETTED: ' + h.name; }
-  else { me.tryHat = me.tryHat === k ? '' : k; shop.msg = me.tryHat ? 'FELPRÓBÁLTAD! MEGVEHETED A KASSZÁNÁL: ' + h.price + ' P' : 'LEVETTED A PRÓBAKALAPOT.'; }
+  const s = h.slot;
+  if (me.ownHats.has(k)) {   // a tiéd: felveszed / ha már rajtad van, leveszed
+    setTry(s, '');
+    if (wornIn(s) === k) { setWorn(s, ''); shop.msg = 'LEVETTED: ' + h.name; } else { setWorn(s, k); shop.msg = 'FELVETTED: ' + h.name; }
+    saveHatState();
+  } else { setTry(s, tryIn(s) === k ? '' : k); shop.msg = tryIn(s) ? 'FELPRÓBÁLTAD! MEGVEHETED A KASSZÁNÁL: ' + h.price + ' P' : 'LEVETTED A PRÓBÁT.'; }
   drawShopScreens();
 }
 function shopSelect(k) { shop.sel = k; const h = HAT_BY_KEY[k]; shop.msg = me.ownHats.has(k) ? 'A TIÉD! A TÜKÖRNÉL VEDD FEL.' : 'A KASSZÁNÁL MEGVEHETED: ' + h.price + ' PONT'; drawShopScreens(); }
@@ -6907,17 +6928,24 @@ function shopBuy() {
   if (!h) shop.msg = 'ELŐBB VÁLASSZ EGY KALAPOT!';
   else if (me.ownHats.has(h.k)) shop.msg = 'EZ MÁR A TIÉD! A TÜKÖRNÉL VEDD FEL.';
   else if (me.points < h.price) { shop.msg = 'NINCS ELÉG PONTOD (MÉG ' + (h.price - me.points) + ' KELL)'; beep(140, 0.2, 0.06, 'sawtooth'); }
-  else { me.points -= h.price; me.ownHats.add(h.k); if (me.tryHat === h.k) { me.hat = h.k; me.tryHat = ''; } saveHatState(); shop.msg = 'MEGVETTED! A TÜKÖRNÉL VEDD FEL.'; beep(660, 0.1, 0.05, 'square'); beep(990, 0.14, 0.05, 'square'); }
+  else { me.points -= h.price; me.ownHats.add(h.k); if (tryIn(h.slot) === h.k) { setWorn(h.slot, h.k); setTry(h.slot, ''); } saveHatState(); shop.msg = 'MEGVETTED! A TÜKÖRNÉL VEDD FEL.'; beep(660, 0.1, 0.05, 'square'); beep(990, 0.14, 0.05, 'square'); }
   drawShopScreens();
 }
 function shopWear() {
   const h = HAT_BY_KEY[shop.sel];
   if (!h) shop.msg = 'ELŐBB VÁLASSZ EGY KALAPOT!';
   else if (!me.ownHats.has(h.k)) shop.msg = 'ELŐBB VEDD MEG A KASSZÁNÁL!';
-  else { me.hat = h.k; me.tryHat = ''; saveHatState(); shop.msg = 'FELVETTED: ' + h.name; }
+  else { setWorn(h.slot, h.k); setTry(h.slot, ''); saveHatState(); shop.msg = 'FELVETTED: ' + h.name; }
   drawShopScreens();
 }
-function shopTakeOff() { if (me.tryHat) { me.tryHat = ''; shop.msg = 'LEVETTED A PRÓBAKALAPOT.'; } else if (me.hat) { me.hat = ''; saveHatState(); shop.msg = 'LEVETTED A KALAPOT.'; } drawShopScreens(); }
+// LEVESZEM: előbb a próbát, aztán a kiválasztottat (ha rajtad van), különben mindent
+function shopTakeOff() {
+  const sel = HAT_BY_KEY[shop.sel];
+  if (me.tryHat || me.tryFace) { me.tryHat = me.tryFace = ''; shop.msg = 'LEVETTED A PRÓBÁT.'; }
+  else if (sel && wornIn(sel.slot) === sel.k) { setWorn(sel.slot, ''); saveHatState(); shop.msg = 'LEVETTED: ' + sel.name; }
+  else if (me.hat || me.face) { me.hat = me.face = ''; saveHatState(); shop.msg = 'MINDENT LEVETTÉL.'; }
+  drawShopScreens();
+}
 // képes gomb (a sapka képe van a gombon)
 function makePicButton(pos, normal, tex, onPress, sideOut) {
   const g = new THREE.Group(); g.position.copy(pos); g.quaternion.setFromUnitVectors(_Z, normal.clone().normalize()); scene.add(g);
@@ -6973,13 +7001,13 @@ function buildHatShop() {
   // ---- szobor talapzatok (2 sor, a sor felé néznek) + képes gomb + név / ár ----
   shop.thumbs = hatThumbs(renderer);
   HATS.forEach((h, i) => {
-    const row = i < 4 ? -1 : 1, j = i % 4, x = row * 3.4, z = 10.9 + j * 2.45, face = -row;    // face: a talapzat a sor (x = 0) felé néz
+    const row = i < 6 ? -1 : 1, j = i % 6, x = row * 3.4, z = 9.95 + j * 1.7, face = -row;    // face: a talapzat a sor (x = 0) felé néz
     addBox(0.95, 0.5, 0.95, x, 0.25, z, plinthM);
     const gm = new THREE.MeshLambertMaterial({ color: 0x2fbf6a, emissive: 0x2fbf6a, emissiveIntensity: 0.55 }); shop.glow[h.k] = gm;
     addBox(0.99, 0.03, 0.99, x, 0.515, z, gm, false);
     blobShadow(x, z, 1.5, 1.5);
     // pulpitus a talapzat előtt
-    const lx = x + face * 0.42, lz = z - 0.98;                      // a szobor mellett (nem takarja)
+    const lx = x + face * 0.42, lz = z - 0.85;                      // a szobor mellett (nem takarja)
     addBox(0.07, 0.92, 0.07, lx, 0.46, lz, darkM, false); addBox(0.34, 0.03, 0.34, lx, 0.015, lz, darkM, false);
     const n = V(face * Math.cos(0.6), Math.sin(0.6), 0);           // ferde lap, fel és a sor felé néz
     const top = V(lx, 0.98, lz);
@@ -6988,7 +7016,7 @@ function buildHatShop() {
     // név + ár a lap alsó szélén
     const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.13), new THREE.MeshBasicMaterial({ map: signTex(h.name, h.price + ' PONT', '#ffe14a', '#141a16', 0.4 / 0.13) }));
     lab.position.set(lx + face * 0.13, 0.84, lz); lab.lookAt(_tmpV.set(lx + face * 2, 0.84 + 1.2, lz)); scene.add(lab); shop.dyn.push(lab); shop.price[h.k] = lab;
-    shop.spots.push({ k: h.k, x, z, face, top: 0.53 });
+    shop.spots.push({ k: h.k, slot: h.slot, x, z, face, top: 0.53 });
   });
   // ---- KASSZA a terem végén ----
   addBox(4.2, 1.0, 0.8, 0, 0.5, 20.2, plinthM);
@@ -7016,8 +7044,8 @@ function buildHatShop() {
     shopScreen('mirror', 512, 240, 1.1, 0.52, V(x1 - 0.01, 2.12, 18.35), V(-1, 0, 0));
     // (v54) az összes kalap képes gombja: felpróbálás / váltás
     addSign('PRÓBÁLD FEL', 'A TIÉD = FELVESZED', 1.2, 0.2, V(x1 - 0.01, 1.22, 18.3), V(-1, 0, 0), '#7fe0ff');
-    addBox(0.03, 0.66, 1.3, x1 - 0.015, 0.75, 18.3, darkM, false);
-    HATS.forEach((h, i) => { const o = {}; makePicButton(V(x1 - 0.03, i < 4 ? 0.92 : 0.6, 18.75 - (i % 4) * 0.3), V(-1, 0, 0), shop.thumbs[h.k], () => shopTry(h.k), o); shop.trySide[h.k] = o.m; });
+    addBox(0.03, 0.66, 1.62, x1 - 0.015, 0.75, 18.21, darkM, false);
+    HATS.forEach((h, i) => { const o = {}; makePicButton(V(x1 - 0.03, i < 6 ? 0.92 : 0.6, 18.85 - (i % 6) * 0.255), V(-1, 0, 0), shop.thumbs[h.k], () => shopTry(h.k), o); shop.trySide[h.k] = o.m; });
   }
   drawShopScreens();
   // statikus darabok összevonva; a bolt csak a lobbyból / a boltból látszik
@@ -7039,13 +7067,13 @@ function buildHatStatues() {
     for (let k = 0; k < 3; k++) av.update(hp, q, hand(-1), hand(1), 0.05);
     av.root.scale.setScalar(1.5); av.root.updateMatrixWorld(true);
     av.bottomPos(bp); av.root.position.y += s.top - bp.y; av.root.updateMatrixWorld(true);
-    scene.add(av.root); syncHat(av, s.k);
+    scene.add(av.root); syncHat(av, s.k, s.slot);
     shop.statues.push(av); shop.dyn.push(av.root);
   }
 }
 function updateShop(h) {
   const near = h.x > -8.6 && h.x < 8.4 && h.z > -8.6 && h.z < 22, inside = near && h.z > 7.6;
-  if (me.tryHat && !(inside && h.z > 8.3)) { me.tryHat = ''; drawShopScreens(); }   // (v54) a próbakalap a boltból kilépve lekerül
+  if ((me.tryHat || me.tryFace) && !(inside && h.z > 8.3)) { me.tryHat = me.tryFace = ''; drawShopScreens(); }   // (v54) a próbakalap a boltból kilépve lekerül
   if (shop.zone) shop.zone.visible = near;
   for (const o of shop.dyn) o.visible = near;
   if (shop.mirror) shop.mirror.visible = inside;

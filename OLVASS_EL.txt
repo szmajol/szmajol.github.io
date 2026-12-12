@@ -207,6 +207,23 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v55-BEN – ARC KIEGÉSZÍTŐK + ÚJ KALAPOK + BILLENTYŰZET VÁRAKOZÁS
+-----------------------------------------------------------------
+- Két hely van: KALAP és ARC (maszk). Egyszerre 1 kalap ÉS 1 arc
+  kiegészítő lehet rajtad (mindkettőből csak 1).
+- A küldött modellek (kalapokk.zip) bekerültek, pontosan ott ülnek a fejen,
+  ahol a modellben voltak (a fej csontra rakva, a fejjel mozognak):
+  kalap: CSEREPES NÖVÉNY (750), CILINDER (900, ez lett az új cilinder);
+  arc: BAJUSZ (400), MONOKLI (450), PILLANGÓ (550).
+- A régi kalapok is lejjebb és hátrébb ülnek, mint a küldött cilinder.
+- A boltban 12 szobor (2 sorban 6-6), a tükör mellett 12 próba gomb.
+  Saját tárgy gombja: fel / le (ha már rajtad van). LEVESZEM: előbb a
+  próbát, aztán a kiválasztottat, különben mindent levesz.
+- Mentés: lab_face (az arc kiegészítő). Hálózaton: fc mező.
+- A gépek billentyűzetén egy gomb 2 mp-ig nem nyomható meg újra
+  (VR-ban és PC-n is; más gombot közben lehet nyomni). main.js: KEY_COOL.
+- Új fájl: kiegeszitok.js (a modellek adatai).
+
 ÚJ A v54-BEN – KALAP PRÓBA A TÜKÖRNÉL
 -----------------------------------------------------------------
 - A tükör melletti FELVESZEM / LEVESZEM gombok alatt mind a 8 kalap képes

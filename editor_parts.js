@@ -3,8 +3,8 @@
 // ============================================================
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import * as TX from './textures.js?v=54';
-import { splatTex } from './gamemap.js?v=54';
+import * as TX from './textures.js?v=55';
+import { splatTex } from './gamemap.js?v=55';
 
 const rng = TX.rng;
 function OA(o, p = {}) { if (p.position) o.position.copy(p.position); if (p.rotation) o.rotation.copy(p.rotation); return o; }

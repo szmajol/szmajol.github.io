@@ -82,12 +82,12 @@ ALT a gépnél = gépelés a monitoron   ESC = ki
 K = súgó elrejtése</div>
 <script>
   // (v53) mindig a legfrissebb verzió: ha a böngésző egy régi index.html-t mutat, a version.json alapján újratölt
-  window.LAB_BUILD = 54;
+  window.LAB_BUILD = 55;
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => {
     const v = j && +j.v;
     if (v > window.LAB_BUILD && sessionStorage.getItem('lab_reload') !== String(v)) { sessionStorage.setItem('lab_reload', String(v)); location.replace(location.pathname + '?v=' + v); }
   }).catch(() => {});
 </script>
-<script type="module" src="main.js?v=54"></script>
+<script type="module" src="main.js?v=55"></script>
 </body>
 </html>

@@ -5,7 +5,7 @@
 //  - vér, kosz, penész foltok
 // ============================================================
 import * as THREE from 'three';
-import { rng, wallTexture, floorTexture, ceilingTexture, warningSign } from './textures.js?v=54';
+import { rng, wallTexture, floorTexture, ceilingTexture, warningSign } from './textures.js?v=55';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const B36 = '0123456789abcdefghijklmnopqrstuvwxyz';

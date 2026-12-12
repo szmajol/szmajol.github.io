@@ -4,18 +4,46 @@
 //  +y = fel, -z = előre (az arc felé). A fejre rakáskor a valódi fejmérettel skálázzuk.
 // ============================================================
 import * as THREE from 'three';
+import { ACC_DATA } from './kiegeszitok.js?v=55';
 
 export const HAT_R = 0.11;
+// slot: 'hat' = kalap (fejre), 'face' = arc kiegészítő (maszk) – egyszerre 1 kalap + 1 arc kiegészítő lehet rajtad
 export const HATS = [
-  { k: 'baseball', name: 'BASEBALL SAPKA', price: 400 },
-  { k: 'vodor', name: 'VÖDÖR', price: 450 },
-  { k: 'boja', name: 'KÖZLEKEDÉSI BÓJA', price: 500 },
-  { k: 'kotott', name: 'RÓZSASZÍN SAPKA', price: 600 },
-  { k: 'propeller', name: 'PROPELLERES SAPKA', price: 700 },
-  { k: 'javor', name: 'JÁVORSZARVAS', price: 800 },
-  { k: 'cilinder', name: 'CILINDER', price: 900 },
-  { k: 'noveny', name: 'BORSÓ NÖVÉNY', price: 1000 },
+  { k: 'baseball', name: 'BASEBALL SAPKA', price: 400, slot: 'hat' },
+  { k: 'vodor', name: 'VÖDÖR', price: 450, slot: 'hat' },
+  { k: 'boja', name: 'KÖZLEKEDÉSI BÓJA', price: 500, slot: 'hat' },
+  { k: 'kotott', name: 'RÓZSASZÍN SAPKA', price: 600, slot: 'hat' },
+  { k: 'propeller', name: 'PROPELLERES SAPKA', price: 700, slot: 'hat' },
+  { k: 'cserep', name: 'CSEREPES NÖVÉNY', price: 750, slot: 'hat' },
+  { k: 'javor', name: 'JÁVORSZARVAS', price: 800, slot: 'hat' },
+  { k: 'cilinder', name: 'CILINDER', price: 900, slot: 'hat' },
+  { k: 'noveny', name: 'BORSÓ NÖVÉNY', price: 1000, slot: 'hat' },
+  { k: 'bajusz', name: 'BAJUSZ', price: 400, slot: 'face' },
+  { k: 'monokli', name: 'MONOKLI', price: 450, slot: 'face' },
+  { k: 'pillango', name: 'PILLANGÓ', price: 550, slot: 'face' },
 ];
+// a játékos által küldött modellek: a fej csontra kerülnek, pontosan úgy, ahogy a modellben voltak
+const ACC_OF = { cserep: 'm1', cilinder: 'm2', pillango: 'm3', monokli: 'm4', bajusz: 'm5' };
+const _accGeo = {};
+function accGeo(id) {
+  if (_accGeo[id]) return _accGeo[id];
+  const d = ACC_DATA[id], n = d.n;
+  const pb = Uint8Array.from(atob(d.p), ch => ch.charCodeAt(0)), q = new Uint16Array(pb.buffer);
+  const cb = Uint8Array.from(atob(d.c), ch => ch.charCodeAt(0));
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) { const k = i % 3; pos[i] = d.mn[k] + q[i] / 65535 * d.sz[k]; col[i] = cb[i] / 255; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals(); g.computeBoundingSphere();
+  return (_accGeo[id] = g);
+}
+const _accMat = {};
+function accModel(k) {
+  const id = ACC_OF[k];
+  const mat = _accMat[k] || (_accMat[k] = new THREE.MeshPhongMaterial(k === 'monokli' ? { vertexColors: true, shininess: 90, specular: 0x886622 } : { vertexColors: true, shininess: 18, specular: 0x151515, side: THREE.DoubleSide }));
+  const g = new THREE.Group(); g.add(new THREE.Mesh(accGeo(id), mat)); g.userData.bone = true;   // a fej csont terében van
+  return g;
+}
+export const SLOTS = ['hat', 'face'];
 export const HAT_BY_KEY = Object.fromEntries(HATS.map(h => [h.k, h]));
 
 // ---------- textúrák (egyszer készülnek) ----------
@@ -233,7 +261,7 @@ const BUILD = {
 
 // egy új kalap példány (a textúrák / anyagok közösek)
 export function makeHat(k) {
-  const f = BUILD[k]; if (!f) return null;
+  const f = ACC_OF[k] ? () => accModel(k) : BUILD[k]; if (!f) return null;
   _seed = 7;
   const g = f(); g.name = 'hat_' + k; g.userData.hat = k;
   g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
@@ -247,7 +275,9 @@ export function hatThumbs(renderer) {
   const cam = new THREE.PerspectiveCamera(32, 1, 0.01, 10), box = new THREE.Box3(), c = new THREE.Vector3(), sz = new THREE.Vector3();
   const prevT = renderer.getRenderTarget(), prevXR = renderer.xr.enabled; renderer.xr.enabled = false;
   for (const h of HATS) {
-    const m = makeHat(h.k); sc.add(m); m.updateMatrixWorld(true);
+    let m = makeHat(h.k);
+    if (m.userData.bone) { const w = new THREE.Group(); w.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI).multiply(new THREE.Quaternion().fromArray(ACC_DATA.HQ)); w.add(m); m = w; }   // mint a játékban: előre = -z
+    sc.add(m); m.updateMatrixWorld(true);
     box.setFromObject(m); box.getCenter(c); box.getSize(sz);
     const d = Math.max(sz.x, sz.y, sz.z) * 2.05;
     cam.position.set(c.x - d * 0.5, c.y + d * 0.32, c.z - d * 0.8); cam.lookAt(c);
