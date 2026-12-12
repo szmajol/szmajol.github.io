@@ -207,8 +207,27 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v52-BEN – VÉLETLEN TÁRGY A PVP LÁDÁKBAN
+-----------------------------------------------------------------
+- PVP játékban minden ládában egy véletlen tárgy van: kard, bot, revolver,
+  dinamit, puska vagy szörny tabletta. Gyógy tabletta soha nincs a ládában.
+  VR: nyisd ki a ládát, és markolattal fogd meg a tárgyat. PC: F a láda
+  mellett (a láda előbb jön, mint a hátadon / csuklódon tartott tárgy).
+- A PVP mód az ISKOLA pályán is működik (szavazás -> PVP -> ISKOLA).
+
 ÚJ A v51-BEN – KÜLÖN FOLYOSÓK EGYMÁS MELLETT, FELIRATOK, ÚJ PUSKA
 -----------------------------------------------------------------
+- KALAP LABOR: a lobby déli falán (a tükörrel szemben) új ajtó vezet a
+  kalapboltba. Mindenki 500 ponttal indul; kör végén NYERÉS +100, VERESÉG +25.
+  A kalapok a játékos kőszobrain láthatók; a szobor melletti KÉPES gomb
+  választ, a KASSZÁN a MEGVESZEM gomb vesz, a TÜKÖR melletti FELVESZEM /
+  LEVESZEM gombbal teszed fel / veszed le. A kalap meghalás / újraéledés után
+  is rajtad marad, csak a LEVESZEM gomb veszi le (pontok, kalapok mentve).
+  8 kalap: baseball sapka 400, vödör 450, közlekedési bója 500, rózsaszín
+  sapka 600, propelleres sapka 700, jávorszarvas 800, cilinder 900,
+  borsó növény 1000. A többiek is látják a kalapodat.
+- Fal: ha a kezed a falnak nyomod és elengeded, ellököd magad; ha nem nyomod,
+  a kezed simán lecsúszik és normálisan leesel (nem tapadsz, nem lök el).
 - Az NPC TEREM ajtaja mögül kikerült az átjárható "kapu" (fertőtlenítő
   keret), és az ajtókban a levegőben lógó karmolásnyom is eltűnt.
 - Az ajtónyílásokban már nincs áttetsző sötét "fal" (a fal tövi árnyék és

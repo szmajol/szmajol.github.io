@@ -532,6 +532,25 @@ export function loadAvatarModel(url, key = 'player') {
           p.fromBufferAttribute(pos, i); mesh.localToWorld(p);
           if (p.y < minY) { minY = p.y; minI = i; }
         }
+        // (v51) KALAP horgony: a fej teteje (root térben: +y fel, -z előre), a fejjel együtt mozog
+        {
+          const hb = new Set(); head.traverse(b => { if (b.isBone) hb.add(mesh.skeleton.bones.indexOf(b)); });
+          const hv = []; let topY = -Infinity;
+          for (let i = 0; i < pos.count; i++) {
+            let w = 0; for (let j = 0; j < 4; j++) if (hb.has(si.getComponent(i, j))) w += sw.getComponent(i, j);
+            if (w < 0.5) continue;
+            const q = new THREE.Vector3().fromBufferAttribute(pos, i); mesh.localToWorld(q); hv.push(q); if (q.y > topY) topY = q.y;
+          }
+          const ha = new THREE.Object3D(); ha.name = 'hatAnchor';
+          if (hv.length) {
+            let cx = 0, cz = 0, k = 0, r = 0;
+            for (const q of hv) if (q.y > topY - 0.04) { cx += q.x; cz += q.z; k++; }
+            cx /= k; cz /= k;
+            for (const q of hv) if (q.y > topY - 0.14) r = Math.max(r, Math.abs(q.x - cx));
+            ha.position.set(cx, topY, cz); ha.userData.r = r || 0.12;
+          } else { ha.position.set(0, 0.12, 0.02); ha.userData.r = 0.12; }
+          root.add(ha); root.updateMatrixWorld(true); head.attach(ha);
+        }
         const bottom = new THREE.Object3D(); bottom.name = 'bodyBottom';
         root.add(bottom);
         if (minI >= 0) {
@@ -1124,7 +1143,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
 
   const fingerProbes = { left: left.probeLocal, right: right.probeLocal };
   return {
-    root, setColor, update, fingerProbes, bodySpheres, bottomPos, ragRest, ragPose, addMark, clearMarks, explode, dispose, model, monster: template.monster, drop: template.drop, hasHand, gunTip,
+    root, setColor, update, fingerProbes, hatAnchor: root.getObjectByName('hatAnchor'), layer, bodySpheres, bottomPos, ragRest, ragPose, addMark, clearMarks, explode, dispose, model, monster: template.monster, drop: template.drop, hasHand, gunTip,
     jawInfo: () => ({ name: jaw && jaw.name, sign: jawSign, axis: jawAxis.toArray(), amt: mouthAmt, kids: jaw ? kidsOf(jaw).map(b => b.name) : [] }), grabTest, detachPart, setMissing, stumpInfo, randomMark, setMouth, headPos: out => head.getWorldPosition(out),
     get missing() { return missing; }, get markCount() { return marks.length; },
   };
