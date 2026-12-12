@@ -1444,7 +1444,7 @@ window.addEventListener('keydown', e => {
   if (k === 'g' && !e.repeat) deskItemDrop();
   if (k === 'v' && !e.repeat) deskPump();                // (v50) sörétes puska felhúzása
   if (k === 'y' && !e.repeat) holsterButton();
-  if (k === 'f' && !e.repeat) { if (desk.gun) { desk.self = !desk.self; beep(desk.self ? 300 : 500, 0.06, 0.05, 'square'); } else if (!(me.holster && holsterDraw(handBySide('right'))) && !(holsterOK() && deskBackDraw())) deskPill(); }   // (v51) F = a hátadról is a kezedbe
+  if (k === 'f' && !e.repeat) { if (desk.gun) { desk.self = !desk.self; beep(desk.self ? 300 : 500, 0.06, 0.05, 'square'); } else if (!(holsterOK() && deskStoredDraw())) deskPill(); }   // (v51) F = új példány a csuklódról / hátadról
   if (e.key === ' ') { e.preventDefault(); if (!e.repeat) { desk.bigUntil = gameT + 1.0; deskHop(false, true); } }
   // (v49) A / D: a BAL / JOBB kar egy teljes evezés: leér a földre, hátrahúzza a testet, felemeli, visszaviszi (a VR-os fizikával mozogsz)
   if ((k === 'a' || k === 'd') && !e.repeat) deskStroke(k === 'a' ? 'left' : 'right');
@@ -2430,7 +2430,17 @@ function gtex(k) {
 const aoMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, alphaMap: null });
 const _bx = new THREE.Vector3(), _by = new THREE.Vector3(), _bz = new THREE.Vector3(), _bmx = new THREE.Matrix4();
 // a fal tövében sötétedés a falon ÉS a padlón (n = a terem felé)
+// (v51) ajtónyílások: itt NINCS sötét sáv (eddig a fal tövi árnyék átment az ajtón = áttetsző "fal")
+const AO_GAPS = [[9.45, 12.05, 8.0, 8.9], [40.95, 43.55, 8.0, 8.9], [13.7, 15.5, 2.9, 3.5]];
 function aoLine(x0, z0, x1, z1, nx, nz, h = 1.1) {
+  if (z0 === z1) for (const g of AO_GAPS) {
+    const lo = Math.min(x0, x1), hi = Math.max(x0, x1);
+    if (z0 >= g[2] && z0 <= g[3] && g[1] > lo && g[0] < hi) {
+      if (g[0] - lo > 0.05) aoLine(lo, z0, g[0], z1, nx, nz, h);
+      if (hi - g[1] > 0.05) aoLine(g[1], z0, hi, z1, nx, nz, h);
+      return;
+    }
+  }
   if (!aoMat.alphaMap) { aoMat.alphaMap = gtex('ao'); aoMat.needsUpdate = true; }
   const L = Math.hypot(x1 - x0, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   const w = new THREE.Mesh(new THREE.PlaneGeometry(L, h), aoMat);
@@ -2693,7 +2703,8 @@ function buildSandbox(wallM2, floorM, ceilM) {
   addDecal(bloodTex(92, 'trail'), 2.6, 0.9, V(28.0, 0.004, 4.6), V(0, 1, 0), { rotZ: -0.1, opacity: 0.8 });
   addSign('SAND BOX', 'TESZT FOLYOSÓ', 1.8, 0.56, V(SB.x1 - 0.01, 2.75, 6.75), V(-1, 0, 0));   // (v51) a szekrény fölött
   // alsó csempesáv mindkét oldalon
-  tileBox(SB.x1 - 12, 1.2, 0.02, (12 + SB.x1) / 2, 0.6, 3.31);
+  // (v51) a SZÖRNY FOLYOSÓ ajtaja (x 13.75..15.45) előtt NINCS csempe
+  tileBox(1.75, 1.2, 0.02, 12.875, 0.6, 3.31); tileBox(SB.x1 - 15.45, 1.2, 0.02, (15.45 + SB.x1) / 2, 0.6, 3.31);
   // (v49) a csempesáv NEM megy át az ajtónyílásokon (eddig ez takarta el az NPC terem és az aréna bejáratát)
   tileBox(1.3, 1.2, 0.02, 8.85, 0.6, 8.29); tileBox(29, 1.2, 0.02, 26.5, 0.6, 8.29); tileBox(12.7, 1.2, 0.02, 49.85, 0.6, 8.29);
   addSign('NPC TEREM', 'ÁT AZ AJTÓN', 1.3, 0.36, V(10.75, 3.14, 8.27), V(0, 0, -1), '#ff5a5a', '#140000');
@@ -3976,10 +3987,18 @@ function backStore(h) {
   haptic(h, 0.6, 50); beep(330, 0.06, 0.05, 'square'); beep(250, 0.07, 0.04, 'square');
   return true;
 }
+// (v51) a hátadról egy ÚJ PÉLDÁNY kerül a kezedbe (mint a csuklónál) – a hátadon MEGMARAD.
+//  Leszedni csak a gombbal lehet: VR-ban X üres kézzel, PC-n Y üres kézzel.
 function backDraw(h, k) {
   const b = me.back[k]; if (!b || !h || !itemFree(h)) return false;
-  delete me.back[k]; scene.remove(b.m);
-  giveItem(h, k); h.item.ammo = b.ammo; h.item.ch = b.ch; h.item.cool = Math.max(h.item.cool, 0.2);
+  giveItem(h, k); h.item.cool = Math.max(h.item.cool, 0.2); me.backLast = k;
+  haptic(h, 0.5, 40);
+  return true;
+}
+function backRemoveAll() {
+  const ks = Object.keys(me.back); if (!ks.length) return false;
+  for (const k of ks) scene.remove(me.back[k].m);
+  me.back = {}; beep(260, 0.06, 0.05, 'square');
   return true;
 }
 // a kéz a hátad mögött / a vállad fölött van (ide engedve a hátadra kerül)
@@ -4497,18 +4516,21 @@ function holsterDraw(h) {          // egy új példány a csuklóról
   giveItem(h, it.k); h.item.cool = Math.max(h.item.cool, 0.15);
   return true;
 }
-// (v51) PC: a hátadról a kezedbe (Y üres kézzel, vagy F)
-function deskBackDraw() {
-  const ks = BACK_KEYS.filter(k => me.back[k]); if (!ks.length) return false;
-  const k = ks.find(x => x !== me.backLast) || ks[0];
-  return backDraw(handBySide('right'), k) || backDraw(handBySide('left'), k);
+// (v51) PC F: egy új példány – a hátadról vagy a csuklódról (ha több is van, felváltva)
+function deskStoredDraw() {
+  const opts = BACK_KEYS.filter(k => me.back[k]); if (me.holster) opts.push('H');
+  if (!opts.length) return false;
+  me.drawIdx = ((me.drawIdx | 0) + 1) % opts.length; const o = opts[me.drawIdx];
+  const h = itemFree(handBySide('right')) ? handBySide('right') : handBySide('left');
+  return o === 'H' ? holsterDraw(h) : backDraw(h, o);
 }
 function holsterButton() {
   if (!holsterOK()) return false;
   const h = hands.find(x => x.item && x.item.k !== 'greenpill');
   if (h) return holsterStore(h);
-  if (desk.on && deskBackDraw()) return true;   // (v50) PC: üres kézzel Y = le a hátadról
-  if (me.holster) { holsterRemove(); return true; }
+  // (v51) üres kézzel a gomb (VR: X, PC: Y) LESZEDI a hátadról / csuklódról, amit odatettél
+  const any = Object.keys(me.back).length > 0 || !!me.holster;
+  if (any) { backRemoveAll(); if (me.holster) holsterRemove(); return true; }
   return false;
 }
 function placeHolster(it, L) {

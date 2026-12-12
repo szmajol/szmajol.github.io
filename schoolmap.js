@@ -836,9 +836,18 @@ export function buildSchoolMap({ origin = new THREE.Vector3() } = {}) {
   for (const z of [20, 26, 32, 38, 44, 50, 56]) win('z', 66, z, 5.4, 1.6, 1.4, -1);
   // vészkijárat a folyosó két végén (zárva)
   for (const [xk, sd] of [[0, 1], [66, -1]]) for (const yl of [G, U]) {
-    wallPlane('z', xk, 13.4, yl + 1.2, 0.95, 2.3, sd, M.door, 0.05); wallPlane('z', xk, 14.6, yl + 1.2, 0.95, 2.3, sd, M.door, 0.05);
-    wallPlane('z', xk, 14, yl + 1.1, 1.9, 0.06, sd, M.steel, 0.1);
-    wallPlane('z', xk, 14, yl + 2.65, 1.0, 0.26, sd, M.exitSign, 0.03);
+    // (v51) rendes, zárt dupla ajtó: keret, egymáshoz záródó szárnyak, középső záróléc, szárnyanként nyitórúd, zsanérok
+    for (const s of [-1, 1]) {
+      wallPlane('z', xk, 14 + s * 0.475, yl + 1.16, 0.94, 2.3, sd, M.door, 0.04);                     // szárny
+      wallPlane('z', xk, 14 + s * 0.475, yl + 1.05, 0.74, 0.055, sd, M.steel, 0.035, 0.045);          // nyitórúd
+      for (const e of [-1, 1]) wallPlane('z', xk, 14 + s * 0.475 + e * 0.37, yl + 1.05, 0.05, 0.11, sd, M.metalDark, 0.045, 0.04);   // tartók
+      wallPlane('z', xk, 14 + s * 1.005, yl + 1.19, 0.12, 2.38, sd, M.metalDark, 0.07);                // ajtófélfa
+      for (const hy of [0.3, 1.2, 2.05]) wallPlane('z', xk, 14 + s * 0.935, yl + hy, 0.025, 0.12, sd, M.steel, 0.02, 0.04);   // zsanér
+    }
+    wallPlane('z', xk, 14, yl + 2.42, 2.13, 0.12, sd, M.metalDark, 0.07);                              // szemöldökfa
+    wallPlane('z', xk, 14, yl + 1.16, 0.014, 2.3, sd, M.metalDark, 0.012, 0.04);                       // középső záróléc
+    wallPlane('z', xk, 14, yl + 0.012, 2.13, 0.024, sd, M.steel, 0.09);                                // küszöb
+    wallPlane('z', xk, 14, yl + 2.66, 1.0, 0.26, sd, M.exitSign, 0.03);
   }
 
   // --- a déli sor és az A folyosó közti fal (z = 12) ---
@@ -936,7 +945,7 @@ export function buildSchoolMap({ origin = new THREE.Vector3() } = {}) {
         if (kind === 'kemia') { if (ci % 2) continue; const [qx, qz] = P(a + 1.05, b); item('laborasztal', qx, y, qz, kFace * Math.PI / 2); const f = frame(qx, qz, kFace); f.c(-1.2, y, -0.5, 1.2, y + 0.78, 0.5); chair(f, -0.5, -0.8, y, chM); chair(f, 0.5, -0.8, y, chM); }
         else studentDesk(px, y, pz, kFace, chM);
       }
-      if (kind === 'kemia') { if (o.front === 'S') wallPlane('z', x1, z0 + 5.5, y + 1.8, 2.0, 1.12, -1, M.periodic, 0.01); }
+      if (kind === 'kemia') { if (o.front === 'S') wallPlane('z', x1, z0 + 2.7, y + 1.8, 2.0, 1.12, -1, M.periodic, 0.01); }   // (v51) a falon, nem az ajtó előtt (az ajtó z+6-nál van)
       { const [px, pz] = P(W / 4, 1.9); addSpawn(px, y, pz); }
     } else if (kind === 'rajz') {
       { const [px, pz] = P(-W / 4, 1.7); teacherDesk(px, y, pz, kT); }

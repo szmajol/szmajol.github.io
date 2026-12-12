@@ -211,13 +211,22 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 -----------------------------------------------------------------
 - Az NPC TEREM ajtaja mögül kikerült az átjárható "kapu" (fertőtlenítő
   keret), és az ajtókban a levegőben lógó karmolásnyom is eltűnt.
+- Az ajtónyílásokban már nincs áttetsző sötét "fal" (a fal tövi árnyék és
+  a csempesáv eddig átment az NPC TEREM, a PVP ARÉNA és a SZÖRNY FOLYOSÓ
+  ajtaján).
+- ISKOLA pálya: a vészkijárat rendes, zárt dupla ajtó lett (keret,
+  egymáshoz záródó szárnyak, szárnyanként nyitórúd, zsanérok; nem nyílik).
+  A kémia teremben a periódusos rendszer a falra került, már nem lóg be
+  az ajtóba.
 - Földet éréskor NEM csúszol tovább, gyorsan megállsz. Csak akkor csúszol,
   ha leütöttek, elájultál, eldobtak vagy egy szörny fog.
 - A hátadra tett puska és kard most szorosan, laposan a hátadon fekszik
-  (nem lebeg). VR-ban könnyebb levenni: nyúlj hátra (a vállad fölé vagy a
-  hátad mögé), nyomd meg a fogást, és a kezedben van.
-  PC-n az F gombbal (vagy üres kézzel Y-nal) veszed a kezedbe a hátadról.
-  Ha mindkettő a hátadon van, felváltva jön a puska és a kard.
+  (nem lebeg).
+- A hátad úgy működik, mint a csuklód: levételkor egy ÚJ PÉLDÁNYT kapsz a
+  kezedbe, a tárgy a hátadon MEGMARAD.
+  VR: nyúlj hátra (a vállad fölé vagy a hátad mögé), nyomd meg a fogást.
+  PC: F = új példány (ha több tárgyad van eltéve, felváltva jönnek).
+  Leszedni csak a gombbal lehet, üres kézzel: VR-ban X, PC-n Y.
 - A SAND BOX folyosói már NEM egymás után jönnek. A BEJÁRATBÓL két külön
   folyosó nyílik, egymás mellett, köztük fal van:
   - SZÖRNY FOLYOSÓ: a bejárat északi falán lévő ajtón át. Itt vannak az
