@@ -207,6 +207,29 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v56-BAN – JAVÍTÁSOK
+-----------------------------------------------------------------
+- KARD: nem tehető a hátadra / csuklódra (nem duplikálható), és egyszerre
+  csak 1 kard lehet nálad (a második nem kerül a kezedbe).
+- SÖRÉTES PUSKA EGY KÉZZEL (VR): nyomd a puska elejét (a cső végét vagy a
+  pumpát) a falnak / padlónak / asztalnak -> a pumpa hátracsúszik, elemeled
+  -> betölt. Így letépett karral is újratölthető. (Két kézzel ugyanúgy megy.)
+- PVP JÁTÉK: itt is lehet a hátadra / csuklódra tenni és onnan új példányt
+  elővenni (a kard és a gyógy pirula kivételével). Az elejtett tárgyak a
+  pálya padlóján maradnak (eddig átestek rajta), és csak a játék végén
+  tűnnek el, vagy ha 38-nál több van a pályán (a legrégebbi tűnik el).
+- SAND BOX: ha letépték a karod és kimész a PVP / NPC térből, nem vérzel el
+  (eddig ~10 mp múlva "véletlenül" meghaltál) – a karod visszanő.
+- OROSZ RULETT (VR): a valóságban elsétálva / előrehajolva sem lehet
+  elmozdulni a székről (a fejed legfeljebb 18 cm-re mozdulhat), csak nézelődni
+  és a kezeidet mozgatni.
+- SAND BOX (VR): a revolverrel és a sörétes puskával magadat is fejbe lőheted
+  (a csövet a fejed felé fordítva).
+- PC: a revolver / puska mindig a célkereszt (zöld pötty) felé mutat és arra
+  lő, bárhol is van a kezed.
+- VR gyorsítás: kevesebb vérfolt / darab / csepp VR-ban, a földön nyugvó
+  tárgyak nem számolnak fizikát.
+
 ÚJ A v55-BEN – ARC KIEGÉSZÍTŐK + ÚJ KALAPOK + BILLENTYŰZET VÁRAKOZÁS
 -----------------------------------------------------------------
 - Két hely van: KALAP és ARC (maszk). Egyszerre 1 kalap ÉS 1 arc

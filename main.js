@@ -4,16 +4,16 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=55';
-import * as TX from './textures.js?v=55';
-import { buildGameMap } from './gamemap.js?v=55';
-import { MAP1 } from './map1.js?v=55';
-import { buildSchoolMap } from './schoolmap.js?v=55';
-import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=55';
+import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=56';
+import * as TX from './textures.js?v=56';
+import { buildGameMap } from './gamemap.js?v=56';
+import { MAP1 } from './map1.js?v=56';
+import { buildSchoolMap } from './schoolmap.js?v=56';
+import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=56';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v55 – VR + PC';
-const BUILD = 55;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
+const GAME_VERSION = 'v56 – VR + PC';
+const BUILD = 56;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -1658,6 +1658,7 @@ function deskPill() {
   if (c.lootM) {   // (v52) tárgy a ládában
     const hh = itemFree(h) ? h : itemFree(handBySide('left')) ? handBySide('left') : null; if (!hh) return false;
     if (!c.open) emit({ e: 'lid', ci: best, o: 1 });
+    if (!canTake(hh, c.loot)) return true;
     giveItem(hh, c.loot); emit({ e: 'pill', ci: best }); return true;
   }
   if (!c.open) emit({ e: 'lid', ci: best, o: 1 });
@@ -3575,7 +3576,7 @@ function updateChest(dt) {
       if (!c.hold && h.vis.distanceTo(_hl) < 0.2) { c.hold = h; h.busy = true; h.touching = false; h.used = true; haptic(h, 0.6, 40); continue; }
       if (c.hasPill && c.ang > 0.7 && c.lootM) {   // (v52) tárgy a ládában: a kezedbe kerül
         c.lootM.getWorldPosition(_hl);
-        if (h.vis.distanceTo(_hl) < 0.32 && itemFree(h)) { giveItem(h, c.loot); emit({ e: 'pill', ci }); }
+        if (h.vis.distanceTo(_hl) < 0.32 && itemFree(h) && canTake(h, c.loot)) { giveItem(h, c.loot); emit({ e: 'pill', ci }); }
         continue;
       }
       if (c.hasPill && c.ang > 0.7 && !me.pillHand) {
@@ -3919,6 +3920,7 @@ function makeShotgun() {
 }
 const _sgA = new THREE.Vector3(), _sgB = new THREE.Vector3(), _sgC = new THREE.Vector3(), _sgM = new THREE.Matrix4(), _sgQ = new THREE.Quaternion();
 const _sgCorr = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), SG_FOREND.clone().normalize()).invert();
+const _sgCorrMz = new THREE.Quaternion();   // (v56) PC: a puska egyenesen a célpont felé (a cső a markolat fölött van, ez elhanyagolható)
 // két kézzel fogva: a markolattól a pumpát fogó kéz felé céloz (a felfelé irány a fő kéz sugarából)
 function sgTwoHandQuat(h, it, out) {
   const s = it.sup;
@@ -3961,6 +3963,14 @@ function updateShotgun(h, it, dt) {
     off = Math.max(0, Math.min(SG_PUMP_BACK, it.supRef - along));
     if (!it.pumpBack && off > SG_PUMP_BACK * 0.7) { it.pumpBack = true; haptic(s, 0.7, 45); if (!playSound('sgPump', it.m.position, 1.3)) beep(700, 0.04, 0.05, 'square'); }
     else if (it.pumpBack && off < SG_PUMP_BACK * 0.25) { it.pumpBack = false; sgChamber(it); haptic(s, 0.9, 55); haptic(h, 0.5, 40); }
+  } else if (!desk.on) {                              // (v56) EGY KÉZZEL: a puska elejét (cső vége / pumpa) a falnak / padlónak nyomod -> a pumpa hátracsúszik, elengedve betölt
+    if (sgTouchSurface(it)) {
+      it.wallT = (it.wallT || 0) + dt; off = SG_PUMP_BACK * Math.min(1, it.wallT / 0.1);
+      if (!it.pumpBack && it.wallT > 0.07) { it.pumpBack = true; haptic(h, 0.8, 50); if (!playSound('sgPump', it.m.position, 1.3)) beep(700, 0.04, 0.05, 'square'); }
+    } else {
+      if (it.pumpBack) { it.pumpBack = false; sgChamber(it); haptic(h, 0.9, 55); }
+      it.wallT = 0;
+    }
   }
   if (it.pumpM) it.pumpM.position.z = SG_PUMP_Z + off;
   if (h.trigDown && it.cool <= 0) {
@@ -3968,11 +3978,35 @@ function updateShotgun(h, it, dt) {
     else { it.cool = 0.25; beep(1400, 0.025, 0.05, 'square'); beep(800, 0.03, 0.03, 'square'); haptic(h, 0.2, 20); }   // nincs felhúzva / üres: csak kattan
   }
 }
+// (v56) a puska eleje hozzáér egy felülethez (fal / padló / asztal)?
+const _stP = new THREE.Vector3(), SG_TOUCH_PTS = [SG_MUZZLE.clone().add(new THREE.Vector3(0, 0, 0.02)), SG_FOREND.clone().add(new THREE.Vector3(0, -0.035, 0)), new THREE.Vector3(0, 0.03, -0.56)];
+function sgTouchSurface(it) {
+  it.m.updateMatrixWorld(true);
+  for (const lp of SG_TOUCH_PTS) {
+    _stP.copy(lp).applyMatrix4(it.m.matrixWorld);
+    for (const b of collidersAt(_stP)) if (b.distanceToPoint(_stP) < 0.03) return true;
+  }
+  return false;
+}
+// (v56) SAND BOX: a fejedhez tartott fegyverrel magadat is fejbe lőheted (VR)
+const _shH = new THREE.Vector3(), _shA = new THREE.Vector3(), _shB = new THREE.Vector3(), _shC = new THREE.Vector3();
+function selfHeadShot(mz, d) {
+  if (desk.on || me.dead || game.mine || (me.missing & 1) || !inSandArea(getHead(_shH))) return false;
+  _shH.y -= 0.04;
+  _shA.subVectors(_shH, mz); const along = _shA.dot(d);
+  if (along < -0.03 || along > 0.5) return false;           // a cső a fejed felé néz (nem mellette előre)
+  return _shA.addScaledVector(d, -along).length() < 0.12;
+}
 function fireShotgun(h, it) {
   const m = it.m; m.updateMatrixWorld(true);
   const mz = SG_MUZZLE.clone().applyMatrix4(m.matrixWorld);
   const o = desk.on ? getHead(new THREE.Vector3()) : mz.clone();
   const d0 = desk.on ? camera.getWorldDirection(new THREE.Vector3()) : new THREE.Vector3(0, 0, -1).applyQuaternion(m.quaternion);
+  if (selfHeadShot(mz, d0)) {   // (v56) magadat lőtted fejbe: a fejed szétrobban
+    emit({ e: 'sgShot', o: A3(mz), s: [[r3(d0.x), r3(d0.y), r3(d0.z), 0.15, 0]] });
+    emit({ e: 'limb', to: myIdOr(), part: 'head', hs: 'none', nog: 1 });
+    haptic(h, 1, 150); return;
+  }
   const ux = new THREE.Vector3().crossVectors(d0, Math.abs(d0.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : _YAX).normalize(), uy = new THREE.Vector3().crossVectors(ux, d0);
   const L = 35, per = new Map(), segs = [];
   for (let i = 0; i < SG_PELLETS; i++) {
@@ -4022,7 +4056,7 @@ function onSgShot(ev) {
 // ---- (v50) HÁT TARTÓ: a puska és a kard a HÁTADRA kerül (a valódi tárgy, a töltényekkel együtt) ----
 //  VR: X (vagy engedd el a válladnál / a hátad mögött) = a hátadra teszed; a hátadról a MARKOLATTAL veszed le (nyúlj hátra a vállad fölött).
 //  PC: Y = a hátadra teszi; üres kézzel Y = leveszi (ha mindkettő ott van, felváltva).
-const BACK_KEYS = ['shotgun', 'sword'];
+const BACK_KEYS = ['shotgun'];   // (v56) a kard már nem kerülhet a hátadra
 const BACK_SLOT = { shotgun: { o: [0.06, -0.12, 0.03], d: [-0.42, 0.91, 0] }, sword: { o: [-0.08, 0.3, 0.022], d: [0.36, -0.93, 0] } };   // (v51) laposan a háton   // o: jobbra, a gerinc mentén fel, kifelé a hátból
 const BACK_LEN = { shotgun: [-0.81, 0.38], sword: [-0.9, 0.08] };   // a tárgy hossza a saját -Z tengelye mentén (a levételhez)
 me.back = {}; me.backLast = null;
@@ -4107,7 +4141,7 @@ function tryBackDraw(h) {
 function updateBack() {
   syncHat(myMirrorAvatar, me.tryHat || me.hat); syncHat(myMirrorAvatar, me.tryFace || me.face, 'face');   // (v51) (v54: felpróbált kalap a boltban) a saját kalapod (a tükörben látszik); újraéledéskor is megmarad
   const ks = Object.keys(me.back); if (!ks.length) return;
-  if (me.dead || !inSandArea(getHead(_ib))) { for (const k of ks) scene.remove(me.back[k].m); me.back = {}; return; }   // a tárgyak a SAND BOX-ban maradnak
+  if (me.dead || !storeZone(getHead(_ib))) { for (const k of ks) scene.remove(me.back[k].m); me.back = {}; return; }   // a tárgyak a SAND BOX-ban maradnak
   myBackFrame();
   for (const k of ks) placeBack(me.back[k].m, k);
 }
@@ -4166,15 +4200,21 @@ function giveItem(h, k) {
   haptic(h, 0.7, 50);
   if (!(k === 'dynamite' && playSound('dynBoom', h.vis, 1.6))) beep(k === 'sword' ? 900 : 520, 0.06, 0.05, 'square');
 }
+// (v56) a kardot és a gyógy pirulát nem lehet a hátadra / csuklódra tenni (duplikálni); egyszerre csak 1 kard lehet nálad
+const storable = k => k !== 'greenpill' && k !== 'sword';
+function canTake(h, k) {
+  if (k === 'sword' && hands.some(x => x !== h && x.item && x.item.k === 'sword')) { beep(200, 0.06, 0.04, 'square'); return false; }
+  return true;
+}
 function itemFree(h) { return h.active && !(myFPAvatar && myFPAvatar.hasHand && !myFPAvatar.hasHand[h.side]) && !h.item && !h.busy && !h.grab && !h.piece && !armGone(h) && me.pillHand !== h && me.downT <= 0 && !me.dead; }
 function tryPickItem(h) {
   if (desk.on || !h.gripDown || !itemFree(h)) return;
   if (tryBackDraw(h)) return;                                                     // (v50) a hátadról
   if (me.holster && h.side !== 'left' && h.vis.distanceTo(me.holster.m.position) < 0.18) { holsterDraw(h); return; }   // (v48) a csuklóról mindig egy ÚJ példány
-  for (const pl of PILLARS) if (h.vis.distanceTo(pl.p) < 0.32) { giveItem(h, pl.k); return; }
+  for (const pl of PILLARS) if (h.vis.distanceTo(pl.p) < 0.32) { if (canTake(h, pl.k)) giveItem(h, pl.k); return; }
   let best = null, bd = 0.2;
   for (const L of looseItems) { const d = L.m.position.distanceTo(h.vis); if (d < bd) { bd = d; best = L; } }
-  if (best) pickLoose(h, best);
+  if (best && canTake(h, best.k)) pickLoose(h, best);
 }
 function pickLoose(h, L) {
   giveItem(h, L.k); h.item.fuse = L.lit ? Math.max(0.05, L.fuse) : null;
@@ -4204,8 +4244,10 @@ function spawnLoose(ev) {
   const v = V3(ev.v);
   const L = { id: ev.id, k: ev.k, m, v, av: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(2 + v.length() * 1.5), fuse: +ev.fz, lit: +ev.fz >= 0, owner: ev.from, life: ITEM_LIFE, ammo: ev.am != null ? ev.am | 0 : null, snd: null };
   if (L.fuse >= 0) { setFuseVis(m, L.fuse); L.snd = startFuseSound(m.position, L.fuse); }
+  L.map = inMapArea(m.position);   // (v56) a játék pályáján: nem tűnik el magától
   looseItems.push(L);
-  while (looseItems.length > 30) killLoose(looseItems.shift());
+  if (L.map) { let n = 0; for (const x of looseItems) if (x.map) n++; while (n > MAP_ITEM_MAX) { const i = looseItems.findIndex(x => x.map); killLoose(looseItems[i]); looseItems.splice(i, 1); n--; } }
+  else { let n = 0; for (const x of looseItems) if (!x.map) n++; while (n > 30) { const i = looseItems.findIndex(x => !x.map); killLoose(looseItems[i]); looseItems.splice(i, 1); n--; } }
 }
 function placeHeldItem(h, it) {
   const m = it.m; m.position.copy(h.vis);
@@ -4215,10 +4257,29 @@ function placeHeldItem(h, it) {
       const ph = desk.swingT > 0 ? 1 - desk.swingT / 0.3 : 1;
       _iq2.setFromEuler(_ie.set(0.55 - 2.1 * Math.sin(Math.min(1, ph) * Math.PI), 0, 0)); _iq.multiply(_iq2);
     }
+    if ((it.k === 'revolver' || it.k === 'shotgun') && !desk.mon) {
+      deskAimPoint(_dap);
+      if (_dap.distanceTo(m.position) > 0.35) { camera.getWorldDirection(_ib); _ic.set(0, 1, 0).applyQuaternion(_iq); _dam.lookAt(m.position, _dap, _ic); _iq.setFromRotationMatrix(_dam); if (it.k === 'shotgun') _iq.multiply(_sgCorrMz); }
+    }
     m.quaternion.copy(_iq);
   } else if (it.sup) sgTwoHandQuat(h, it, m.quaternion);
   else h.ray.getWorldQuaternion(m.quaternion);
   m.updateMatrixWorld(true);
+}
+// (v56) PC: hova mutat a célkereszt (fal / játékos), 0,1 mp-enként frissítve
+const _dap = new THREE.Vector3(), _dam = new THREE.Matrix4(), _dapO = new THREE.Vector3(), _dapD = new THREE.Vector3(), _dapE = new THREE.Vector3(), _dapC = new THREE.Vector3();
+let _dapT = -1;
+function deskAimPoint(out) {
+  if (Math.abs(gameT - _dapT) < 0.1 && _dapT >= 0) {
+    getHead(_dapO); camera.getWorldDirection(_dapD); return out.copy(_dapO).addScaledVector(_dapD, _dapC.x);
+  }
+  _dapT = gameT;
+  getHead(_dapO); camera.getWorldDirection(_dapD); _dapE.copy(_dapO).addScaledVector(_dapD, 40);
+  let t = 1;
+  for (const b of collidersAt(_dapO)) { const hit = segBox(_dapO, _dapE, b, 0.004); if (hit && !hit.inside && hit.t < t) t = hit.t; }
+  forEachTarget((id, av) => { for (const s of av.bodySpheres()) { const tt = segSphere(_dapO, _dapE, s.c, s.r); if (tt >= 0 && tt < t) t = tt; } });
+  _dapC.x = Math.max(1.2, 40 * t);
+  return out.copy(_dapO).addScaledVector(_dapD, _dapC.x);
 }
 function closestOnSeg(a, b, p, out) {
   _idd.subVectors(b, a); const L2 = _idd.lengthSq(); let t = L2 > 1e-9 ? _ic.subVectors(p, a).dot(_idd) / L2 : 0; t = Math.max(0, Math.min(1, t));
@@ -4230,6 +4291,11 @@ function fireItemGun(h, it) {
   // PC: a célkereszt közepéből (a szemből) számolunk, a csík a csőből indul
   const o = desk.on ? getHead(new THREE.Vector3()) : mz.clone();
   const d = desk.on ? camera.getWorldDirection(new THREE.Vector3()) : new THREE.Vector3(0, 0, -1).applyQuaternion(m.quaternion);
+  if (selfHeadShot(mz, d)) {   // (v56) magadat lőtted fejbe
+    emit({ e: 'itShot', o: A3(mz), d: A3(d), l: 0.12, w: 0 });
+    getHead(_shH); bloodBurst(_shH, 60, 3); bloodJet(_shH, d, 50, 3.2, 0.3); haptic(h, 1, 120); dieMe('s');
+    return;
+  }
   const L = 40, end = o.clone().addScaledVector(d, L);
   let tBest = 1, target = null, tav = null;
   for (const b of colliders) { const hit = segBox(o, end, b, 0.004); if (hit && !hit.inside && hit.t < tBest) tBest = hit.t; }
@@ -4363,13 +4429,20 @@ function updateItems(dt) {
   updateLooseItems(dt);
   updateBoomFx(dt);
 }
+const MAP_ITEM_MAX = 38;
 function updateLooseItems(dt) {
-  const keep = colliders; colliders = lobbyColliders;
+  const keep = colliders;
   for (let i = looseItems.length - 1; i >= 0; i--) {
     const L = looseItems[i], m = L.m;
-    L.life -= dt;
-    L.v.y -= 9.8 * dt; m.position.addScaledVector(L.v, dt);
-    collideSphere(m.position, 0.045, L.v, 0.25);
+    if (!L.map) L.life -= dt;
+    // (v56) a földön nyugvó tárgy nem számol fizikát (gyorsabb); robbanás meglöki -> újra
+    if (L.rest && L.v.lengthSq() < 0.04 && !L.lit) { if (L.life < 1) m.scale.setScalar(Math.max(0.02, L.life)); if (L.life <= 0) { killLoose(L); looseItems.splice(i, 1); } continue; }
+    L.rest = false;
+    L.v.y -= 9.8 * dt;
+    // (v56) a tárgy helyén lévő ütközők (a játék pályán a pálya padlója, nem a lobbyé -> nem esik át)
+    colliders = nearColliders(collidersAt(m.position), m.position, 1.5);
+    { const sp = L.v.length() * dt; if (sp > 0.04) { const n = Math.min(6, Math.ceil(sp / 0.04)); for (let s = 0; s < n; s++) { m.position.addScaledVector(L.v, dt / n); collideSphere(m.position, 0.045, L.v, 0.25); } } else { m.position.addScaledVector(L.v, dt); collideSphere(m.position, 0.045, L.v, 0.25); } }
+    if (_ci.ground && L.v.lengthSq() < 0.003) { L.restT = (L.restT || 0) + dt; if (L.restT > 0.6) { L.rest = true; L.v.set(0, 0, 0); } } else L.restT = 0;
     if (_ci.ground) {
       const f = Math.exp(-7 * dt); L.v.x *= f; L.v.z *= f; L.av.multiplyScalar(Math.exp(-9 * dt));
       // a földön fekve: lapjára dől (a revolver az oldalára)
@@ -4389,7 +4462,8 @@ function updateLooseItems(dt) {
       }
     }
     if (!L.lit && L.life < 1) m.scale.setScalar(Math.max(0.02, L.life));      // eltűnés előtt összezsugorodik
-    if ((L.life <= 0 && !L.lit) || m.position.y < -20) { killLoose(L); looseItems.splice(i, 1); }
+    if (m.position.y < -20) { if (L.map) { m.position.copy(curGM().spawns[0]).add(_ia.set(0, 0.5, 0)); L.v.set(0, 0, 0); } else { killLoose(L); looseItems.splice(i, 1); continue; } }   // (v56) ha mégis kiesik, visszakerül a pályára
+    if (L.life <= 0 && !L.lit) { killLoose(L); looseItems.splice(i, 1); }
   }
   colliders = keep;
 }
@@ -4565,8 +4639,8 @@ function deskItemPick() {
   let best = null, bd = 1.9, loose = null;
   for (const pl of PILLARS) { const d = Math.hypot(pl.p.x - _ia.x, pl.p.z - _ia.z); if (d < bd) { bd = d; best = pl; loose = null; } }
   for (const L of looseItems) { const d = L.m.position.distanceTo(_ia); if (d < bd + 0.2) { bd = d - 0.2; loose = L; best = null; } }
-  if (best) { giveItem(h, best.k); return true; }
-  if (loose) { pickLoose(h, loose); return true; }
+  if (best) { if (canTake(h, best.k)) giveItem(h, best.k); return true; }
+  if (loose) { if (canTake(h, loose.k)) pickLoose(h, loose); return true; }
   return false;
 }
 function deskItemDrop() { for (const h of hands) if (h.item) { placeHeldItem(h, h.item); dropItem(h, true, true); return true; } return false; }
@@ -4577,9 +4651,12 @@ function deskItemDrop() { for (const h of hands) if (h.item) { placeHeldItem(h, 
 const _hov = new THREE.Vector3();
 const HOLSTER_SCALE = { revolver: 0.75, branch: 0.5, dynamite: 0.8, sword: 0.45 };
 const HOLSTER_OFF = new THREE.Vector3(0, 0.05, 0.17);     // a csukló fölött, az alkar hátán
-function holsterOK() { return !me.dead && inSandArea(getHead(_hov)); }
+// (v56) a SAND BOX-ban és a PVP játékban (a pályán) lehet a hátadra / csuklódra tenni
+const pvpMine = () => game.mine && game.mode === 'pvp' && game.ph === 'play';
+const storeZone = p => inSandArea(p) || (pvpMine() && inMapArea(p));
+function holsterOK() { return !me.dead && storeZone(getHead(_hov)); }
 function holsterStore(h) {
-  const it = h.item; if (!it || it.k === 'greenpill') return false;
+  const it = h.item; if (!it || !storable(it.k)) { beep(200, 0.08, 0.05, 'square'); return false; }
   if (BACK_KEYS.includes(it.k)) return backStore(h);            // (v50) a puska és a kard a hátadra
   if (it.k === 'dynamite' && it.fuse != null) { beep(200, 0.08, 0.05, 'square'); return false; }   // égő dinamitot nem
   if (me.holster) holsterRemove(true);
@@ -4612,8 +4689,9 @@ function deskStoredDraw() {
 }
 function holsterButton() {
   if (!holsterOK()) return false;
-  const h = hands.find(x => x.item && x.item.k !== 'greenpill');
+  const h = hands.find(x => x.item && storable(x.item.k));
   if (h) return holsterStore(h);
+  if (hands.some(x => x.item)) { beep(200, 0.08, 0.05, 'square'); return false; }   // (v56) kardot / pirulát nem lehet eltenni
   // (v51) üres kézzel a gomb (VR: X, PC: Y) LESZEDI a hátadról / csuklódról, amit odatettél
   const any = Object.keys(me.back).length > 0 || !!me.holster;
   if (any) { backRemoveAll(); if (me.holster) holsterRemove(); return true; }
@@ -4628,7 +4706,7 @@ function updateHolster(dt) {
   if (!desk.on && handBySide('left').xDown) holsterButton();
   const it = me.holster; if (!it) return;
   const L = handBySide('left');
-  if (!inSandArea(getHead(_hov)) || me.dead || armGone(L)) { holsterRemove(true); return; }
+  if (!storeZone(getHead(_hov)) || me.dead || armGone(L)) { holsterRemove(true); return; }
   placeHolster(it, L);
 }
 // ============================================================
@@ -4831,11 +4909,12 @@ const bloodMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.011, 6, 4),
 bloodMesh.frustumCulled = false; bloodMesh.count = 0; scene.add(bloodMesh);
 const blood = [];
 function spawnBlood(p, v, size = 1) {
-  if (blood.length >= BLOOD_MAX) blood.shift();
+  if (blood.length >= (renderer.xr.isPresenting ? 700 : BLOOD_MAX)) blood.shift();   // (v56) VR-ban kevesebb csepp
   blood.push({ p: p.clone(), v: v.clone(), life: 3, s: (0.6 + Math.random() * 1.1) * size });
 }
 const _bd = new THREE.Vector3(), _bv = new THREE.Vector3();
 function bloodBurst(c, n, sp) {
+  if (renderer.xr.isPresenting) n = Math.ceil(n * 0.55);
   for (let i = 0; i < n; i++) {
     _bd.set(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize();
     _bv.copy(_bd).multiplyScalar(sp * (0.3 + Math.random() * 0.8)); _bv.y += Math.random() * 1.5;
@@ -4896,7 +4975,9 @@ const splatGeo = new THREE.PlaneGeometry(1, 1);
 const splats = [];
 function splat(p, n, s) {
   let m;
-  if (splats.length >= 420) m = splats.shift(); else { m = new THREE.Mesh(splatGeo); scene.add(m); }
+  const cap = renderer.xr.isPresenting ? 140 : 420;   // (v56) VR-ban kevesebb vérfolt (mindegyik külön rajzolás)
+  while (splats.length > cap) scene.remove(splats.shift());
+  if (splats.length >= cap) m = splats.shift(); else { m = new THREE.Mesh(splatGeo); scene.add(m); }
   const wall = Math.abs(n.y) < 0.5;
   m.material = wall && Math.random() < 0.6 ? dripMat : splatMats[Math.floor(Math.random() * 3)];
   m.position.copy(p).addScaledVector(n, 0.003 + Math.random() * 0.005);
@@ -4946,7 +5027,7 @@ function goreEntry(pc, v) {
     cutL: pc.cutL || new THREE.Vector3(), cutD: pc.cutD || new THREE.Vector3(0, 1, 0), held: null, holdOff: null, pool: null,
   };
   gore.push(g);
-  while (gore.length > 90) { const i = gore.findIndex(x => !x.held); if (i < 0) break; const o = gore.splice(i, 1)[0]; scene.remove(o.mesh); if (o.mesh.geometry !== chunkGeo) o.mesh.geometry.dispose(); }
+  while (gore.length > (renderer.xr.isPresenting ? 45 : 90)) { const i = gore.findIndex(x => !x.held); if (i < 0) break; const o = gore.splice(i, 1)[0]; scene.remove(o.mesh); if (o.mesh.geometry !== chunkGeo) o.mesh.geometry.dispose(); }
   return g;
 }
 function spawnGore(pieces, center, cause, baseVel) {
@@ -6014,6 +6095,7 @@ function onGameEvent(ev) {
     case 'gend':
       { const me_ = myIdOr(); if (Array.isArray(ev.pl) && ev.pl.includes(me_)) awardPoints(Array.isArray(ev.win) && ev.win.includes(me_)); }   // (v51) pontok
       game.result = ev.res; setPhase('end', END_SHOW_T); game.players = []; game.seekers = []; game.alive = []; hideMapChests();
+      for (let i = looseItems.length - 1; i >= 0; i--) if (looseItems[i].map) { killLoose(looseItems[i]); looseItems.splice(i, 1); }   // (v56) a pályán hagyott tárgyak a játék végén tűnnek el
       if (game.mine) leaveGame('end');
       return;
     case 'gout':
@@ -6038,7 +6120,9 @@ function onGameEvent(ev) {
   }
 }
 function leaveGame(why) {
-  game.mine = false; game.frozenAt = null; game.hideT = 0; game.seat = null; rr.hold = null;
+  game.mine = false; game.frozenAt = null; game.hideT = 0; game.seat = null; game.seatHead = null; rr.hold = null;
+  // (v56) a játék végén a kezedben lévő tárgyak a pályán maradnak (nem viszed ki a lobbyba)
+  for (const h of hands) if (h.item) { if (h.item.snd) h.item.snd.stop(); sgFreeSup(h.item); if (h.item === me.holster) me.holster = null; scene.remove(h.item.m); h.item = null; h.busy = false; }
   blindFx.visible = false;
   if (me.form !== 0) setForm(0);
   const a = Math.random() * 6.28;
@@ -6057,6 +6141,13 @@ function updateMyGame(dt) {
       game.seatSnap = false;
     }
     rig.position.copy(game.seat); vel.set(0, 0, 0);
+    // (v56) VR: a valóságban elsétálva / előrehajolva sem mozdulhatsz el a székről (csak nézelődni és a kezeidet mozgatni)
+    if (game.seatHead && !desk.on) {
+      rig.updateMatrixWorld(true); getHead(_v2);
+      const dx = _v2.x - game.seatHead.x, dz = _v2.z - game.seatHead.z, d = Math.hypot(dx, dz), MAXD = 0.18;
+      if (d > MAXD) { const k = (d - MAXD) / d; rig.position.x -= dx * k; rig.position.z -= dz * k; rig.updateMatrixWorld(true); }
+    }
+    for (const h of hands) { h.touching = false; h.wall = false; }
   }
   if (game.hideT > 0) {
     game.hideT -= dt;
@@ -6260,7 +6351,7 @@ function rrSit(i) {
   teleportTo(_v1, rrSeatAng(i));
   game.mine = true; game.hideT = 0; game.frozenAt = null; game.hp = PVP_HP;
   if (me.form !== 0) setForm(0);
-  game.seat = rig.position.clone(); game.seatAdj = true; game.seatSnap = true;
+  game.seat = rig.position.clone(); game.seatAdj = true; game.seatSnap = true; game.seatHead = _v1.clone();
   for (const h of hands) { h.touching = false; }
 }
 function rrApply(a) {
@@ -7145,6 +7236,10 @@ function stepGame(dt, inXR) {
       setForm(0); me.flash = 0.4; beep(300, 0.2, 0.06, 'sine'); beep(450, 0.25, 0.05, 'sine');
     }
     me.wasInSB = inSB;
+    // (v56) a SAND BOX PVP / NPC teréből kilépve nem vérzel el (eddig 10 mp múlva 'véletlenül' meghaltál): a karod visszanő
+    const inPZ = inPvpZone(_head);
+    if (me.wasInPZ && !inPZ && !game.mine && !me.dead && (me.missing || me.bleedT > 0)) { setMyMissing(0); me.bleedT = 0; me.dmg = 0; emit({ e: 'regrow', id: myIdOr() }); beep(660, 0.12, 0.05, 'sine'); }
+    me.wasInPZ = inPZ;
   }
 
   // saját kezek + karakter
