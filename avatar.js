@@ -181,6 +181,25 @@ function buildColorData(geo) {
   for (const o of list) if (type.get(o.id) === 'iris') irisInfo.set(o.id, { c: o, r: 0 });
   for (let i = 0; i < n; i++) { const ii = irisInfo.get(compOf[i]); if (ii) { const dx = pos.getX(i) - ii.c.x, dz = pos.getZ(i) - ii.c.z; ii.r = Math.max(ii.r, Math.hypot(dx, dz)); } }
 
+  // (v43) bőrszínű folt a fejen a száj és a szem körül (nem színeződik be). Tengelyek: x oldal, -y előre, z fel.
+  const mouthC = new THREE.Vector3(); let mw = 0;
+  for (const o of list) { const tt = type.get(o.id); if (tt === 'teeth' || tt === 'tongue') { mouthC.x += o.x * o.n; mouthC.y += o.y * o.n; mouthC.z += o.z * o.n; mw += o.n; } }
+  if (mw) mouthC.divideScalar(mw);
+  let headR = 0.3;
+  if (headC) { headR = 0; for (let i = 0; i < n; i++) if (compOf[i] === headC.id) headR = Math.max(headR, Math.abs(pos.getX(i) - headC.x)); headR = headR || 0.3; }
+  // (v43) az orr: a fej legelőrébb álló pontja a száj és a szem között -> fekete
+  let noseT = null;
+  if (headC && mw && ballInfo) {
+    let by = Infinity;
+    for (let i = 0; i < n; i++) { if (compOf[i] !== headC.id) continue; const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); if (Math.abs(x) < 0.04 && z > mouthC.z + 0.015 && z < ballInfo.c.z - 0.06 && y < by) { by = y; noseT = new THREE.Vector3(x, y, z); } }
+  }
+  const noseF = (x, y, z) => noseT ? 1 - smooth(0.7, 1.0, Math.hypot((x - noseT.x) / 0.026, (y - noseT.y - 0.006) / 0.02, (z - noseT.z) / 0.021)) : 0;
+  const faceSkin = (x, y, z, ny) => {
+    if (ny > 0.25) return 0;                                         // csak az arc felőli oldalon
+    let s = 0;
+    if (mw) { const dx = (x - mouthC.x) / (headR * 0.5), dz = (z - mouthC.z) / (headR * 0.36); s = Math.max(s, 1 - smooth(0.72, 1.0, Math.hypot(dx, dz))); }
+    return s * smooth(0.25, -0.15, ny);
+  };
   const fixed = new Float32Array(n * 3), fur = new Float32Array(n), shade = new Float32Array(n);
   const tmp = new THREE.Color();
   const mouthIdx = [];
@@ -195,9 +214,13 @@ function buildColorData(geo) {
     else if (t === 'arm') {
       f = smooth(0.38, 0.47, z);
       tmp.copy(C.hand).multiplyScalar(0.8 + 0.2 * smooth(0.15, 0.35, z));
-    } else if (t === 'head') { f = 1; }
+    } else if (t === 'head') { const sk = faceSkin(x, y, z, nor ? nor.getY(i) : 0), nf = noseF(x, y, z); f = (1 - sk) * (1 - nf); tmp.copy(C.skin).multiplyScalar(0.97 * (1 - nf * 0.93)); }
     else if (t === 'antenna') { f = 1; }
-    else if (t === 'lid') { tmp.copy(C.skin).multiplyScalar(0.95); }
+    else if (t === 'lid') {
+      // (v43) a szem fölötti kupola a játékos színét kapja, csak a szem elülső fele körül marad bőrszínű perem
+      tmp.copy(C.skin).multiplyScalar(0.95); f = 1;
+      if (ballInfo) { const r = ballInfo.r || 0.05, d = Math.hypot(x - ballInfo.c.x, y - ballInfo.c.y, z - ballInfo.c.z) / r; const ny = nor ? nor.getY(i) : 0; f = 1 - (1 - smooth(1.15, 1.55, d)) * smooth(-0.1, -0.55, ny) * smooth(ballInfo.c.z + r * 0.9, ballInfo.c.z + r * 0.2, z); }
+    }
     else if (t === 'glint') { tmp.setRGB(1, 1, 1); }
     else if (t === 'ball') {
       // fekete szem, egy fehér pöttyel (fent, kicsit oldalt)
@@ -796,7 +819,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
   setColor(colorHex);
 
   const _Qw = new THREE.Quaternion(), _Tw = new THREE.Vector3();
-  function solveHand(arm, hand) {
+  function solveHand(arm, hand, poleP = null) {
     if (!hand || !hand.p) return;
     if (hand.q) {
       _Qw.copy(hand.q).multiply(arm.basisInv).multiply(arm.wrRest);
@@ -806,12 +829,12 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
       arm.wr.parent.getWorldQuaternion(_q3).invert();
       arm.wr.quaternion.copy(_q3.multiply(_Qw));
       arm.wr.updateMatrixWorld(true);
-    } else solveArm(arm, hand.p, false);
+    } else solveArm(arm, hand.p, false, poleP);
     curlFingers(arm, hand.f || [0, 0, 0]);
     arm.wr.updateMatrixWorld(true);
   }
 
-  function solveArm(arm, target, exact) {
+  function solveArm(arm, target, exact, poleP = null) {
     if (!target) return;
     arm.lo.position.copy(arm.loPos0); arm.wr.position.copy(arm.wrPos0);
     arm.up.updateMatrixWorld(true);
@@ -828,7 +851,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
       a *= s; b *= s;
     }
     d = Math.min(Math.max(d, 0.08), (a + b) * 0.999);
-    const pole = _v3.set(arm.side * 1.0, -0.45, 0.55).applyQuaternion(root.quaternion);
+    const pole = poleP ? _v3.subVectors(poleP, _S) : _v3.set(arm.side * 1.0, -0.45, 0.55).applyQuaternion(root.quaternion);
     pole.addScaledVector(n, -pole.dot(n));
     if (pole.lengthSq() < 1e-6) pole.set(arm.side, 0, 0); pole.normalize();
     const cosA = Math.min(1, Math.max(-1, (a * a + d * d - b * b) / (2 * a * d))), sinA = Math.sqrt(1 - cosA * cosA);
@@ -900,6 +923,38 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     return sph;
   }
   function bottomPos(out) { return bottomMark ? bottomMark.getWorldPosition(out) : out.copy(root.position).setY(root.position.y - template.drop); }
+
+  // ---- rongybaba: a test fő pontjai nyugalmi pózban (a gyökérhez képest), és a póz beállítása a pontokból ----
+  let ragR = null;
+  function resetPose() {
+    for (let i = 0; i < bones.length; i++) bones[i].quaternion.copy(bind[i]);
+    for (const arm of [left, right]) { arm.lo.position.copy(arm.loPos0); arm.wr.position.copy(arm.wrPos0); }
+    head.scale.setScalar(1); left.up.scale.setScalar(1); right.up.scale.setScalar(1);
+    root.updateMatrixWorld(true);
+  }
+  function ragRest() {
+    if (ragR) return ragR;
+    const p0 = root.position.clone(), q0 = root.quaternion.clone();
+    root.position.set(0, 0, 0); root.quaternion.identity(); resetPose();
+    const w = o => o.getWorldPosition(new THREE.Vector3());
+    ragR = { bottom: bottomPos(new THREE.Vector3()), chest: w(rig.chest), head: w(anchor), shL: w(left.up), elL: w(left.lo), haL: w(left.wr), shR: w(right.up), elR: w(right.lo), haR: w(right.wr) };
+    root.position.copy(p0); root.quaternion.copy(q0); root.updateMatrixWorld(true);
+    return ragR;
+  }
+  const _rgA = new THREE.Vector3(), _rgB = new THREE.Vector3(), _rgC = new THREE.Vector3();
+  function ragPose(q, pos, headP, lP, rP, f = [0.15, 0.25, 0.25], lE = null, rE = null) {
+    root.quaternion.copy(q); root.position.copy(pos); resetPose();
+    // fej: a nyak iránya a fej pont felé
+    rig.chest.getWorldPosition(_rgA); anchor.getWorldPosition(_rgB); _rgB.sub(_rgA);
+    _rgC.subVectors(headP, _rgA);
+    if (_rgB.lengthSq() > 1e-8 && _rgC.lengthSq() > 1e-8) rotateBoneWorld(head, _rgB.normalize(), _rgC.normalize());
+    if (lP) solveHand(left, { p: lP, q: null, f }, lE);
+    if (rP) solveHand(right, { p: rP, q: null, f }, rE);
+    if (firstPerson || (missing & 1)) { head.scale.setScalar(missing & 1 ? 1e-4 : 0.001); head.updateMatrixWorld(true); }
+    left.up.scale.setScalar(missing & 2 ? 1e-4 : 1);
+    right.up.scale.setScalar(missing & 4 ? 1e-4 : 1);
+    if (missing & 6) { left.up.updateMatrixWorld(true); right.up.updateMatrixWorld(true); }
+  }
 
   // ---- karmolás / lövés nyomok a testen ----
   const marks = [];
@@ -1069,7 +1124,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
 
   const fingerProbes = { left: left.probeLocal, right: right.probeLocal };
   return {
-    root, setColor, update, fingerProbes, bodySpheres, bottomPos, addMark, clearMarks, explode, dispose, model, monster: template.monster, drop: template.drop, hasHand, gunTip,
+    root, setColor, update, fingerProbes, bodySpheres, bottomPos, ragRest, ragPose, addMark, clearMarks, explode, dispose, model, monster: template.monster, drop: template.drop, hasHand, gunTip,
     jawInfo: () => ({ name: jaw && jaw.name, sign: jawSign, axis: jawAxis.toArray(), amt: mouthAmt, kids: jaw ? kidsOf(jaw).map(b => b.name) : [] }), grabTest, detachPart, setMissing, stumpInfo, randomMark, setMouth, headPos: out => head.getWorldPosition(out),
     get missing() { return missing; }, get markCount() { return marks.length; },
   };

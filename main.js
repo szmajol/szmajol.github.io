@@ -7,9 +7,10 @@ import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from 
 import * as TX from './textures.js';
 import { buildGameMap } from './gamemap.js';
 import { MAP1 } from './map1.js';
+import { buildSchoolMap } from './schoolmap.js';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v38 – VR + PC';
+const GAME_VERSION = 'v46 – VR + PC';
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -39,7 +40,7 @@ const STRONG_MULT = 1.85;         // erős lökés erősítése (a VEL_MULT hely
 const VEL_WINDOW = 0.2;          // az elengedés előtti ennyi mp-ben a LEGERŐSEBB lökés számít
 const VEL_AVG = 3;               // (ennyi egymás utáni képkocka átlaga, a remegés ellen)
 const JUMP_MIN = 0.25;           // ennél lassabb elengedésnél nincs extra lökés
-const RELEASE_DIST = 0.003;      // ha a kezet ennyinél jobban elhúzod a felülettől, elenged (a kéz csak tolni tud)
+const RELEASE_DIST = 0.007;      // ha a kezet ennyinél jobban elhúzod a felülettől, elenged (a kéz csak tolni tud; a kontroller remegése még nem engedi el)
 const SLIDE = 0;                 // csúszás a felület mentén (0 = tapad, mint Gillában)
 const GROUND_FRICTION = 10;      // földet érve gyorsan megállsz (nem csúszol tovább)
 const WALL_FRICTION = 9.0;       // falon (majom, karmos szörny) a kéz nem tapad: lassan csúszol, súrlódsz
@@ -113,7 +114,7 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x161a17);
-scene.fog = new THREE.Fog(0x1a1f1b, 11, 26);
+scene.fog = new THREE.Fog(0x121612, 9, 24);
 
 const rig = new THREE.Group();
 rig.position.copy(SPAWN);
@@ -131,8 +132,8 @@ window.addEventListener('resize', () => {
 
 // ---------------- fények ----------------
 function addLight(l) { l.layers.enable(MIRROR_LAYER); scene.add(l); return l; }
-addLight(new THREE.HemisphereLight(0xe6efe6, 0x2e342f, 1.45));
-const sun = addLight(new THREE.DirectionalLight(0xfff8ec, 1.1));
+const hemi = addLight(new THREE.HemisphereLight(0xd2dccd, 0x261f1c, 1.2)); const HEMI_BASE = 1.2;            // (v43) komorabb, hidegebb fény
+const sun = addLight(new THREE.DirectionalLight(0xf2ecdc, 0.85));
 sun.position.set(3, 8, 4);
 const redLight = addLight(new THREE.PointLight(0xff2020, 6, 7, 2));
 redLight.position.set(-7.3, 3.4, 1.5);
@@ -662,6 +663,7 @@ function readButtons(h) {
   const trig = pr(0), grip = pr(1), b = pr(5);
   h.trigDown = trig && !h.trig; h.gripDown = grip && !h.gripBtn; h.bDown = b && !h.b;
   h.trig = trig; h.gripBtn = grip; h.b = b; h.used = false;
+  const xb = pr(4); h.xDown = xb && !h.xb; h.xb = xb;
 }
 function haptic(h, strength, ms) {
   try { const a = h.gamepad && h.gamepad.hapticActuators && h.gamepad.hapticActuators[0]; if (a) a.pulse(strength, ms); } catch (e) {}
@@ -740,7 +742,7 @@ function ensureAudio() {
   return audioCtx;
 }
 // hangfájlok (sounds/ mappa): billentyűzet, szétszakadás
-const SOUND_FILES = { key: ['key1.mp3', 'key2.mp3'], tear: ['tear1.mp3', 'tear2.mp3'], tap: ['step1.mp3'], hit: ['hit1.mp3', 'hit2.mp3', 'hit3.mp3', 'hit4.mp3', 'hit5.mp3', 'hit6.mp3', 'hit7.mp3'], claw: ['claw1.mp3', 'claw2.mp3', 'claw3.mp3', 'claw4.mp3'], shoot: ['shoot1.mp3'], rev: ['rev1.mp3', 'rev2.mp3', 'rev3.mp3', 'rev4.mp3'] };
+const SOUND_FILES = { key: ['key1.mp3', 'key2.mp3'], tear: ['tear1.mp3', 'tear2.mp3'], tap: ['step1.mp3'], hit: ['hit1.mp3', 'hit2.mp3', 'hit3.mp3', 'hit4.mp3', 'hit5.mp3', 'hit6.mp3', 'hit7.mp3'], claw: ['claw1.mp3', 'claw2.mp3', 'claw3.mp3', 'claw4.mp3'], shoot: ['shoot1.mp3'], rev: ['rev1.mp3', 'rev2.mp3', 'rev3.mp3', 'rev4.mp3'], dynDraw: ['dyn_draw.mp3'], dynBoom: ['dyn_boom.mp3'] };
 const soundBufs = {};
 function loadSounds() {
   for (const [k, list] of Object.entries(SOUND_FILES)) {
@@ -777,6 +779,21 @@ function playSound(k, pos, vol = 1) {
     src.start();
     return true;
   } catch (e) { return false; }
+}
+// hang egy szelete (offset mp-től dur ideig), követhető forrással: { stop(), move(pos) }
+function playSoundSeg(k, pos, vol, offset, dur) {
+  try {
+    const list = soundBufs[k]; if (!list || !list.length) return null;
+    const ac = ensureAudio(), buf = list[0];
+    if (offset >= buf.duration - 0.05) return null;
+    const src = ac.createBufferSource(); src.buffer = buf;
+    const g = ac.createGain(); g.gain.value = vol; src.connect(g);
+    let p = null;
+    if (pos) { p = ac.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 1.2; p.rolloffFactor = 1.3; setParam(p, 'position', pos); g.connect(p).connect(ac.destination); }
+    else g.connect(ac.destination);
+    src.start(0, Math.max(0, offset), dur > 0 ? Math.min(dur, buf.duration - offset) : undefined);
+    return { stop() { try { src.stop(); } catch (e) {} }, move(v) { if (p) setParam(p, 'position', v); } };
+  } catch (e) { return null; }
 }
 function setParam(node, kind, v) {
   if (node[kind + 'X']) { node[kind + 'X'].value = v.x; node[kind + 'Y'].value = v.y; node[kind + 'Z'].value = v.z; }
@@ -849,7 +866,9 @@ function sweepHand(from, to, out, R = HAND_R) {
       continue;
     }
     if (hit.inside) {
-      // a pont már bent volt (pl. lassú kúszás): a legközelebbi felszínre toljuk
+      // a pont már bent volt (pl. lassú kúszás): a legközelebbi felszínre toljuk.
+      // Padló / alacsony tárgy (a teteje a fejed alatt): mindig a TETEJÉRE (különben mélyen benne az alja felé tolná = a padló alá bugolsz)
+      if (b.max.y < physHeadY - 0.2 && from.y > b.min.y - R) { out.copy(to); out.y = b.max.y + R + 0.001; sweepNormal.set(0, 1, 0); sweepT = 0; return true; }
       let bestPen = Infinity;
       for (let i = 0; i < 3; i++) {
         const a = AX[i];
@@ -889,7 +908,8 @@ function resolveSphere(center, r) {
     _v2.subVectors(center, _v1);
     let d = _v2.length();
     if (d >= r) continue;
-    if (d < 1e-6) {
+    if (d < 1e-6 && b.max.y < physHeadY - 0.05) { _v2.set(0, 1, 0); d = -(b.max.y - center.y); }   // padlóba süllyedt gömb: mindig felfelé
+    else if (d < 1e-6) {
       let best = Infinity;
       for (const a of AX) {
         const lo = center[a] - b.min[a], hi = b.max[a] - center[a];
@@ -945,9 +965,11 @@ function heldSlam(h, speed) {
   if (net.remotes.has(id)) emit({ e: 'slam', to: id });
 }
 
-const SKIM_SPEED = 2.6, SKIM_ARM = 1.2, SKIM_FRICTION = 0.8, _skD = new THREE.Vector3();
+const SKIM_SPEED = 3.4, SKIM_ARM = 0.8, SKIM_FRICTION = 0.8, _skD = new THREE.Vector3(), _preRes = new THREE.Vector3(), _corr = new THREE.Vector3();
+var physHeadY = 0; const _v5p = new THREE.Vector3();
 function physicsStep(dt, inXR) {
   const frozen = !!me.grabbed || !!game.seat;   // egy szörny fog (a kezét követed) vagy ülsz: nincs gravitáció / ütközés
+  physHeadY = getHead(_head).y;
   // falon a kéz nem ragad (csúszik), csak a lövős szörny tud falat mászni
   // v21: a fal ugyanúgy viselkedik, mint a padló: a kéz ott marad, ahol hozzáért (nem csúszik le, nem megy a padló alá),
   // elhúzva azonnal elenged, ellökve ellök – mindegy, honnan  
@@ -1069,7 +1091,7 @@ function physicsStep(dt, inXR) {
             _skD.set(vel.x / hs, 0, vel.z / hs);
             const armBack = -_armD.dot(_skD) * inv0;               // a kar hátrafelé húzásának sebessége
             const into = -vel.dot(h.normal);                        // milyen erősen csapódik a felszínbe
-            skim = armBack < SKIM_ARM && into < hs * 2;   // (szinte függőleges zuhanásnál megtapad)
+            skim = armBack < SKIM_ARM && into < hs * 0.6;   // csak a laposan súroló kéz csúszik; ha ráérkezel / rácsapod, megtapad
           }
         }
         const wallSlide = bestI >= 0 && Math.abs(h.normal.y) < 0.5 && !h.trig && me.form !== 2;   // fal: ravasz nélkül nem tapad
@@ -1155,20 +1177,25 @@ function physicsStep(dt, inXR) {
         if (t < 1) { _tunM.subVectors(_head, me.tunH); rig.position.addScaledVector(_tunM, -(1 - t) - 0.002); rig.updateMatrixWorld(true); }
       }
     }
-    getHead(_head);
+    getHead(_head); _preRes.copy(rig.position);
     g1 = resolveSphere(_head, HEAD_R);
     // test ütköző: a gömb alja = a modell törzsének alja (ezt mérjük a karakterből),
     // így felemelt kézzel a törzs pont a földön ül
     _v2.copy(_head).add(bodyOff); _v2.y += BODY_R;
     const bodyC = _v2.clone();
     g2 = resolveSphere(bodyC, BODY_R);
-  }
+    _corr.subVectors(rig.position, _preRes);
+  } else _corr.set(0, 0, 0);
   grounded = g1 || g2;
   { getHead(_head); if (!me.tunH) { me.tunH = new THREE.Vector3(); me.tunB = new THREE.Vector3(); } me.tunH.copy(_head); me.tunB.copy(_head).add(bodyOff); me.tunB.y += BODY_R; }
   // a lökés mérése: a test VALÓDI elmozdulása (az ütközés utáni helyen), így a
   // kéz és a test egymást tologatása nem számít lökésnek (ez okozta a pattogást)
   if (n > 0 && !freshTouch) {
-    velHistory.push({ v: _v4.subVectors(rig.position, _rigPrev).multiplyScalar(inv).clone(), t: physTime });
+    _v4.subVectors(rig.position, _rigPrev).multiplyScalar(inv);
+    // a fal / padló kitolása (a test és a kéz egymást tologatja) nem lökés: a kitolás irányába eső részt nem számoljuk (ez okozta a pattogást)
+    const cl = _corr.length(); if (cl > 1e-5) { _v5p.copy(_corr).divideScalar(cl); const a = _v4.dot(_v5p); if (a > 0) _v4.addScaledVector(_v5p, -a); }
+    if (_v4.length() > 7) _v4.setLength(7);                 // követési ugrás (tracking hiba) ne dobjon el
+    velHistory.push({ v: _v4.clone(), t: physTime });
     while (velHistory.length && physTime - velHistory[0].t > VEL_WINDOW) velHistory.shift();
   }
   if (grounded && n === 0 && vel.y <= 0.3) {   // (felfelé ugrásnál nem fékez)
@@ -1277,7 +1304,7 @@ const desk = { tucked: false, on: false, yaw: 0, pitch: 0, keys: new Set(), lmb:
   off: { left: DESK_POSE.out.left.clone(), right: DESK_POSE.out.right.clone() } };
 const DESK_HEAD = 1.5, DESK_HAND_SPEED = 3.2;
 const DESK_HELP = pcHelp ? pcHelp.textContent : '';
-function deskHelp() { if (pcHelp) pcHelp.textContent = DESK_HELP + '\n\nKAROK (R): ' + (desk.tucked ? 'BEHÚZVA' : 'KINYÚJTVA'); }
+function deskHelp() { if (pcHelp) pcHelp.textContent = desk.helpOff ? 'K = irányítás súgó' : DESK_HELP + '\n\nKAROK (R): ' + (desk.tucked ? 'BEHÚZVA' : 'KINYÚJTVA'); }
 function deskLock() { try { const p = renderer.domElement.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 const _dq = new THREE.Quaternion(), _dq2 = new THREE.Quaternion(), _dv = new THREE.Vector3(), _de = new THREE.Euler(0, 0, 0, 'YXZ');
 const DESK_HAND_Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);   // ujjak előre, hüvelyk fel
@@ -1323,11 +1350,19 @@ window.addEventListener('keydown', e => {
     return;
   }
   const k = e.key.toLowerCase();
-  if (['q', 'e', 'a', 'b', 'c', 'd', 'f', 'x', 'w', 's', 'r', '1', '2', '3', 'shift'].includes(k) || e.key === 'Shift') e.preventDefault();
-  if (k === 'x' && !e.repeat) { if (!deskTear() && !deskGun()) deskUse(); }
-  if (k === 'f' && !e.repeat) { if (desk.gun) { desk.self = !desk.self; beep(desk.self ? 300 : 500, 0.06, 0.05, 'square'); } else deskPill(); }
+  if (['q', 'e', 'a', 'b', 'c', 'd', 'f', 'g', 'x', 'y', 'w', 's', 'r', 'k', '1', '2', '3', 'shift'].includes(k) || e.key === 'Shift') e.preventDefault();
+  if (k === 'k' && !e.repeat) { desk.helpOff = !desk.helpOff; deskHelp(); }
+  if (k === 'x' && !e.repeat) { if (!deskTear() && !deskGun() && !deskItemPick()) deskUse(); }
+  if (k === 'g' && !e.repeat) deskItemDrop();
+  if (k === 'y' && !e.repeat) holsterButton();
+  if (k === 'f' && !e.repeat) { if (desk.gun) { desk.self = !desk.self; beep(desk.self ? 300 : 500, 0.06, 0.05, 'square'); } else if (!(me.holster && !me.holster.drawn && holsterDraw(handBySide('right')))) deskPill(); }
   if (e.key === ' ') { e.preventDefault(); if (!e.repeat) { desk.bigUntil = gameT + 1.0; deskHop(false, true); } }
-  if ('wasd'.includes(k) && k.length === 1 && !e.repeat) { desk.keys.add(k); deskHop(); }
+  if ('wasd'.includes(k) && k.length === 1 && !e.repeat) {
+    // A és D felváltva: a másik kéz hamarabb lökhet (gyors haladás)
+    if ((k === 'a' || k === 'd') && desk.lastAD && desk.lastAD !== k) desk.pushNext = Math.min(desk.pushNext || 0, (desk.lastHopT || 0) + 0.2);
+    if (k === 'a' || k === 'd') desk.lastAD = k;
+    desk.keys.add(k); deskHop();
+  }
   if (k === 'r' && !e.repeat) {
     desk.tucked = !desk.tucked; const P_ = desk.tucked ? DESK_POSE.in : DESK_POSE.out;
     desk.off.left.copy(P_.left); desk.off.right.copy(P_.right); deskHelp(); beep(desk.tucked ? 520 : 760, 0.06, 0.05, 'sine');
@@ -1384,7 +1419,9 @@ function updateDesk(dt = 1 / 60) {
     if (deskNearMonitor() === null && camera.position.length() > 6) desk.mon = null;
   } else {
     camera.position.set(0, DESK_HEAD, 0);
-    _de.set(desk.pitch, desk.yaw, 0); camera.quaternion.setFromEuler(_de);
+    if (deskShake > 0) deskShake = Math.max(0, deskShake - dt * 2.2);   // (v45) robbanás: rázkódik a kép (csak PC-n)
+    const shk = deskShake * deskShake * 0.06;
+    _de.set(desk.pitch + (Math.random() - 0.5) * shk, desk.yaw + (Math.random() - 0.5) * shk, (Math.random() - 0.5) * shk * 0.6); camera.quaternion.setFromEuler(_de);
   }
   camera.updateMatrixWorld(true);
   const sel = deskSel(), act = sel.length ? sel : ['right'];
@@ -1422,24 +1459,28 @@ function deskTear() {
   }
   return false;
 }
-// PC: W / A / S / D -> ugrás előre / balra / hátra / jobbra (a kezekkel ellöki magát); több egyszerre = átlósan
+// PC: A / D -> a BAL / JOBB kezével ellöki magát előre (mint egy kézzel tolt lépés), S -> hátra.
+//  Kinyújtott karral (R) nagyobbat lök, behúzottal kisebbet. W magában semmi; SPACE = nagy ugrás, W+SPACE = nagy ugrás előre.
 function deskHop(auto, big) {
   big = big || gameT < (desk.bigUntil || 0) || desk.keys.has(' ');
   if (me.dead || me.grabbed || game.seat || game.frozenAt || gameT < (desk.pushNext || 0)) return;
   if (auto && !(vel.y > -0.6 && vel.y < 0.35)) return;          // nyomva tartva csak földről ugrik újra
-  const f = (desk.keys.has('w') ? 1 : 0) - (desk.keys.has('s') ? 1 : 0), r = (desk.keys.has('d') ? 1 : 0) - (desk.keys.has('a') ? 1 : 0);
+  const kl = desk.keys.has('a'), kr = desk.keys.has('d'), ad = kl || kr;
+  const f = ((big && desk.keys.has('w')) || ad ? 1 : 0) - (desk.keys.has('s') ? 1 : 0), r = 0;
   if (!f && !r && !big) return;
+  if (!big && !(vel.y > -0.6 && vel.y < 0.35)) return;          // A / D / S: csak földről (a levegőben nem lehet tovább lökni)
   if (big && !(vel.y > -0.6 && vel.y < 0.35)) return;           // SPACE: csak földről (nincs végtelen ugrás a levegőben)
   camera.getWorldDirection(_dv); _dv.y = 0; if (_dv.lengthSq() < 1e-6) return; _dv.normalize();
   const fx = _dv.x, fz = _dv.z;                                    // előre, és jobbra = (-fz, fx)
   _dv.set(fx * f - fz * r, 0, fz * f + fx * r); if (_dv.lengthSq() > 1e-6) _dv.normalize();
-  desk.pushNext = gameT + (big ? 0.7 : 0.45); if (big) desk.bigUntil = 0;
+  desk.pushNext = gameT + (big ? 0.7 : ad && f > 0 ? 0.32 : 0.45); desk.lastHopT = gameT; if (big) desk.bigUntil = 0;
   // SPACE: nagy ugrás (felfelé, és ha W/A/S/D is nyomva van, arra is nagyobbat)
-  vel.copy(_dv).multiplyScalar(big ? 6.2 : 5.0); vel.y = big ? 4.6 : 2.2;
+  vel.copy(_dv).multiplyScalar(big ? 6.2 : desk.tucked ? 3.0 : 5.2); vel.y = big ? 4.6 : desk.tucked ? 1.5 : 2.1;
   me.deskPushT = 0.28;                                    // ennyi ideig a kezek nem tapadnak vissza
   wasTouching = false; velHistory.length = 0;            // (különben az elengedés nullázná a lendületet, ha a kéz a földön volt)
   for (const h of hands) { h.touching = false; h.wall = false; }
-  desk.punch.left = desk.punch.right = f >= 0 ? 1 : -1;
+  if (ad && f > 0 && !big) { if (kl) desk.punch.left = -1; if (kr) desk.punch.right = -1; }   // a lökő kéz hátrafelé húzódik (mint egy evezés)
+  else desk.punch.left = desk.punch.right = f >= 0 ? 1 : -1;
   if (!playSound('tap', null, 0.5)) beep(160, 0.06, 0.05, 'sine');
 }
 // PC: jobb klikk. Szörnyként: elkapja a közeli (kb. 1,6 m-en belüli, előtted lévő) játékost, amíg nyomod.
@@ -1467,10 +1508,10 @@ function deskRMB() {
   desk.hitNext = gameT + 0.8;
   let hit = null, bd = 1.5;
   for (const [id, r] of net.remotes) {
-    if (r.d || r.m === 0 || !r.avatar || r.k || !canKO(id, 1)) continue;
+    if (r.d || r.m === 0 || !r.avatar || r.k || !canKO(id, 1) || !canHurtRemote(r)) continue;
     for (const sp of r.avatar.bodySpheres()) { const L_ = score(sp.c); if (L_ !== null && L_ - sp.r < bd) { bd = L_ - sp.r; hit = id; } }
   }
-  if (hit) { emit({ e: 'ko', to: hit, t: KO_MONSTER_T, m: 1 }); if (!playSound('punch', null, 0.8)) beep(120, 0.12, 0.08, 'square'); }
+  if (hit) { const kd = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().multiplyScalar(1.8); emit({ e: 'ko', to: hit, t: KO_MONSTER_T, m: 1, v: A3(kd) }); if (!playSound('punch', null, 0.8)) beep(120, 0.12, 0.08, 'square'); }
   else beep(200, 0.04, 0.03, 'sine');
 }
 // PC: F a láda közelében = kiveszi belőle a pirulát (ha csukva van, ki is nyitja); a jobb kezedbe kerül
@@ -1715,7 +1756,7 @@ function myState() {
     m: me.form, d: me.dead ? 1 : 0,
     gl: LH.grab ? LH.grab.id : '', gr: RH.grab ? RH.grab.id : '',
     pl: me.pillHand ? (me.pillHand === LH ? 1 : 2) : 0,
-    ms: me.missing,
+    ms: me.missing, ...myItemState(),
     k: me.downT > 0 ? 1 : 0,
     fl: me.flungT > 0 ? 1 : 0,
     rv: rr.hold ? (rr.hold.side === 'left' ? 1 : 2) : 0,
@@ -1783,6 +1824,7 @@ function applyRemote(p) {
   const gl = p.gl || '', gr = p.gr || '';
   if (gl !== r.gl) r.glT = gameT;
   if (gr !== r.gr) r.grT = gameT;
+  r.it = p.it || 0; r.iq = p.iq || 0; r.hs = p.hs | 0;
   r.gl = gl; r.gr = gr; r.pl = p.pl | 0; r.k = p.k | 0; r.fl = p.fl | 0; r.rv = p.rv | 0; r.g = p.g | 0; if (Array.isArray(p.rvq)) (r.rvq || (r.rvq = new THREE.Quaternion())).set(p.rvq[0], p.rvq[1], p.rvq[2], p.rvq[3]).normalize(); else r.rvq = null;
   if (p.c !== r.c && COLORS[p.c]) { r.c = p.c; r.handMat.color.setHex(COLORS[p.c].hex); if (r.avatar) r.avatar.setColor(COLORS[p.c].hex); }
   r.th.set(p.h[0], p.h[1], p.h[2]);
@@ -1796,7 +1838,7 @@ function applyRemote(p) {
 }
 function removeRemote(id) {
   const r = net.remotes.get(id); if (!r) return;
-  scene.remove(r.hl, r.hr, r.tag, r.pill); if (r.avatar) { scene.remove(r.avatar.root); r.avatar.dispose(); }
+  scene.remove(r.hl, r.hr, r.tag, r.pill); if (r.items) for (const m of r.items) if (m) scene.remove(m); if (r.hsMesh) scene.remove(r.hsMesh); if (r.dynSnd) for (const s of r.dynSnd) if (s) s.stop(); if (r.avatar) { scene.remove(r.avatar.root); r.avatar.dispose(); }
   for (const h of hands) if (h.grab && h.grab.id === id) { h.grab = null; h.busy = false; }
   r.tag.material.map.dispose(); r.tag.material.dispose();
   net.remotes.delete(id);
@@ -1804,7 +1846,7 @@ function removeRemote(id) {
 }
 function updateRemotes(dt) {
   const k = 1 - Math.exp(-15 * dt);
-  for (const r of net.remotes.values()) {
+  for (const [rid, r] of net.remotes) {
     r.h.lerp(r.th, k); r.l.lerp(r.tl, k); r.r.lerp(r.tr, k); r.q.slerp(r.tq, k);
     r.hl.position.copy(r.l); r.hr.position.copy(r.r);
     r.tag.position.copy(r.h); r.tag.position.y += NAME_TAG_UP;
@@ -1815,11 +1857,12 @@ function updateRemotes(dt) {
     if (r.lq) { r.lq.slerp(r.tlq, k); r.rq.slerp(r.trq, k); }
     for (let i = 0; i < 6; i++) r.f[i] += ((+r.tf[i] || 0) - r.f[i]) * k;
     // leütve / ájultan fekszik, vagy egy ütéstől repül: rongybaba (lógó, himbálózó karok)
-    if (r.avatar && !r.d && (r.k || r.fl || (r.flop && r.flop.tilt > 0.02))) flopAvatar(r.avatar, flopState(r), r.h, r.q, !!r.k, dt);
+    if (r.avatar && !r.d && (r.k || r.fl || (r.flop && r.flop.tilt > 0.02))) flopAvatar(r.avatar, flopState(r), r.h, r.q, !!r.k, dt, rid, !!(r.k || r.fl));
     else if (r.avatar) r.flop = null, r.avatar.update(r.h, r.q,
       { p: r.l, q: r.lq, f: r.f.slice(0, 3) },
       { p: r.r, q: r.rq, f: r.f.slice(3, 6) }, dt);
     if (r.avatar && !r.d) bleedFx(r.avatar, dt);
+    remoteItemsUpdate(r);
   }
 }
 window.addEventListener('beforeunload', () => leaveRoom(true));
@@ -1968,6 +2011,11 @@ function handleEv(ev) {
     case 'pillBack': { const c = chests[ev.ci | 0]; if (c) c.hasPill = true; break; }
     case 'npcReset': for (const n of npcs) spawnNPC(n); break;
     case 'hit': onHit(ev); break;
+    case 'itDrop': spawnLoose(ev); break;
+    case 'itPick': removeLoose(ev.id); break;
+    case 'boom': if (ev.id) removeLoose(ev.id); doBoom(V3(ev.p), ev.from); break;
+    case 'itShot': onItemShot(ev); break;
+    case 'regrow': { const r = net.remotes.get(ev.id); if (r) { r.ms = 0; if (r.avatar) r.avatar.setMissing(0); } break; }
     case 'shot': spawnProjectile(V3(ev.p), V3(ev.d), ev.from === myIdOr()); break;
     case 'npcThrow': {
       const n = npcs[ev.i]; if (!n || !n.alive) break;
@@ -2118,29 +2166,182 @@ function buildRooms() {
   makeButton(V(12.2, 1.25, 3.09), V(0, 0, -1), 'AJTÓ', () => emit({ e: 'door', i: 1, o: doors[1].open ? 0 : 1 }));
   makeButton(V(9.4, 1.25, 3.31), V(0, 0, 1), 'AJTÓ', () => emit({ e: 'door', i: 1, o: doors[1].open ? 0 : 1 }));
 
-  // ---------- SAND BOX: x 8.2..20.2, z 3.3..15.3, 5 m magas ----------
-  addBox(12.2, 0.2, 12.2, 14.2, -0.1, 9.25, floorM);
-  addBox(12.2, 0.2, 12.2, 14.2, 5.1, 9.25, ceilM);
-  addBox(0.2, 5, 12.4, 20.3, 2.5, 9.25, wallM2);
-  addBox(12.4, 5, 0.2, 14.2, 2.5, 15.4, wallM2);
-  addBox(0.2, 5, 7.4, 8.1, 2.5, 11.7, wallM2);
-  for (const x of [11, 17.4]) for (const z of [6.2, 12.4]) { addBox(1.4, 0.08, 0.45, x, 4.95, z, M.dark, false); addBox(1.3, 0.02, 0.36, x, 4.9, z, M.lamp, false); }
-  const sbLight = addLight(new THREE.PointLight(0xf2fff4, 5, 16, 1.6)); sbLight.position.set(14.2, 4.3, 9.2);
-  addSign('SAND BOX', 'TESZT TEREM', 2.4, 0.75, V(20.19, 3.4, 9.2), V(-1, 0, 0));
-  // lábazat
-  addBox(12, 0.35, 0.04, 14.2, 0.175, 15.29, M.dark, false);
-  addBox(0.04, 0.35, 12, 20.19, 0.175, 9.25, M.dark, false);
-  // ládák a mászáshoz + egy oszlop
-  addBox(1, 1, 1, 19.5, 0.5, 14.6, M.crateA);
-  addBox(1, 1, 1, 18.4, 0.5, 14.6, M.crateB);
-  addBox(1, 2, 1, 19.5, 1.5, 13.5, M.crateC);
-  addBox(0.7, 5, 0.7, 14.2, 2.5, 9.4, M.metal);
-  addBox(0.76, 0.35, 0.76, 14.2, 0.175, 9.4, M.hazard, false);
-  addDecal(TX.puddleDecal(27), 1.6, 1.2, V(12.0, 0.0, 10.4), V(0, 1, 0), { color: 0x445550, opacity: 0.5 });
-  addDecal(TX.waterStainDecal(35), 1.4, 2.6, V(8.21, 3.2, 12.4), V(1, 0, 0), { shiny: true });
-  // NPC újrahívó gomb
-  makeButton(V(20.19, 1.3, 11.0), V(-1, 0, 0), 'NPC ÚJRA', () => emit({ e: 'npcReset' }), 0x2a8cff);
-  addSign('NPC', 'ÚJRA LEHÍV', 0.7, 0.22, V(20.19, 1.75, 11.0), V(-1, 0, 0), '#7fc4ff');
+  buildSandbox(wallM2, floorM, ceilM);
+}
+
+// ============================================================
+//  SAND BOX (v43): x 8.2..34.2, z 3.3..29.3, 5 m magas, 4 részleg:
+//   ÁTVÁLTOZÓ (bal elöl), TÁRGYAK (jobb elöl, oszlopok piros párnával),
+//   NPC (bal hátul, piros négyzet), PVP ARÉNA (jobb hátul, piros négyzet)
+// ============================================================
+const SB = { x0: 8.2, x1: 34.2, z0: 3.3, z1: 29.3, H: 5 };
+const SB_NPC = { x0: 9.4, x1: 20.6, z0: 15.2, z1: 28.4 };     // piros négyzet: NPC részleg (itt is lehet PVP-zni)
+const SB_PVP = { x0: 22.6, x1: 33.4, z0: 15.2, z1: 28.4 };    // piros négyzet: PVP aréna
+const inRect = (p, r, m = 0) => p.x > r.x0 - m && p.x < r.x1 + m && p.z > r.z0 - m && p.z < r.z1 + m;
+const PILLARS = [['revolver', 20.6], ['branch', 23.3], ['dynamite', 26.0], ['greenpill', 28.7], ['sword', 31.4]].map(([k, x]) => ({ k, p: new THREE.Vector3(x, 0.63, 7.2) }));
+const ITEM_NAME = { revolver: 'REVOLVER', branch: 'FAÁG', dynamite: 'DINAMIT', greenpill: 'ZÖLD PIRULA', sword: 'KARD' };
+const ITEM_SUB = { revolver: 'RAVASZ = LÖVÉS', branch: 'ÜSD LE VELE', dynamite: 'RAVASZ = GYÚJTÁS', greenpill: 'B/Y = MEGESZED', sword: 'VÁGJ VELE' };
+function bloodTex(seed, kind) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  let s = seed * 9301 + 49297; const r = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  if (kind === 'hand') {
+    g.fillStyle = 'rgba(105,4,6,0.85)';
+    for (let k = 0; k < 2; k++) {
+      const ox = 70 + k * 100 + r() * 10, oy = 90 + r() * 40;
+      g.beginPath(); g.ellipse(ox, oy + 30, 22, 26, 0, 0, 7); g.fill();
+      for (let f = 0; f < 4; f++) { g.beginPath(); g.ellipse(ox - 16 + f * 11, oy - 8 - (f === 1 || f === 2 ? 8 : 0), 5, 15, 0, 0, 7); g.fill(); }
+      g.beginPath(); g.ellipse(ox + 24, oy + 22, 5, 12, -0.8, 0, 7); g.fill();
+      for (let d = 0; d < 3; d++) { const x = ox - 12 + r() * 24, L = 30 + r() * 70; g.fillRect(x, oy + 45, 3 + r() * 3, L); g.beginPath(); g.arc(x + 2.5, oy + 45 + L, 4, 0, 7); g.fill(); }
+    }
+  } else if (kind === 'trail') {
+    g.lineCap = 'round';
+    for (let k = 0; k < 3; k++) { g.strokeStyle = `rgba(${80 + r() * 30 | 0},6,8,${0.35 + r() * 0.35})`; g.lineWidth = 18 + r() * 26; g.beginPath(); g.moveTo(10, 128 + (r() - 0.5) * 40); g.bezierCurveTo(90, 90 + r() * 80, 170, 90 + r() * 80, 246, 128 + (r() - 0.5) * 40); g.stroke(); }
+  } else {
+    const cx = 128, cy = 120;
+    g.fillStyle = 'rgba(72,10,10,0.9)'; g.beginPath();
+    for (let a = 0; a < 6.3; a += 0.3) { const d = 20 + r() * 26; g.lineTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.85); } g.fill();
+    for (let i = 0; i < 60; i++) { const a = r() * 6.28, d = 28 + Math.pow(r(), 0.8) * 92; g.fillStyle = `rgba(${60 + r() * 30 | 0},8,8,${0.6 + r() * 0.35})`; g.beginPath(); g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 1.5 + r() * 5, 0, 7); g.fill(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+// piros négyzet a padlón: sötétvörös, kopott festés + vastag piros szegély + sarok csíkok
+function redSquareTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+  g.fillStyle = 'rgba(90,6,8,0.42)'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '20,0,0' : '160,30,30'},${Math.random() * 0.18})`; g.fillRect(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 14, 1 + Math.random() * 3); }
+  g.strokeStyle = 'rgba(205,18,18,0.95)'; g.lineWidth = 22; g.strokeRect(11, 11, 490, 490);
+  g.strokeStyle = 'rgba(40,0,0,0.6)'; g.lineWidth = 3; g.strokeRect(26, 26, 460, 460);
+  for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(30,25,20,0.5)'; g.fillRect(Math.random() * 512, Math.random() * 512, 3 + Math.random() * 30, 2); }   // kopás
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function addRedSquare(r, label) {
+  const w = r.x1 - r.x0, d = r.z1 - r.z0, cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+  addDecal(redSquareTex(), w, d, V(cx, 0.0, cz), V(0, 1, 0), { opacity: 1 });
+  addSign(label, 'ITT LEHET PVP-ZNI', 2.6, 0.8, V(cx, 3.6, r.z1 + 0.88), V(0, 0, -1), '#ff3030', '#120000');
+}
+const sbFlicker = [];   // vibráló lámpák: { mat, light, base, seed }
+function buildSandbox(wallM2, floorM, ceilM) {
+  const W = SB.x1 - SB.x0, D = SB.z1 - SB.z0, cx = (SB.x0 + SB.x1) / 2, cz = (SB.z0 + SB.z1) / 2;
+  const fM = new THREE.MeshLambertMaterial({ map: TX.floorTexture(12), color: 0xb8bdb4 }); fM.map.repeat.set(13, 13);
+  const wM = new THREE.MeshLambertMaterial({ map: TX.wallTexture(41), color: 0xc4c8bc }); wM.map.repeat.set(12, 2.5);
+  const cM = ceilM.clone(); if (cM.map) { cM.map = cM.map.clone(); cM.map.needsUpdate = true; cM.map.repeat.set(10, 10); }
+  addBox(W, 0.2, D, cx, -0.1, cz, fM);
+  addBox(W, 0.2, D, cx, SB.H + 0.1, cz, cM);
+  addBox(0.2, SB.H, D + 0.2, SB.x1 + 0.1, SB.H / 2, cz, wM);                      // kelet
+  addBox(W + 0.4, SB.H, 0.2, cx, SB.H / 2, SB.z1 + 0.1, wM);                      // dél
+  addBox(0.2, SB.H, SB.z1 - 8, SB.x0 - 0.1, SB.H / 2, (8 + SB.z1) / 2, wM);       // nyugat (a lobby fala után)
+  addBox(SB.x1 - 20.3, SB.H, 0.2, (20.3 + SB.x1) / 2, SB.H / 2, 3.2, wM);         // észak folytatása
+  // lábazat körben
+  addBox(W, 0.35, 0.04, cx, 0.175, SB.z1 - 0.02, M.dark, false);
+  addBox(0.04, 0.35, D, SB.x1 - 0.02, 0.175, cz, M.dark, false);
+  addBox(0.04, 0.35, D - 4.7, SB.x0 + 0.02, 0.175, (8 + SB.z1) / 2, M.dark, false);
+  // mennyezeti tartógerendák + csövek (ipari, komor)
+  const beamM = new THREE.MeshLambertMaterial({ color: 0x2a2e2b });
+  for (let x = 11; x < SB.x1; x += 6) addBox(0.3, 0.4, D, x, SB.H - 0.2, cz, beamM, false);
+  const pipeM = new THREE.MeshLambertMaterial({ color: 0x4a3b2e });
+  for (const [z, r] of [[3.75, 0.09], [4.05, 0.06]]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(r, r, W, 10), pipeM); p.rotation.z = Math.PI / 2; p.position.set(cx, 4.55, z); scene.add(p); }
+  // lámpák: néhány vibrál, egy kialudt
+  const lampOff = new THREE.MeshLambertMaterial({ color: 0x2a2c2a });
+  let li = 0;
+  for (const x of [12, 18, 24, 30]) for (const z of [7, 13, 19.5, 25.5]) {
+    li++;
+    addBox(1.4, 0.08, 0.45, x, SB.H - 0.05, z, M.dark, false);
+    const dead = li === 7, flick = li % 5 === 2;
+    const mat = dead ? lampOff : flick ? M.lamp.clone() : M.lamp;
+    const lm = addBox(1.3, 0.02, 0.36, x, SB.H - 0.1, z, mat, false);
+    if (flick) sbFlicker.push({ mat, base: mat.emissiveIntensity !== undefined ? mat.emissiveIntensity : 1, col: mat.color.clone(), seed: li * 1.7 });
+  }
+  const sbLight = addLight(new THREE.PointLight(0xe8ffe8, 8, 26, 1.3)); sbLight.position.set(16, 4.3, 14);
+  const pvpLight = addLight(new THREE.PointLight(0xff2a1a, 7, 16, 1.4)); pvpLight.position.set(28, 4.0, 22);
+  sbFlicker.push({ light: pvpLight, base: 7, seed: 3.1 });
+  addSign('SAND BOX', 'TESZT TEREM', 2.4, 0.75, V(SB.x1 - 0.01, 3.4, 12.5), V(-1, 0, 0));
+
+  // ---------- ÁTVÁLTOZÓ részleg (x 8.2..16.8, z 3.3..11.5) ----------
+  addBox(0.25, 3, 6.2, 17.2, 1.5, 6.4, wM);                                       // válaszfal a tárgyaktól
+  addSign('ÁTVÁLTOZÓ', 'NYOMD MEG A GOMBOT', 1.8, 0.55, V(SB.x0 + 0.01, 3.1, 7.0), V(1, 0, 0), '#9dff6a');
+  const forms = [['MAJOM', 0xd8a060, 0], ['SZÖRNY 1', 0x8a1a1a, 1], ['SZÖRNY 2', 0x3a6a2a, 2], ['SZÖRNY 3', 0x5a2a7a, 3]];
+  forms.forEach(([name, col, k], i) => {
+    const z = 4.6 + i * 1.6;
+    addBox(0.12, 1.3, 1.0, SB.x0 + 0.06, 1.0, z, M.metal, false);
+    makeButton(V(SB.x0 + 0.13, 0.9, z), V(1, 0, 0), null, () => { if (me.form !== k) { setForm(k); me.flash = 0.5; beep(k ? 120 : 420, 0.35, 0.08, k ? 'sawtooth' : 'sine'); } }, col);
+    addSign(name, k ? 'ÁTVÁLTOZÁS' : 'VISSZA', 0.8, 0.26, V(SB.x0 + 0.13, 1.3, z), V(1, 0, 0), k ? '#ff6a6a' : '#ffd890');
+  });
+  addDecal(TX.scratchDecal(81), 1.2, 1.2, V(SB.x0, 2.4, 9.8), V(1, 0, 0), { opacity: 0.8 });
+
+  // ---------- TÁRGYAK részleg (x 17.4..34.2, z 3.3..11.5): oszlopok piros párnával ----------
+  addSign('TÁRGYAK', 'FOGD MEG: A KEZEDBE KERÜL EGY', 2.2, 0.66, V(26, 3.4, 3.31), V(0, 0, 1), '#ffcf5a');
+  const stoneM = new THREE.MeshLambertMaterial({ color: 0x5c5f5a, map: TX.wallTexture(77) });
+  const goldM = new THREE.MeshPhongMaterial({ color: 0xb08a2a, shininess: 80, specular: 0x665522 });
+  const cushM = new THREE.MeshPhongMaterial({ color: 0x9a0d14, shininess: 18, specular: 0x331111 });
+  for (const pl of PILLARS) {
+    const { x, z } = pl.p;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.12, 20), stoneM); base.position.set(x, 0.06, z); scene.add(base);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.38, 20), stoneM); col.position.set(x, 0.31, z); scene.add(col);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.06, 20), goldM); cap.position.set(x, 0.53, z); scene.add(cap);
+    // párna: lekerekített, puffadt
+    const cg = new THREE.SphereGeometry(0.5, 20, 10); cg.scale(0.48, 0.13, 0.48);
+    const cu = new THREE.Mesh(cg, cushM); cu.position.set(x, 0.58, z); scene.add(cu);
+    for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const t = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), goldM); t.position.set(x + dx * 0.19, 0.56, z + dz * 0.19); scene.add(t); }
+    lobbyColliders.push(new THREE.Box3(V(x - 0.24, 0, z - 0.24), V(x + 0.24, 0.6, z + 0.24)));
+    addSign(ITEM_NAME[pl.k], ITEM_SUB[pl.k], 0.5, 0.16, V(x, 0.3, z + 0.225), V(0, 0, 1), '#ffd27a', '#1a0a06');
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.45, 4.4, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff2d0, transparent: true, opacity: 0.035, depthWrite: false, fog: false }));
+    cone.position.set(x, 2.8, z); scene.add(cone);
+  }
+
+  // ---------- NPC részleg (piros négyzet) ----------
+  addRedSquare(SB_NPC, 'NPC RÉSZLEG');
+  addBox(0.25, 3, SB.z1 - 16.6, 21.6, 1.5, (16.6 + SB.z1) / 2, wM);              // válaszfal az aréna felé
+  // boncasztal, láncon lógó horog, ketrec, ládák
+  addBox(2.0, 0.08, 0.9, 11.6, 0.86, 27.4, M.metal); for (const dx of [-0.85, 0.85]) for (const dz of [-0.35, 0.35]) addBox(0.06, 0.82, 0.06, 11.6 + dx, 0.41, 27.4 + dz, M.dark, false);
+  addDecal(bloodTex(5, 'splat'), 1.2, 0.8, V(11.6, 0.905, 27.4), V(0, 1, 0), { opacity: 0.9 });
+  const chainM = new THREE.MeshLambertMaterial({ color: 0x55585a });
+  for (const [x, z] of [[14.5, 24], [17.5, 18.5]]) {
+    for (let k = 0; k < 14; k++) { const l = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.01, 4, 8), chainM); l.position.set(x, SB.H - 0.1 - k * 0.075, z); l.rotation.y = k % 2 ? Math.PI / 2 : 0; scene.add(l); }
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.014, 6, 12, Math.PI * 1.4), chainM); hook.position.set(x, SB.H - 1.2, z); scene.add(hook);
+  }
+  const cageM = new THREE.MeshLambertMaterial({ color: 0x3c3f3c });
+  { const x0 = 18.2, z0 = 25.6, w = 2.0, d = 2.4, h = 2.4;
+    for (let i = 0; i <= 8; i++) { addBox(0.04, h, 0.04, x0 + (i / 8) * w, h / 2, z0, cageM, false); }
+    for (let i = 0; i <= 8; i++) { addBox(0.04, h, 0.04, x0, h / 2, z0 + (i / 8) * d, cageM, false); }
+    addBox(w, 0.06, d, x0 + w / 2, h, z0 + d / 2, cageM);
+    lobbyColliders.push(new THREE.Box3(V(x0 - 0.03, 0, z0 - 0.03), V(x0 + w, h, z0 + 0.03)), new THREE.Box3(V(x0 - 0.03, 0, z0 - 0.03), V(x0 + 0.03, h, z0 + d)));
+  }
+  addBox(1, 1, 1, 10.2, 0.5, 16.2, M.crateA); addBox(1, 1, 1, 10.2, 1.5, 16.2, M.crateB);
+  makeButton(V(SB.x0 + 0.01, 1.3, 20.5), V(1, 0, 0), 'NPC ÚJRA', () => emit({ e: 'npcReset' }), 0x2a8cff);
+  addSign('NPC', 'ÚJRA LEHÍV', 0.7, 0.22, V(SB.x0 + 0.01, 1.75, 20.5), V(1, 0, 0), '#7fc4ff');
+
+  // ---------- PVP ARÉNA (piros négyzet) ----------
+  addRedSquare(SB_PVP, 'PVP ARÉNA');
+  addBox(1, 1, 1, 24.2, 0.5, 18.0, M.crateA); addBox(1, 1, 1, 25.2, 0.5, 18.0, M.crateB); addBox(1, 1, 1, 24.7, 1.5, 18.0, M.crateC);
+  addBox(2.6, 1.15, 0.3, 28.0, 0.575, 21.0, wM);                                  // fedezék fal
+  addBox(0.3, 1.15, 2.4, 31.0, 0.575, 25.0, wM);
+  addBox(0.7, SB.H, 0.7, 25.0, SB.H / 2, 24.5, M.metal); addBox(0.76, 0.35, 0.76, 25.0, 0.175, 24.5, M.hazard, false);
+  addBox(1, 2, 1, 32.6, 1, 16.0, M.crateC); addBox(1, 1, 1, 32.6, 0.5, 17.0, M.crateA);
+  { // rámpa a ládákra (lépcsőfokokból, a mozgás ezt kezeli)
+    for (let k = 0; k < 4; k++) addBox(0.9, 0.25 * (k + 1), 0.35, 24.7, 0.125 * (k + 1), 18.675 + (3 - k) * 0.35, M.dark);
+  }
+  addBox(4, 0.04, 0.6, 26.6, 0.02, 15.0, M.hazard, false);                     // bejárat csík
+  // ---------- horror részletek: vérnyomok, véres kéznyomok, vonszolás nyoma, rozsda ----------
+  const bl = [[13, 0, 11.6, 1.4, 'trail', 0.4], [24.6, 0, 12.6, 1.2, 'splat', 0], [29.6, 0, 19.4, 1.6, 'splat', 0], [16.5, 0, 20.2, 1.5, 'splat', 0], [26.8, 0, 26.6, 2.2, 'trail', 1.2]];
+  bl.forEach(([x, y, z, s, k, r], i) => addDecal(bloodTex(i * 7 + 3, k), s * (k === 'trail' ? 2.2 : 1), s, V(x, 0.003 + i * 0.0004, z), V(0, 1, 0), { rotZ: r, opacity: 0.9 }));
+  addDecal(bloodTex(17, 'hand'), 1.0, 1.0, V(SB.x1 - 0.01, 1.4, 22.5), V(-1, 0, 0), { opacity: 0.85 });
+  addDecal(bloodTex(23, 'hand'), 0.9, 0.9, V(21.47, 1.2, 24.0), V(-1, 0, 0), { opacity: 0.8 });
+  addDecal(bloodTex(29, 'hand'), 0.9, 0.9, V(17.07, 1.3, 5.2), V(-1, 0, 0), { opacity: 0.8 });
+  addDecal(TX.waterStainDecal(35), 1.4, 2.6, V(SB.x0 + 0.01, 3.2, 13.4), V(1, 0, 0), { shiny: true });
+  addDecal(TX.moldDecal(52), 2.2, 1.2, V(SB.x1 - 0.01, 0.6, 9.0), V(-1, 0, 0));
+  addDecal(TX.moldDecal(53), 2.4, 1.3, V(19.0, 0.65, SB.z1 - 0.01), V(0, 0, -1));
+  addDecal(TX.puddleDecal(27), 1.8, 1.3, V(19.2, 0.0, 13.0), V(0, 1, 0), { color: 0x445550, opacity: 0.5 });
+  addDecal(TX.scratchDecal(64), 1.0, 1.4, V(SB.x1 - 0.01, 1.6, 27.0), V(-1, 0, 0), { opacity: 0.9 });
+  buildPillarItems();
+}
+// vibráló lámpák a SAND BOX-ban
+function updateSandboxFx(dt, t) {
+  for (const f of sbFlicker) {
+    const n = Math.sin(t * 13 + f.seed * 7) * Math.sin(t * 3.1 + f.seed) + Math.sin(t * 29 + f.seed * 3) * 0.3;
+    const on = n > -0.55 ? 1 : 0.15;
+    if (f.light) f.light.intensity = f.base * (0.8 + 0.2 * Math.sin(t * 9 + f.seed)) * on;
+    if (f.mat) f.mat.color.copy(f.col).multiplyScalar(on > 0.5 ? 1 : 0.25);
+  }
 }
 
 // ============================================================
@@ -2388,18 +2589,18 @@ function buildMapChests() {
 }
 function hideMapChests() { for (let i = 1; i < chests.length; i++) { const c = chests[i]; dropChestHolds(); c.g.visible = false; placeChest(c, MAP_ORIGIN.x - 50 - i * 3, MAP_ORIGIN.z, []); } }
 // a láda a játékos spawnja mellé, a szabad oldalra
-function chestSpotNear(p, seed) {
+function chestSpotNear(p, seed, cols = curGM().colliders) {
   const S = 0.6;
   for (let k = 0; k < 8; k++) {
     const a = (seed + k) * Math.PI / 4, x = p.x + Math.cos(a) * 1.1, z = p.z + Math.sin(a) * 1.1;
     const b = new THREE.Box3(new THREE.Vector3(x - 0.45, p.y + 0.05, z - 0.4), new THREE.Vector3(x + 0.45, p.y + 1.0, z + 0.4));
-    if (!mapColliders.some(c => c.intersectsBox(b))) return new THREE.Vector3(x, p.y, z);
+    if (!cols.some(c => c.intersectsBox(b))) return new THREE.Vector3(x, p.y, z);
   }
   return new THREE.Vector3(p.x + 1, p.y, p.z);
 }
 function placeMapChests(spots) {
   hideMapChests();
-  spots.forEach((sp, i) => { const c = chests[i + 1]; if (!c) return; placeChest(c, sp[0], sp[2], mapColliders); c.g.position.y = sp[1]; c.boxes.forEach(b => b.translate(new THREE.Vector3(0, sp[1], 0))); c.lidBox.translate(new THREE.Vector3(0, sp[1], 0)); c.g.visible = true; c.open = false; c.ang = 0; c.hasPill = true; });
+  spots.forEach((sp, i) => { const c = chests[i + 1]; if (!c) return; placeChest(c, sp[0], sp[2], curGM().colliders); c.g.position.y = sp[1]; c.boxes.forEach(b => b.translate(new THREE.Vector3(0, sp[1], 0))); c.lidBox.translate(new THREE.Vector3(0, sp[1], 0)); c.g.visible = true; c.open = false; c.ang = 0; c.hasPill = true; });
 }// pirula a kézben, B (vagy Y) gombbal megeszed
 function updatePill() {
   const h = me.pillHand;
@@ -2414,6 +2615,552 @@ function updatePill() {
     for (const x of hands) haptic(x, 1, 300);
     setForm(f);
     me.flash = 0.6;
+  }
+}
+
+// ============================================================
+//  SAND BOX TÁRGYAK (v43): az oszlopról egy MÁSOLAT kerül a kezedbe (az eredeti ott marad)
+//  revolver, faág (leüt), dinamit (kanóc -> robban), zöld pirula (visszanő a kezed), kard (darabol)
+//  VR: MARKOLAT = megfogod / elengeded (eldobod), RAVASZ = használat. PC: X = felvétel, BAL KLIKK = használat, G = eldobás
+// ============================================================
+const ITEM_KEYS = ['revolver', 'branch', 'dynamite', 'greenpill', 'sword'];
+const FUSE_T = 4.0;
+const REV_AMMO = 8;            // (v44) a revolverben 8 töltény van
+const DYN_BOOM_OFF = 10.3;     // az 'elő vétel' hangban innen szól a robbanás (a kézbe vételkor a 'csipogás és robbanás' szól)
+const DYN_BEEP_OFF = 1.3;      // innen csipog másodpercenként (égő kanóc)
+const ITEM_LIFE = 20;          // (v44) az eldobott tárgy ennyi mp múlva eltűnik
+function startFuseSound(pos, fuse) { return playSoundSeg('dynDraw', pos, 2.6, DYN_BEEP_OFF + Math.max(0, FUSE_T - fuse), Math.max(0.05, fuse - 0.25)); }
+const ITEM_LEN = { branch: 0.72, sword: 0.92 };
+const REV_MUZZLE = new THREE.Vector3(0, 0.082, -0.25);
+function makeBranch() {
+  const g = new THREE.Group();
+  const bark = new THREE.MeshLambertMaterial({ color: 0x5a3f26 }), bark2 = new THREE.MeshLambertMaterial({ color: 0x35241a }), leaf = new THREE.MeshLambertMaterial({ color: 0x5b4a22, side: THREE.DoubleSide });
+  const geo = new THREE.CylinderGeometry(0.017, 0.03, 0.8, 9, 6);
+  const pa = geo.attributes.position;
+  for (let i = 0; i < pa.count; i++) { const y = pa.getY(i); pa.setX(i, pa.getX(i) + Math.sin((y + 0.4) * 4.2) * 0.014); pa.setZ(i, pa.getZ(i) + Math.sin((y + 0.4) * 2.3) * 0.008); }
+  geo.computeVertexNormals();
+  const main = new THREE.Mesh(geo, bark); main.rotation.x = -Math.PI / 2; main.position.z = -0.3; g.add(main);
+  // göcsök, letört gallyak, száraz levelek
+  for (const [z, a] of [[-0.12, 0.6], [-0.38, 2.4], [-0.55, 4.1]]) { const k = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 4), bark2); k.position.set(Math.cos(a) * 0.02, Math.sin(a) * 0.02, z); k.scale.set(1, 1, 1.6); g.add(k); }
+  for (const [z, a, L] of [[-0.3, 0.9, 0.16], [-0.5, -1.1, 0.12], [-0.62, 2.2, 0.1]]) {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.009, L, 5), bark); t.position.set(Math.cos(a) * L * 0.45, Math.sin(a) * L * 0.45, z - L * 0.3);
+    t.rotation.set(-0.6, 0, a - Math.PI / 2); g.add(t);
+    const lf = new THREE.Mesh(new THREE.CircleGeometry(0.03, 6), leaf); lf.scale.set(0.6, 1.3, 1); lf.position.set(Math.cos(a) * L * 0.9, Math.sin(a) * L * 0.9, z - L * 0.55); lf.rotation.set(a, 0.7, a); g.add(lf);
+  }
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.1, 9), new THREE.MeshLambertMaterial({ color: 0x2a201a })); grip.rotation.x = Math.PI / 2; grip.position.z = 0.03; g.add(grip);   // rongy a markolaton
+  return g;
+}
+function makeDynamite() {
+  const g = new THREE.Group();
+  const red = new THREE.MeshPhongMaterial({ color: 0xb3161a, shininess: 30, specular: 0x331111 }), tape = new THREE.MeshLambertMaterial({ color: 0x1e1e1e }), paper = new THREE.MeshLambertMaterial({ color: 0xd8cfb4 });
+  for (const [x, y] of [[-0.022, -0.012], [0.022, -0.012], [0, 0.026]]) {
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.2, 12), red); s.rotation.x = -Math.PI / 2; s.position.set(x, y, -0.02); g.add(s);
+    for (const e of [-1, 1]) { const c = new THREE.Mesh(new THREE.CircleGeometry(0.021, 12), paper); c.position.set(x, y, -0.02 + e * 0.1005); if (e < 0) c.rotation.y = Math.PI; g.add(c); }
+  }
+  for (const z of [-0.075, 0.035]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.086, 0.024), tape); b.position.set(0, 0.004, z); g.add(b); }
+  // felirat
+  const c = document.createElement('canvas'); c.width = 128; c.height = 32; const x = c.getContext('2d');
+  x.fillStyle = '#b3161a'; x.fillRect(0, 0, 128, 32); x.fillStyle = '#f2e6c8'; x.font = 'bold 20px monospace'; x.textAlign = 'center'; x.fillText('TNT', 64, 23);
+  const lt = new THREE.CanvasTexture(c); lt.colorSpace = THREE.SRGBColorSpace;
+  const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.0125), new THREE.MeshLambertMaterial({ map: lt })); lab.position.set(0, 0.0475, -0.02); lab.rotation.set(-Math.PI / 2, 0, Math.PI / 2); g.add(lab);
+  // kanóc (a vége felől ég)
+  const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.026, -0.12), new THREE.Vector3(0.012, 0.045, -0.15), new THREE.Vector3(-0.01, 0.075, -0.17), new THREE.Vector3(0.006, 0.1, -0.16)]);
+  const fuse = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.0035, 5), new THREE.MeshLambertMaterial({ color: 0x8a7a5a })); fuse.name = 'fuse'; g.add(fuse);
+  const spark = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffb040 })); spark.name = 'spark'; spark.visible = false; spark.position.copy(curve.getPoint(1)); g.add(spark);
+  g.userData.curve = curve;
+  return g;
+}
+function makeGreenPill() {
+  const g = new THREE.Group();
+  const a = new THREE.Mesh(new THREE.CapsuleGeometry(0.017, 0.07, 6, 14), new THREE.MeshPhongMaterial({ color: 0x2fd04a, emissive: 0x0c4a14, shininess: 110, specular: 0xccffcc }));
+  a.rotation.x = Math.PI / 2; g.add(a);
+  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.0178, 0.0178, 0.04, 14), new THREE.MeshPhongMaterial({ color: 0xa8ff9a, emissive: 0x206a20, shininess: 110 }));
+  b.rotation.x = Math.PI / 2; b.position.z = -0.022; g.add(b);
+  return g;
+}
+function makeSword() {
+  const g = new THREE.Group();
+  const steel = new THREE.MeshPhongMaterial({ color: 0xbfc5cd, shininess: 160, specular: 0xffffff }), leather = new THREE.MeshLambertMaterial({ color: 0x2a1c14 }), gold = new THREE.MeshPhongMaterial({ color: 0x7a5c24, shininess: 90, specular: 0x886633 });
+  const sh = new THREE.Shape(); sh.moveTo(-0.024, 0); sh.lineTo(0.024, 0); sh.lineTo(0.02, 0.74); sh.lineTo(0, 0.83); sh.lineTo(-0.02, 0.74); sh.closePath();
+  const bg = new THREE.ExtrudeGeometry(sh, { depth: 0.004, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.004, bevelSegments: 1 });
+  bg.translate(0, 0, -0.002); bg.rotateX(-Math.PI / 2); bg.rotateZ(Math.PI / 2);
+  const blade = new THREE.Mesh(bg, steel); blade.position.z = -0.1; g.add(blade);
+  const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.0085, 0.008, 0.55), new THREE.MeshPhongMaterial({ color: 0x6d737b, shininess: 80 })); fuller.position.z = -0.42; g.add(fuller);
+  // rászáradt vér a penge végén
+  const bm = new THREE.MeshPhongMaterial({ color: 0x4a0507, shininess: 60 });
+  for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.008 + Math.random() * 0.006, 5, 4), bm); s.scale.set(0.9, 1, 2.2); s.position.set((Math.random() < 0.5 ? -1 : 1) * 0.0045, (Math.random() - 0.5) * 0.03, -0.65 - Math.random() * 0.22); g.add(s); }
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.18, 0.022), gold); guard.position.z = -0.095; g.add(guard);
+  for (const e of [-1, 1]) { const k = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), gold); k.position.set(0, e * 0.09, -0.095); g.add(k); }
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.017, 0.15, 10), leather); grip.rotation.x = Math.PI / 2; grip.position.z = -0.015; g.add(grip);
+  for (let i = 0; i < 5; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.0168, 0.0025, 4, 12), leather); r.position.z = -0.075 + i * 0.03; g.add(r); }
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), gold); pom.position.z = 0.07; g.add(pom);
+  return g;
+}
+const itemTpl = {};
+function makeItemMesh(k) {
+  if (!itemTpl[k]) {
+    if (k === 'revolver') { const keep = rr.muzzle; itemTpl[k] = makeRevolver(); rr.muzzle = keep; itemTpl[k].userData = {}; }
+    else itemTpl[k] = k === 'branch' ? makeBranch() : k === 'dynamite' ? makeDynamite() : k === 'greenpill' ? makeGreenPill() : makeSword();
+  }
+  const m = itemTpl[k].clone(); m.userData = { k, curve: itemTpl[k].userData.curve };
+  if (k === 'dynamite') { const f = m.getObjectByName('fuse'); f.geometry = f.geometry.clone(); const s = m.getObjectByName('spark'); s.material = s.material.clone(); }
+  return m;
+}
+// a kanóc rövidül, a szikra vibrál
+function setFuseVis(m, fuse) {
+  const f = m.getObjectByName('fuse'), s = m.getObjectByName('spark'); if (!f) return;
+  const lit = fuse != null && fuse >= 0, fr = lit ? Math.max(0.02, fuse / FUSE_T) : 1;
+  const idx = f.geometry.index; f.geometry.setDrawRange(0, Math.floor(idx.count * fr / 3) * 3);
+  s.visible = lit;
+  if (lit) { s.position.copy(m.userData.curve.getPoint(fr)); const k = 0.7 + Math.random() * 0.9; s.scale.setScalar(k); s.material.color.setHex(Math.random() < 0.5 ? 0xffd060 : 0xff6a20); }
+}
+// kiállított darabok az oszlopokon (lassan forognak)
+const ITEM_SHOW_OFF = { revolver: 0.06, branch: 0.28, dynamite: 0.04, greenpill: 0, sword: 0.36 };
+function buildPillarItems() {
+  for (const pl of PILLARS) {
+    const outer = new THREE.Group(); outer.position.copy(pl.p); scene.add(outer);
+    const m = makeItemMesh(pl.k); m.position.z = ITEM_SHOW_OFF[pl.k];
+    if (pl.k === 'revolver' || pl.k === 'sword') { m.rotation.z = Math.PI / 2; m.position.y = pl.k === 'revolver' ? 0.03 : 0.02; }
+    if (pl.k === 'dynamite') m.position.y = 0.03;
+    if (pl.k === 'branch') m.position.y = 0.035;
+    if (pl.k === 'greenpill') m.position.y = 0.02;
+    outer.add(m); pl.disp = outer;
+  }
+}
+const looseItems = [];      // a földön / repülő tárgyak: { id, k, m, v, av, fuse, owner, life }
+let itemSeq = 0;
+const _ia = new THREE.Vector3(), _ib = new THREE.Vector3(), _ic = new THREE.Vector3(), _idd = new THREE.Vector3(), _iq = new THREE.Quaternion(), _iq2 = new THREE.Quaternion(), _ie = new THREE.Euler();
+function giveItem(h, k) {
+  const m = makeItemMesh(k); scene.add(m);
+  h.item = { k, m, fuse: null, cool: 0.2, tipPrev: null, hitT: {}, ammo: k === 'revolver' ? REV_AMMO : 0, snd: null };
+  h.busy = true; h.touching = false; h.used = true;
+  haptic(h, 0.7, 50);
+  if (!(k === 'dynamite' && playSound('dynBoom', h.vis, 1.6))) beep(k === 'sword' ? 900 : 520, 0.06, 0.05, 'square');
+}
+function itemFree(h) { return h.active && !(myFPAvatar && myFPAvatar.hasHand && !myFPAvatar.hasHand[h.side]) && !h.item && !h.busy && !h.grab && !h.piece && !armGone(h) && me.pillHand !== h && me.downT <= 0 && !me.dead; }
+function tryPickItem(h) {
+  if (desk.on || !h.gripDown || !itemFree(h)) return;
+  if (me.holster && !me.holster.drawn && h.side !== 'left' && h.vis.distanceTo(me.holster.m.position) < 0.17) { holsterDraw(h); return; }
+  for (const pl of PILLARS) if (h.vis.distanceTo(pl.p) < 0.32) { giveItem(h, pl.k); return; }
+  let best = null, bd = 0.2;
+  for (const L of looseItems) { const d = L.m.position.distanceTo(h.vis); if (d < bd) { bd = d; best = L; } }
+  if (best) pickLoose(h, best);
+}
+function pickLoose(h, L) {
+  giveItem(h, L.k); h.item.fuse = L.lit ? Math.max(0.05, L.fuse) : null;
+  if (L.k === 'revolver') h.item.ammo = L.ammo != null ? L.ammo : REV_AMMO;
+  if (h.item.fuse != null) h.item.snd = startFuseSound(h.vis, h.item.fuse);
+  emit({ e: 'itPick', id: L.id });
+}
+function killLoose(L) { scene.remove(L.m); if (L.snd) { L.snd.stop(); L.snd = null; } }
+function removeLoose(id) { const i = looseItems.findIndex(L => L.id === id); if (i >= 0) { killLoose(looseItems[i]); looseItems.splice(i, 1); } }
+function dropItem(h, throwIt, force) {
+  const it = h.item; if (!it) return; h.item = null; h.busy = false;
+  if (it === me.holster && !force) { it.drawn = null; it.tipPrev = null; return; }   // a bal kézről elővett tárgy elengedve visszakerül a bal kézre
+  if (it === me.holster) me.holster = null;
+  if (it.snd) { it.snd.stop(); it.snd = null; }
+  scene.remove(it.m);
+  const v = new THREE.Vector3();
+  if (throwIt) {
+    if (desk.on) { camera.getWorldDirection(v).multiplyScalar(6); v.y += 1.6; }
+    else { v.copy(h.wvel).multiplyScalar(1.25); if (v.length() > 15) v.setLength(15); }
+  }
+  const q = it.m.quaternion;
+  emit({ e: 'itDrop', id: myIdOr() + ':' + (++itemSeq), k: it.k, p: A3(it.m.position), q: [r3(q.x), r3(q.y), r3(q.z), r3(q.w)], v: A3(v), fz: it.fuse != null ? r3(it.fuse) : -1, am: it.ammo | 0 });
+}
+function spawnLoose(ev) {
+  if (looseItems.some(L => L.id === ev.id)) return;
+  const m = makeItemMesh(ev.k); m.position.copy(V3(ev.p)); if (Array.isArray(ev.q)) m.quaternion.set(ev.q[0], ev.q[1], ev.q[2], ev.q[3]).normalize(); scene.add(m);
+  const v = V3(ev.v);
+  const L = { id: ev.id, k: ev.k, m, v, av: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(2 + v.length() * 1.5), fuse: +ev.fz, lit: +ev.fz >= 0, owner: ev.from, life: ITEM_LIFE, ammo: ev.am != null ? ev.am | 0 : null, snd: null };
+  if (L.fuse >= 0) { setFuseVis(m, L.fuse); L.snd = startFuseSound(m.position, L.fuse); }
+  looseItems.push(L);
+  while (looseItems.length > 30) killLoose(looseItems.shift());
+}
+function placeHeldItem(h, it) {
+  const m = it.m; m.position.copy(h.vis);
+  if (desk.on) {
+    camera.getWorldQuaternion(_iq);
+    if (it.k !== 'revolver') {
+      const ph = desk.swingT > 0 ? 1 - desk.swingT / 0.3 : 1;
+      _iq2.setFromEuler(_ie.set(0.55 - 2.1 * Math.sin(Math.min(1, ph) * Math.PI), 0, 0)); _iq.multiply(_iq2);
+    }
+    m.quaternion.copy(_iq);
+  } else h.ray.getWorldQuaternion(m.quaternion);
+  m.updateMatrixWorld(true);
+}
+function closestOnSeg(a, b, p, out) {
+  _idd.subVectors(b, a); const L2 = _idd.lengthSq(); let t = L2 > 1e-9 ? _ic.subVectors(p, a).dot(_idd) / L2 : 0; t = Math.max(0, Math.min(1, t));
+  return out.copy(a).addScaledVector(_idd, t);
+}
+// ---- használat ----
+function fireItemGun(h, it) {
+  const m = it.m, mz = REV_MUZZLE.clone().applyMatrix4(m.matrixWorld);
+  // PC: a célkereszt közepéből (a szemből) számolunk, a csík a csőből indul
+  const o = desk.on ? getHead(new THREE.Vector3()) : mz.clone();
+  const d = desk.on ? camera.getWorldDirection(new THREE.Vector3()) : new THREE.Vector3(0, 0, -1).applyQuaternion(m.quaternion);
+  const L = 40, end = o.clone().addScaledVector(d, L);
+  let tBest = 1, target = null, head = false;
+  for (const b of colliders) { const hit = segBox(o, end, b, 0.004); if (hit && !hit.inside && hit.t < tBest) tBest = hit.t; }
+  forEachTarget((id, av) => {
+    const ss = av.bodySpheres();
+    for (let i = 0; i < ss.length; i++) { const t = segSphere(o, end, ss[i].c, ss[i].r); if (t >= 0 && t < tBest) { tBest = t; target = id; head = i === 0 && !(av.missing & 1); } }
+  });
+  const hp = o.clone().addScaledVector(d, L * tBest);
+  const sd = hp.clone().sub(mz), sl = sd.length(); sd.divideScalar(Math.max(sl, 1e-4));
+  emit({ e: 'itShot', o: A3(mz), d: A3(sd), l: r3(sl), w: target ? 0 : 1 });
+  // (v43) a SAND BOX revolvere nem öl és nem robbant szét: a találat kiüti (elfekszik) – egylövéses halál csak az orosz rulettben van
+  if (target) {
+    emit({ e: 'hit', to: target, k: 's', p: A3(hp), dm: 0, s: Math.floor(Math.random() * 1000) });
+    const r = net.remotes.get(target), isMon = !!(r && r.m !== 0), mm = isMon ? 1 : 0;
+    if (canKO(target, mm)) { const kv = d.clone().setY(0); if (kv.lengthSq() < 1e-4) kv.set(0, 0, -1); kv.normalize().multiplyScalar(head ? 3.2 : 2.4); kv.y = 0.5; emit({ e: 'ko', to: target, t: isMon ? KO_MONSTER_T : KO_PLAYER_T, m: mm, v: A3(kv) }); }
+  }
+  haptic(h, 1, 90);
+}
+function branchKO(id, dir) {
+  const r = net.remotes.get(id), isMon = !!(r && r.m !== 0), m = isMon ? 1 : 0;
+  if (!canKO(id, m)) { if (!playSound('punch', null, 0.6)) beep(140, 0.06, 0.05, 'square'); return; }
+  const v = _ia.copy(dir).setY(0); if (v.lengthSq() < 1e-4) v.set(0, 0, -1); v.normalize().multiplyScalar(2.6); v.y = 0.6;
+  emit({ e: 'ko', to: id, t: isMon ? KO_MONSTER_T : KO_PLAYER_T, m, v: A3(v) });
+  if (!playSound('punch', null, 1)) beep(110, 0.12, 0.08, 'square');
+}
+function swordCut(hit) {
+  const av = hit.av;
+  let part = hit.part || av.grabTest(hit.p).part;
+  bloodBurst(hit.p, 40, 2.5);
+  if (part !== 'body' && !(av.missing & PART_BIT[part])) { emit({ e: 'limb', to: hit.id, part, hs: 'none', nog: 1 }); return; }
+  const n = npcById(hit.id);
+  if (n) emit({ e: 'npcDie', i: n.i, c: 'tear' });
+  else sendEv({ e: 'tear', to: hit.id });
+  if (!playSound('tear', hit.p, 1.4)) beep(100, 0.25, 0.09, 'sawtooth');
+}
+function meleeItem(h, it, dt) {
+  const m = it.m, sword = it.k === 'sword';
+  const a = _ia.set(0, 0, sword ? -0.12 : -0.08).applyMatrix4(m.matrixWorld).clone(), b = _ib.set(0, 0, -ITEM_LEN[it.k]).applyMatrix4(m.matrixWorld).clone();
+  const tipV = it.tipPrev ? b.distanceTo(it.tipPrev) / Math.max(dt, 1e-3) : 0, sv = it.tipPrev ? b.clone().sub(it.tipPrev) : h.wvel.clone();
+  it.tipPrev = (it.tipPrev || new THREE.Vector3()).copy(b);
+  if (tipV < (sword ? 2.0 : 2.2) || it.cool > 0) return;
+  let hit = null;
+  const cp = new THREE.Vector3();
+  forEachTarget((id, av) => {
+    if (hit || gameT - (it.hitT[id] || 0) < 0.4) return;
+    for (const s of av.bodySpheres()) { closestOnSeg(a, b, s.c, cp); if (cp.distanceTo(s.c) < s.r + 0.03) { hit = { id, av, p: cp.clone() }; return; } }
+    for (let k = 0; k <= 8; k++) { cp.lerpVectors(a, b, k / 8); const g = av.grabTest(cp); if (g.d < 0.03) { hit = { id, av, p: cp.clone(), part: g.part }; return; } }
+  });
+  if (!hit) return;
+  it.hitT[hit.id] = gameT; it.cool = 0.15;
+  haptic(h, 1, 100);
+  if (sword) swordCut(hit); else branchKO(hit.id, sv);
+}
+// PC: bal klikk = suhintás az előtted lévőre (kb. 1,9 m)
+function deskSwing(h, it) {
+  desk.swingT = 0.3; desk.punch.right = 1;
+  const hd = getHead(new THREE.Vector3()), fw = camera.getWorldDirection(new THREE.Vector3()), end = hd.clone().addScaledVector(fw, 1.9);
+  let best = null, bt = 2;
+  forEachTarget((id, av) => { for (const s of av.bodySpheres()) { const t = segSphere(hd, end, s.c, s.r + 0.1); if (t >= 0 && t < bt) { bt = t; best = { id, av }; } } });
+  if (!best) { beep(220, 0.05, 0.03, 'sine'); return; }
+  best.p = hd.clone().addScaledVector(fw, 1.9 * bt + 0.1);
+  if (it.k === 'branch') { branchKO(best.id, fw); return; }
+  let part = best.av.grabTest(best.p).part;
+  if (part === 'body' && Math.random() < 0.45) { const arms = ['armL', 'armR'].filter(p => !(best.av.missing & PART_BIT[p])); if (arms.length) part = arms[Math.floor(Math.random() * arms.length)]; }
+  best.part = part; swordCut(best);
+}
+function eatGreenPill(h) {
+  const it = h.item; h.item = null; h.busy = false; scene.remove(it.m);
+  setMyMissing(0); me.bleedT = 0; me.dmg = 0;
+  emit({ e: 'regrow', id: myIdOr() });
+  beep(660, 0.15, 0.06, 'sine'); beep(990, 0.25, 0.05, 'sine');
+  for (const x of hands) haptic(x, 0.6, 150);
+}
+function updateItems(dt) {
+  for (const pl of PILLARS) if (pl.disp) pl.disp.rotation.y += dt * 0.35;
+  if (desk.swingT > 0) desk.swingT -= dt;
+  for (const h of hands) {
+    const it = h.item;
+    if (!it) { tryPickItem(h); continue; }
+    if (me.dead || armGone(h) || me.downT > 0) { dropItem(h, false); continue; }
+    placeHeldItem(h, it);
+    if (!desk.on && !h.gripBtn) { dropItem(h, true); continue; }
+    if (desk.on && it === me.holster && !desk.rmb && gameT - (it.drawT || 0) > 0.4) { dropItem(h, false); continue; }   // PC: a jobb klikket nyomva kell tartani
+    it.cool -= dt;
+    if (it.k === 'revolver') {
+      if (h.trigDown && it.cool <= 0) {
+        if (it.ammo > 0) { it.ammo--; it.cool = 0.3; fireItemGun(h, it); }
+        else { it.cool = 0.25; beep(1500, 0.025, 0.05, 'square'); beep(900, 0.03, 0.03, 'square'); haptic(h, 0.2, 20); }   // üres: csak kattan
+      }
+    }
+    else if (it.k === 'dynamite') { if (h.trigDown && it.fuse == null) { it.fuse = FUSE_T; it.snd = startFuseSound(it.m.position, it.fuse); if (!it.snd) beep(2400, 0.3, 0.02, 'sawtooth'); } }
+    else if (it.k === 'greenpill') { if (h.trigDown || h.bDown) { eatGreenPill(h); continue; } }
+    else if (desk.on) { if (h.trigDown && it.cool <= 0) { it.cool = 0.45; deskSwing(h, it); } }
+    else meleeItem(h, it, dt);
+    if (it.k === 'dynamite' && it.fuse != null) {
+      it.fuse -= dt; setFuseVis(it.m, it.fuse); if (it.snd) it.snd.move(it.m.position);
+      if (it.fuse <= 0) { h.item = null; h.busy = false; if (it === me.holster) me.holster = null; if (it.snd) it.snd.stop(); scene.remove(it.m); emit({ e: 'boom', p: A3(it.m.position) }); }
+    }
+  }
+  updateHolster(dt);
+  updateLooseItems(dt);
+  updateBoomFx(dt);
+}
+function updateLooseItems(dt) {
+  const keep = colliders; colliders = lobbyColliders;
+  for (let i = looseItems.length - 1; i >= 0; i--) {
+    const L = looseItems[i], m = L.m;
+    L.life -= dt;
+    L.v.y -= 9.8 * dt; m.position.addScaledVector(L.v, dt);
+    collideSphere(m.position, 0.045, L.v, 0.25);
+    if (_ci.ground) {
+      const f = Math.exp(-7 * dt); L.v.x *= f; L.v.z *= f; L.av.multiplyScalar(Math.exp(-9 * dt));
+      // a földön fekve: lapjára dől (a revolver az oldalára)
+      _ie.setFromQuaternion(m.quaternion, 'YXZ');
+      _iq.setFromEuler(_ie.set(0, _ie.y, L.k === 'revolver' || L.k === 'sword' ? Math.PI / 2 : 0, 'YXZ'));
+      m.quaternion.slerp(_iq, Math.min(1, dt * 8));
+      if (m.position.y < -2) m.position.y = 0.05;
+    } else if (L.av.lengthSq() > 1e-4) {
+      _iq.setFromAxisAngle(_ic.copy(L.av).normalize(), L.av.length() * dt); m.quaternion.premultiply(_iq);
+    }
+    if (L.lit) {
+      L.fuse -= dt; setFuseVis(m, Math.max(0, L.fuse)); if (L.snd) L.snd.move(m.position);
+      if (L.fuse <= 0) {
+        const resp = L.owner === myIdOr() || (!net.remotes.has(L.owner) && (net.isHost || !net.connected));
+        if (resp && !L.boomSent) { L.boomSent = true; emit({ e: 'boom', p: A3(m.position), id: L.id }); continue; }
+        if (L.fuse < -1.5) { killLoose(L); looseItems.splice(i, 1); continue; }
+      }
+    }
+    if (!L.lit && L.life < 1) m.scale.setScalar(Math.max(0.02, L.life));      // eltűnés előtt összezsugorodik
+    if ((L.life <= 0 && !L.lit) || m.position.y < -20) { killLoose(L); looseItems.splice(i, 1); }
+  }
+  colliders = keep;
+}
+// ---- robbanás ----
+const boomFx = [];
+const boomGeo = new THREE.SphereGeometry(1, 16, 10);
+const scorchMarks = [];
+function doBoom(p, from) {
+  const mk = (col, s, life, v, op, grow) => { const m = new THREE.Mesh(boomGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, fog: true })); m.position.copy(p); m.scale.setScalar(s); scene.add(m); boomFx.push({ m, t: 0, life, v, op, grow, s }); };
+  mk(0xfff6d0, 0.3, 0.16, new THREE.Vector3(), 1, 22);
+  for (let i = 0; i < 7; i++) mk(i % 2 ? 0xff7a1a : 0xffc040, 0.2 + Math.random() * 0.2, 0.5 + Math.random() * 0.3, new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).multiplyScalar(5), 0.9, 2.6);
+  for (let i = 0; i < 14; i++) mk(i % 3 ? 0x1a1816 : 0x3a3430, 0.3 + Math.random() * 0.35, 2.8 + Math.random() * 2.2, new THREE.Vector3((Math.random() - 0.5) * 2.2, 0.7 + Math.random() * 1.6, (Math.random() - 0.5) * 2.2), 0.6, 1.5);
+  // (v45) szikrák MINDEN irányba (gravitációval, pattognak a padlón), izzó törmelék, parázs, lökéshullám, villanás
+  const fy0 = floorBelow(_ia.copy(p).setY(p.y + 0.3));
+  for (let i = 0; i < 70; i++) {
+    const dir = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1); if (dir.lengthSq() < 1e-3) dir.set(0, 1, 0); dir.normalize(); dir.y = dir.y * 0.8 + 0.25;
+    const col = [0xffffff, 0xfff0a0, 0xffc040, 0xff8020][i % 4];
+    const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true, depthWrite: false }));
+    m.position.copy(p); scene.add(m);
+    sparkFx.push({ m, v: dir.multiplyScalar(5 + Math.random() * 11), t: 0, life: 0.7 + Math.random() * 1.1, fy: fy0, kind: 's' });
+  }
+  for (let i = 0; i < 12; i++) {
+    const m = new THREE.Mesh(chunkGeo, debrisMats[i % debrisMats.length]); const s = 0.025 + Math.random() * 0.045; m.scale.set(s, s * (0.5 + Math.random()), s);
+    m.position.copy(p); scene.add(m);
+    const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.9 + 0.2, Math.random() - 0.5).normalize().multiplyScalar(4 + Math.random() * 6);
+    sparkFx.push({ m, v, t: 0, life: 3 + Math.random() * 2, fy: fy0, kind: 'd', av: new THREE.Vector3(Math.random() * 14, Math.random() * 14, Math.random() * 14) });
+  }
+  for (let i = 0; i < 18; i++) {
+    const m = new THREE.Mesh(boomGeo, new THREE.MeshBasicMaterial({ color: 0xff6a10, transparent: true, depthWrite: false })); m.scale.setScalar(0.012 + Math.random() * 0.012);
+    m.position.copy(p).add(_ib.set(Math.random() - 0.5, Math.random() * 0.5, Math.random() - 0.5).multiplyScalar(1.2)); scene.add(m);
+    sparkFx.push({ m, v: new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.4 + Math.random() * 0.8, (Math.random() - 0.5) * 0.5), t: 0, life: 2.5 + Math.random() * 2, fy: fy0, kind: 'e' });
+  }
+  if (p.y - fy0 < 1.5) {
+    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffd8a0, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, fy0 + 0.03, p.z); ring.scale.setScalar(0.2); scene.add(ring);
+    sparkFx.push({ m: ring, v: new THREE.Vector3(), t: 0, life: 0.5, fy: fy0, kind: 'r' });
+  }
+  { getHead(_ib); const dd = _ib.distanceTo(p); boomFlash = Math.max(boomFlash, Math.max(0, 1 - dd / 22)); if (desk.on) deskShake = Math.max(deskShake, Math.max(0, 1 - dd / 12)); }
+  // perzselés a padlón
+  if (p.y < 1.2) {
+    const fy = floorBelow(_ia.copy(p).setY(p.y + 0.3));
+    const d = addDecal(bloodTex(Math.floor(Math.random() * 999), 'splat'), 2.2, 2.2, V(p.x, fy, p.z), V(0, 1, 0), { color: 0x151210, opacity: 0.85, rotZ: Math.random() * 6 });
+    scorchMarks.push(d); while (scorchMarks.length > 10) scene.remove(scorchMarks.shift());
+  }
+  if (!playSoundSeg('dynDraw', p, 3.5, DYN_BOOM_OFF, 0)) { beep(160, 0.25, 0.12, 'sawtooth'); beep(45, 0.9, 0.18, 'sawtooth'); beep(28, 1.3, 0.16, 'square'); }
+  // én: a robbanás közelében meghalsz / elrepülsz (máshol csak a saját dinamitod sebez, vagy játékban / PVP zónában)
+  if (!me.dead) {
+    getHead(_ib); _ib.y -= 0.35; const d = _ib.distanceTo(p);
+    if (d < 6) for (const h of hands) haptic(h, Math.min(1, (6 - d) / 3), 250);
+    if (d < 3.6 && (from === myIdOr() || game.mine || inPvpZone(p))) {
+      const dir = _ic.subVectors(_ib, p); dir.y = Math.max(dir.y, 0) + 0.5; dir.normalize();
+      if (d < 1.7) { vel.copy(dir).multiplyScalar(9); dieMe('tear'); }
+      else {
+        const k = (3.6 - d) / 1.9;
+        for (const h of hands) h.touching = false; wasTouching = false; velHistory.length = 0;
+        vel.addScaledVector(dir, 10 * k); if (vel.length() > 13) vel.setLength(13); me.flungT = 1.2;
+        me.flash = Math.max(me.flash, 0.6 * k); me.dmg += 0.55 * k; if (me.dmg >= 0.999) dieMe('tear');
+      }
+    }
+  }
+  for (const n of npcs) {
+    if (!n.alive) continue;
+    const d = n.head.distanceTo(p); const dir = n.head.clone().sub(p); dir.y = Math.max(dir.y, 0) + 0.5; dir.normalize();
+    if (d < 1.9) killNPC(n, 'tear', dir.multiplyScalar(7));
+    else if (d < 3.9) { n.vel.addScaledVector(dir, 8 * (3.9 - d) / 2); n.flying = true; n.downUntil = gameT + 3; n.thrower = null; n.heldOff = null; }
+  }
+  for (const L of looseItems) { const d = L.m.position.distanceTo(p); if (d < 3.5 && d > 1e-3) { L.v.addScaledVector(_ic.subVectors(L.m.position, p).normalize(), 9 * (3.5 - d) / 3.5); L.v.y += 2.5; L.av.multiplyScalar(3).addScalar(4); } }
+  for (const g of gore) { if (g.held) continue; const d = g.mesh.position.distanceTo(p); if (d < 3.5 && d > 1e-3) { g.v.addScaledVector(_ic.subVectors(g.mesh.position, p).normalize(), 8 * (3.5 - d) / 3.5); g.v.y += 2; } }
+}
+const sparkGeo = new THREE.BoxGeometry(0.012, 0.012, 0.09);
+const ringGeo = new THREE.RingGeometry(0.85, 1, 40);
+const debrisMats = [0x2a2622, 0x4a4038, 0x7a3a10].map(c => new THREE.MeshLambertMaterial({ color: c, emissive: c === 0x7a3a10 ? 0x501800 : 0x000000 }));
+const sparkFx = [];
+let boomFlash = 0, deskShake = 0;
+const _sz = new THREE.Vector3(0, 0, 1);
+function updateSparks(dt) {
+  if (boomFlash > 0) { boomFlash = Math.max(0, boomFlash - dt * 2.8); hemi.intensity = HEMI_BASE + boomFlash * 3.5; hemi.color.setRGB(0.82 + boomFlash * 0.18, 0.86 - boomFlash * 0.2, 0.8 - boomFlash * 0.5); }
+  else if (hemi.intensity !== HEMI_BASE) { hemi.intensity = HEMI_BASE; hemi.color.setHex(0xd2dccd); }
+  for (let i = sparkFx.length - 1; i >= 0; i--) {
+    const s = sparkFx[i]; s.t += dt; const k = s.t / s.life;
+    if (k >= 1) { scene.remove(s.m); if (s.kind !== 'd') s.m.material.dispose(); sparkFx.splice(i, 1); continue; }
+    if (s.kind === 'r') { s.m.scale.setScalar(0.2 + 4.5 * Math.sqrt(k)); s.m.material.opacity = 0.7 * (1 - k); continue; }
+    if (s.kind === 'e') { s.v.y -= 0.15 * dt; s.v.x += (Math.random() - 0.5) * dt; s.v.z += (Math.random() - 0.5) * dt; s.m.position.addScaledVector(s.v, dt); s.m.material.opacity = (1 - k) * (0.5 + 0.5 * Math.random()); continue; }
+    s.v.y -= 9.8 * dt; s.m.position.addScaledVector(s.v, dt);
+    if (s.m.position.y < s.fy + 0.01 && s.v.y < 0) { s.m.position.y = s.fy + 0.01; s.v.y *= -0.35; s.v.x *= 0.6; s.v.z *= 0.6; }
+    if (s.kind === 's') {
+      const sp = s.v.length(); if (sp > 1e-3) s.m.quaternion.setFromUnitVectors(_sz, _ic.copy(s.v).divideScalar(sp));
+      s.m.scale.set(1, 1, 0.4 + sp * 0.12); s.m.material.opacity = 1 - k * k;
+      if (k > 0.5) s.m.material.color.lerp(_sparkRed, dt * 3);
+    } else { s.m.rotation.x += s.av.x * dt; s.m.rotation.y += s.av.y * dt; s.av.multiplyScalar(s.m.position.y < s.fy + 0.05 ? Math.exp(-6 * dt) : 1); if (k > 0.85) s.m.scale.multiplyScalar(1 - dt * 4); }
+  }
+}
+const _sparkRed = new THREE.Color(0xa01800);
+function updateBoomFx(dt) {
+  updateSparks(dt);
+  for (let i = boomFx.length - 1; i >= 0; i--) {
+    const f = boomFx[i]; f.t += dt;
+    const k = f.t / f.life;
+    if (k >= 1) { scene.remove(f.m); f.m.material.dispose(); boomFx.splice(i, 1); continue; }
+    f.m.position.addScaledVector(f.v, dt); f.v.multiplyScalar(Math.exp(-2.5 * dt));
+    f.m.scale.setScalar(f.s * (1 + f.grow * Math.sqrt(k)));
+    f.m.material.opacity = f.op * (1 - k);
+  }
+}
+// lövés látványa (mindenkinél): torkolattűz + nyomjelző csík + szikra a falon
+const tracerMat = new THREE.MeshBasicMaterial({ color: 0xffe8a0, transparent: true, opacity: 0.8, depthWrite: false });
+const tracerGeo = new THREE.CylinderGeometry(0.004, 0.004, 1, 5); tracerGeo.rotateX(Math.PI / 2); tracerGeo.translate(0, 0, -0.5);
+function onItemShot(ev) {
+  const o = V3(ev.o), d = V3(ev.d).normalize(), l = +ev.l || 1;
+  const tr = new THREE.Mesh(tracerGeo, tracerMat.clone()); tr.position.copy(o); tr.scale.set(1, 1, l); tr.quaternion.setFromUnitVectors(_ia.set(0, 0, -1), d); scene.add(tr);
+  boomFx.push({ m: tr, t: 0, life: 0.09, v: new THREE.Vector3(), op: 0.8, grow: 0, s: 1 });
+  const fl = new THREE.Mesh(boomGeo, new THREE.MeshBasicMaterial({ color: 0xffd070, transparent: true, opacity: 0.9, depthWrite: false })); fl.position.copy(o).addScaledVector(d, 0.03); fl.scale.setScalar(0.035); scene.add(fl);
+  boomFx.push({ m: fl, t: 0, life: 0.07, v: new THREE.Vector3(), op: 0.9, grow: 1.5, s: 0.035 });
+  tr.scale.z = l; // (a hossz megmarad, a growt nem használjuk)
+  if (ev.w) {
+    // falba / padlóba csapódik: por és szikra (NEM vér)
+    const hp = o.clone().addScaledVector(d, l - 0.02);
+    for (let k = 0; k < 7; k++) {
+      const spark = k < 3, m = new THREE.Mesh(boomGeo, new THREE.MeshBasicMaterial({ color: spark ? 0xffd080 : 0x8a8478, transparent: true, opacity: spark ? 1 : 0.6, depthWrite: false }));
+      m.position.copy(hp); const s = spark ? 0.008 : 0.02 + Math.random() * 0.02; m.scale.setScalar(s); scene.add(m);
+      const v = d.clone().multiplyScalar(-1.2).add(_ia.set(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).multiplyScalar(spark ? 3 : 0.8));
+      boomFx.push({ m, t: 0, life: spark ? 0.25 : 0.7 + Math.random() * 0.4, v, op: spark ? 1 : 0.6, grow: spark ? 0 : 2.5, s });
+    }
+  }
+  if (!playSound('rev', o, 2.4)) beep(160, 0.25, 0.12, 'sawtooth');
+}
+// távoli játékosok kezében lévő tárgyak
+function remoteItemsUpdate(r) {
+  if (!r.items) r.items = [null, null];
+  const codes = Array.isArray(r.it) && !r.d ? r.it : [0, 0];
+  for (let s = 0; s < 2; s++) {
+    const c = codes[s] | 0, k = c ? ITEM_KEYS[(c % 10) - 1] : null;
+    let m = r.items[s];
+    if (m && (!k || m.userData.k !== k)) { scene.remove(m); m = r.items[s] = null; }
+    if (!k) continue;
+    if (!m) { m = r.items[s] = makeItemMesh(k); scene.add(m); }
+    m.position.copy(s === 0 ? r.l : r.r);
+    const q = Array.isArray(r.iq) && Array.isArray(r.iq[s]) ? r.iq[s] : null;
+    if (q) m.quaternion.set(q[0], q[1], q[2], q[3]).normalize(); else if (s === 0 ? r.lq : r.rq) m.quaternion.copy(s === 0 ? r.lq : r.rq);
+    if (k === 'dynamite') setFuseVis(m, c >= 10 ? FUSE_T * 0.5 : null);
+  }
+  // bal kézen tartott tárgy
+  const hc = r.d ? 0 : r.hs | 0, hk = hc ? ITEM_KEYS[(hc % 10) - 1] : null;
+  if (r.hsMesh && (!hk || r.hsMesh.userData.k !== hk)) { scene.remove(r.hsMesh); r.hsMesh = null; }
+  if (hk && r.lq) { if (!r.hsMesh) { r.hsMesh = makeItemMesh(hk); scene.add(r.hsMesh); } placeHolster({ m: r.hsMesh }, { gq: r.lq, vis: r.l }); if (hk === 'dynamite') setFuseVis(r.hsMesh, hc >= 10 ? FUSE_T * 0.5 : null); }
+  // égő dinamit hangja (kézben / bal kézen)
+  if (!r.dynSnd) r.dynSnd = [null, null, null];
+  const lits = [codes[0] | 0, codes[1] | 0, hc].map(c => c >= 10 && ITEM_KEYS[(c % 10) - 1] === 'dynamite');
+  const pp = [r.l, r.r, r.hsMesh ? r.hsMesh.position : r.l];
+  for (let s = 0; s < 3; s++) {
+    if (lits[s] && !r.dynSnd[s]) r.dynSnd[s] = startFuseSound(pp[s], FUSE_T);
+    else if (!lits[s] && r.dynSnd[s]) { r.dynSnd[s].stop(); r.dynSnd[s] = null; }
+    if (r.dynSnd[s]) r.dynSnd[s].move(pp[s]);
+  }
+}
+function myItemState() {
+  const L = handBySide('left'), R = handBySide('right');
+  const code = h => h.item ? ITEM_KEYS.indexOf(h.item.k) + 1 + (h.item.fuse != null ? 10 : 0) : 0;
+  const qq = h => { if (!h.item) return 0; const q = h.item.m.quaternion; return [r3(q.x), r3(q.y), r3(q.z), r3(q.w)]; };
+  const H = me.holster && !me.holster.drawn ? me.holster : null;
+  const hs = H ? ITEM_KEYS.indexOf(H.k) + 1 + (H.fuse != null ? 10 : 0) : 0;
+  return (L.item || R.item) ? { it: [code(L), code(R)], iq: [qq(L), qq(R)], hs } : { it: 0, iq: 0, hs };
+}
+// PC: X a közelben = felveszi a tárgyat (oszlopról másolat, vagy a földről), G = eldobja
+function deskItemPick() {
+  if (me.dead) return false;
+  const h = itemFree(handBySide('right')) ? handBySide('right') : itemFree(handBySide('left')) ? handBySide('left') : null;
+  if (!h) return false;
+  getHead(_ia);
+  let best = null, bd = 1.9, loose = null;
+  for (const pl of PILLARS) { const d = Math.hypot(pl.p.x - _ia.x, pl.p.z - _ia.z); if (d < bd) { bd = d; best = pl; loose = null; } }
+  for (const L of looseItems) { const d = L.m.position.distanceTo(_ia); if (d < bd + 0.2) { bd = d - 0.2; loose = L; best = null; } }
+  if (best) { giveItem(h, best.k); return true; }
+  if (loose) { pickLoose(h, loose); return true; }
+  return false;
+}
+function deskItemDrop() { for (const h of hands) if (h.item) { placeHeldItem(h, h.item); dropItem(h, true, true); return true; } return false; }
+// ---- (v44) BAL KÉZEN TARTOTT TÁRGY (csak a SAND BOX-ban, a pirulát nem lehet) ----
+//  VR: X = a kézben lévő tárgy a bal kezedre kerül; onnan a jobb kezeddel (MARKOLAT) bármikor kiveheted,
+//      elengedve visszakerül a bal kezedre. Újra X (üres kézzel) = leszedi a bal kezedről.
+//  PC: Y = ugyanez, F = előveszed (a JOBB KLIKKET nyomva kell tartani, különben visszakerül)
+const _hov = new THREE.Vector3();
+function holsterOK() { return !me.dead && inSandArea(getHead(_hov)); }
+function holsterStore(h) {
+  const it = h.item; if (!it || it.k === 'greenpill') return false;
+  if (me.holster && me.holster !== it) holsterRemove();
+  h.item = null; h.busy = false; it.drawn = null; it.tipPrev = null; me.holster = it;
+  haptic(handBySide('left'), 0.6, 60);
+  if (!(it.k === 'dynamite' && playSound('dynBoom', it.m.position, 1.2))) beep(380, 0.06, 0.05, 'square');
+  return true;
+}
+function holsterRemove() {
+  const it = me.holster; if (!it) return;
+  if (it.drawn) { it.drawn.item = null; it.drawn.busy = false; }
+  me.holster = null; it.drawn = null;
+  if (it.snd) { it.snd.stop(); it.snd = null; }
+  scene.remove(it.m);
+  const q = it.m.quaternion;
+  emit({ e: 'itDrop', id: myIdOr() + ':' + (++itemSeq), k: it.k, p: A3(it.m.position), q: [r3(q.x), r3(q.y), r3(q.z), r3(q.w)], v: [0, 0, 0], fz: it.fuse != null ? r3(it.fuse) : -1, am: it.ammo | 0 });
+  beep(260, 0.06, 0.05, 'square');
+}
+function holsterDraw(h) {
+  const it = me.holster; if (!it || it.drawn || !itemFree(h)) return false;
+  h.item = it; it.drawn = h; it.drawT = gameT; it.cool = Math.max(it.cool, 0.15); it.tipPrev = null;
+  h.busy = true; h.touching = false; h.used = true;
+  haptic(h, 0.6, 40);
+  if (!(it.k === 'dynamite' && playSound('dynBoom', h.vis, 1.6))) beep(500, 0.05, 0.04, 'square');
+  return true;
+}
+function holsterButton() {
+  if (!holsterOK()) return false;
+  const h = hands.find(x => x.item && x.item.k !== 'greenpill');
+  if (h) return holsterStore(h);          // (az elővett tárgy is visszakerül)
+  if (me.holster) { holsterRemove(); return true; }
+  return false;
+}
+function placeHolster(it, L) {
+  it.m.quaternion.copy(L.gq).multiply(_iq2.setFromAxisAngle(_YAX, Math.PI));
+  it.m.position.copy(L.vis).add(_ia.set(0, 0.045, 0.07).applyQuaternion(L.gq));
+  it.m.updateMatrixWorld(true);
+}
+function updateHolster(dt) {
+  if (!desk.on && handBySide('left').xDown) holsterButton();
+  const it = me.holster; if (!it) return;
+  const L = handBySide('left');
+  if (!inSandArea(getHead(_hov))) { if (it.drawn) { it.drawn.item = null; it.drawn.busy = false; } if (it.snd) it.snd.stop(); scene.remove(it.m); me.holster = null; return; }
+  if (me.dead || armGone(L)) { holsterRemove(); return; }
+  if (it.drawn) return;
+  placeHolster(it, L);
+  if (it.k === 'dynamite' && it.fuse != null) {
+    it.fuse -= dt; setFuseVis(it.m, it.fuse); if (it.snd) it.snd.move(it.m.position);
+    if (it.fuse <= 0) { me.holster = null; if (it.snd) it.snd.stop(); scene.remove(it.m); emit({ e: 'boom', p: A3(it.m.position) }); }
   }
 }
 
@@ -2446,7 +3193,7 @@ function setForm(k) {
 // ============================================================
 //  NPC-k a SAND BOX-ban (állnak egy helyben, megfoghatók, megölhetők)
 // ============================================================
-const NPC_SPOTS = [[11.0, 12.8], [13.0, 12.8], [15.4, 12.8], [17.6, 12.8]];
+const NPC_SPOTS = [[12.4, 20.5], [15.0, 20.5], [17.6, 20.5], [15.0, 23.6]];
 const NPC_COLORS = [5, 2, 4, 6];
 const npcs = NPC_SPOTS.map(([x, z], i) => ({
   i, id: 'n' + i, home: new THREE.Vector3(x, 0, z), head: new THREE.Vector3(), vel: new THREE.Vector3(),
@@ -2514,7 +3261,7 @@ function updateNPCs(dt) {
     // leütve fekszik, vagy repül (eldobták / meglökték): rongybaba
     const down = n.downUntil > gameT;
     if (!hp && (down || n.flying || (n.flop && n.flop.tilt > 0.02))) {
-      flopAvatar(n.avatar, flopState(n), n.head, npcQuat, down, dt);
+      flopAvatar(n.avatar, flopState(n), n.head, npcQuat, down, dt, n.id, down || n.flying, n.vel);
       bleedFx(n.avatar, dt);
       n.tag.position.copy(n.head); n.tag.position.y += NAME_TAG_UP;
       continue;
@@ -2818,8 +3565,16 @@ function nearestPiece(p) {
 // ============================================================
 //  HARC: karmolás (1-es szörny), lövés (2-es szörny), megfogás, eldobás, széttépés
 // ============================================================
+// (v43) PVP szabály: játékon kívül más játékost csak a SAND BOX piros négyzeteiben (NPC részleg, PVP aréna) lehet bántani
+const inPvpZone = p => inRect(p, SB_NPC, 0.3) || inRect(p, SB_PVP, 0.3);
+const _pvh = new THREE.Vector3();
+function canHurtRemote(r) {
+  if (game.mine) return true;
+  getHead(_pvh);
+  return inPvpZone(_pvh) && inPvpZone(r.h);
+}
 function forEachTarget(cb) {
-  for (const [id, r] of net.remotes) if (r.avatar && !r.d) cb(id, r.avatar, r.m === 0, r);
+  for (const [id, r] of net.remotes) if (r.avatar && !r.d && canHurtRemote(r)) cb(id, r.avatar, r.m === 0, r);
   for (const n of npcs) if (n.alive && n.avatar) cb(n.id, n.avatar, true, n);
 }
 function targetAlive(id) {
@@ -2854,7 +3609,7 @@ function onHit(ev) {
     me.flash = Math.max(me.flash, ev.k === 'p' ? 0.6 : 0.35);
     for (const h of hands) haptic(h, ev.k === 'p' ? 1 : 0.9, ev.k === 'p' ? 200 : 80);
     if (ev.k !== 'p') beep(110, 0.12, 0.07, 'sawtooth');
-    me.dmg += DMG[dmgKey][me.form ? 1 : 0];
+    me.dmg += ev.dm != null ? ev.dm * (me.form ? 0.35 : 1) : DMG[dmgKey][me.form ? 1 : 0];
     if (me.dmg >= 0.999) { if (ev.k === 'p' && ev.v) vel.copy(V3(ev.v)); dieMe(ev.k === 'p' ? 'slam' : ev.k); }
     else if (ev.k === 'p' && ev.v) {
       // nagy ütés: elrepülsz (a kezed elengedi, amibe kapaszkodott)
@@ -2870,7 +3625,7 @@ function onHit(ev) {
     if (ev.k !== 'p') n.avatar.addMark(p, ev.k, ev.s || 0);
     if (ev.k === 's') n.ss++; else n.cs++;
     if (ev.k !== 'p') beep(130, 0.1, 0.05, 'sawtooth');
-    n.dmg = (n.dmg || 0) + DMG[dmgKey][0];
+    n.dmg = (n.dmg || 0) + (ev.dm != null ? ev.dm : DMG[dmgKey][0]);
     if (n.dmg >= 0.999) killNPC(n, ev.k === 'p' ? 'slam' : ev.k, ev.v ? V3(ev.v) : null);
     return;
   }
@@ -2990,7 +3745,7 @@ function onLimb(ev) {
   if (pc) {
     const g = goreEntry(pc, new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.8, (Math.random() - 0.5) * 0.6));
     g.bleed = 9 + Math.random() * 3;
-    if (mine) { const h = handBySide(ev.hs); if (h && h.active && !h.piece) grabPiece(h, g); }
+    if (mine && !ev.nog) { const h = handBySide(ev.hs); if (h && h.active && !h.piece && !h.item) grabPiece(h, g); }
     // nagy vérsugár a sebből
     av.stumpInfo(ev.part, _sp, _sd);
     bloodJet(_sp, _sd, 90, 3.6, 0.35);
@@ -3094,6 +3849,7 @@ function onKO(ev) {
   if (!canKO(ev.to, m)) return;                    // még fekszik / nemrég kelt fel
   const t = +ev.t || KO_PLAYER_T;
   s.down = gameT + t; s.imm[m] = gameT + t + (m ? KO_MONSTER_CD : 1.5);
+  s.v = Array.isArray(ev.v) ? ev.v : null; s.vt = gameT;
   if (targetHeadPos(ev.to, _v1)) playSound('hit', _v1, 1.4);
   const npc = npcById(ev.to);
   if (npc && npc.alive) { npc.downUntil = gameT + t; npc.thrower = null; npc.flying = true; if (ev.v) npc.vel.add(V3(ev.v)); npc.vel.y += 1.2; }
@@ -3122,7 +3878,7 @@ function updateKO(dt) {
 const _fq = new THREE.Quaternion(), _fax = new THREE.Vector3(), _fp = new THREE.Vector3(), _fb = new THREE.Vector3();
 const _ft = new THREE.Vector3(), _fy = new THREE.Quaternion(), _fs = new THREE.Vector3(), _fo = new THREE.Vector3(), _fc = new THREE.Vector3(), _fv = new THREE.Vector3();
 const _YAX = new THREE.Vector3(0, 1, 0);
-function collidersAt(p) { return inMapArea(p) ? mapColliders : lobbyColliders; }
+function collidersAt(p) { const m = mapAt(p); return m ? m.colliders : lobbyColliders; }
 function floorBelow(p) {
   let y = -Infinity;
   for (const b of collidersAt(p)) if (p.x >= b.min.x && p.x <= b.max.x && p.z >= b.min.z && p.z <= b.max.z && b.max.y <= p.y + 0.05 && b.max.y > y) y = b.max.y;
@@ -3140,52 +3896,180 @@ function lowestVertex(av, st) {
   for (let i = 0; i < pos.count; i += 7) { m.getVertexPosition(i, _lv); _lv.applyMatrix4(m.matrixWorld); if (_lv.y < y) y = _lv.y; }
   return y;
 }
-function flopAvatar(av, st, headPos, headQ, lying, dt) {
-  // csak az irány (yaw) számít a fejből
-  _fax.set(0, 0, -1).applyQuaternion(headQ); _fy.setFromAxisAngle(_YAX, Math.atan2(-_fax.x, -_fax.z));
-  if (!st.hl) { st.hl = headPos.clone(); st.hr = headPos.clone(); st.hl.y -= 0.6; st.hr.y -= 0.6; }
-  for (const sd of [-1, 1]) {
-    const p = sd < 0 ? st.hl : st.hr, v = sd < 0 ? st.vl : st.vr;
-    _ft.set(sd * 0.3, -0.7, 0.06).applyQuaternion(_fy).add(headPos);
-    v.y -= 5 * dt;
-    v.addScaledVector(_fs.subVectors(_ft, p), 60 * dt);
-    v.multiplyScalar(Math.exp(-3 * dt));
-    p.addScaledVector(v, dt);
-    if (p.distanceTo(_ft) > 0.42) p.sub(_ft).setLength(0.42).add(_ft);
+// ---- RONGYBABA (mint Garry's Mod-ban): a test 10 pontból áll (medence, mellkas, has, fej, vállak, könyökök, kezek),
+//  merev rudakkal összekötve. Gravitáció, ütközés a falakkal / padlóval / tárgyakkal, súrlódás, kis pattanás.
+//  Eldobva / leütve / meglökve teljesen ernyedt, pörög, a végtagok csapkodnak; utána a test felkel.
+//  (A játék logikája – hol van a test – nem változik: a rongybaba a test valódi helyét követi egy rugóval.)
+const RAG_R = [0.15, 0.17, 0.14, 0.08, 0.06, 0.07, 0.08, 0.06, 0.07, 0.12];   // 0 medence, 1 mellkas, 2 fej, 3-5 bal váll/könyök/kéz, 6-8 jobb, 9 has
+const RAG_TORSO = [0, 1, 3, 6, 9];
+const RAG_SUB = 3, RAG_IT = 6, RAG_GETUP = 0.7;
+const _rgv = new THREE.Vector3(), _rgw = new THREE.Vector3(), _rgc = new THREE.Vector3(), _rgt = new THREE.Vector3(), _rgn = new THREE.Vector3();
+const _rgm = new THREE.Matrix4(), _rgq = new THREE.Quaternion(), _rgq2 = new THREE.Quaternion(), _rgX = new THREE.Vector3(), _rgY = new THREE.Vector3(), _rgZ = new THREE.Vector3();
+const _rgBox = [];
+function ragBasis(P, out) {
+  // a törzs iránya: fel = medence -> mellkas, jobbra = bal váll -> jobb váll
+  _rgY.subVectors(P[1], P[0]).normalize();
+  _rgX.subVectors(P[6], P[3]); _rgX.addScaledVector(_rgY, -_rgX.dot(_rgY));
+  if (_rgX.lengthSq() < 1e-8) _rgX.set(1, 0, 0); _rgX.normalize();
+  _rgZ.crossVectors(_rgX, _rgY);
+  _rgm.makeBasis(_rgX, _rgY, _rgZ); return out.setFromRotationMatrix(_rgm);
+}
+function ragMake(av, st, headPos, hint, lying, vel0 = null) {
+  const R = av.ragRest();
+  const L = [R.bottom.clone().add(_rgv.set(0, 0.1, 0)), R.chest.clone(), R.head.clone(), R.shL.clone(), R.elL.clone(), R.haL.clone(), R.shR.clone(), R.elR.clone(), R.haR.clone(),
+    R.bottom.clone().lerp(R.chest, 0.5).add(_rgv.set(0, 0, -0.14))];
+  const rg = { L, p: [], o: [], cons: [], qRestInv: new THREE.Quaternion(), touch: new Array(10).fill(false), tn: new Float32Array(30), age: 0 };
+  ragBasis(L, rg.qRestInv); rg.qRestInv.invert();
+  // a mostani póz (az avatar gyökere) szerint a világba
+  av.root.updateMatrixWorld(true);
+  for (let i = 0; i < 10; i++) { const w = L[i].clone().applyQuaternion(av.root.quaternion).add(av.root.position); rg.p.push(w); rg.o.push(w.clone()); }
+  const link = (a, b, k = 1, min = false) => rg.cons.push([a, b, L[a].distanceTo(L[b]), k, min]);
+  for (let i = 0; i < RAG_TORSO.length; i++) for (let j = i + 1; j < RAG_TORSO.length; j++) link(RAG_TORSO[i], RAG_TORSO[j]);
+  link(2, 1, 1); link(2, 3, 0.55); link(2, 6, 0.55); link(2, 9, 0.3);                // fej (kicsit hajlik a nyak)
+  link(3, 4); link(4, 5); link(6, 7); link(7, 8);                                    // karok
+  rg.cons.push([3, 5, L[3].distanceTo(L[5]) * 0.45, 1, true], [6, 8, L[6].distanceTo(L[8]) * 0.45, 1, true]);   // a kar nem hajlik át önmagán
+  rg.cons.push([5, 0, 0.18, 1, true], [8, 0, 0.18, 1, true], [5, 1, 0.16, 1, true], [8, 1, 0.16, 1, true], [2, 0, L[2].distanceTo(L[0]) * 0.75, 1, true]);
+  // kezdő sebesség: a test mozgása + az ütés (a fej jobban, a medence kevésbé -> felborul, pörög)
+  const h = 1 / 60 / RAG_SUB;
+  const v0 = (vel0 || st.hv || _rgv.set(0, 0, 0)).clone();
+  // dobásnál (ütés nélkül) pörög: a fej a repülés irányába, a medence visszafelé kap egy kis plusz sebességet
+  const sp0 = v0.length(), spin = !hint && sp0 > 1 ? _rgw.copy(v0).setY(0).normalize().multiplyScalar(Math.min(3, sp0 * 0.45) * (Math.random() < 0.3 ? -1 : 1)) : null;
+  if (v0.length() > 12) v0.setLength(12);
+  const hit = hint ? hint.clone() : null;
+  for (let i = 0; i < 10; i++) {
+    const v = v0.clone();
+    if (hit) v.addScaledVector(hit, i === 2 ? 1.0 : i === 1 ? 0.75 : i === 0 ? 0.15 : 0.5);
+    else if (spin) v.addScaledVector(spin, i === 2 ? 1 : i === 1 ? 0.6 : i === 0 ? -0.6 : 0.2);
+    else if (lying && i === 2) v.add(_rgt.set(0, 0, 0.9).applyQuaternion(av.root.quaternion));   // ütés irány nélkül: hanyatt rogy
+    v.x += (Math.random() - 0.5) * 0.4; v.z += (Math.random() - 0.5) * 0.4;           // egy kis véletlen (nem mindig ugyanúgy esik)
+    rg.o[i].addScaledVector(v, -h);
   }
-  // eldőlés (gyorsulva esik, a földön kicsit visszapattan), felkeléskor visszaáll
-  if (lying) {
-    st.tv += 11 * dt; st.tilt += st.tv * dt;
-    if (st.tilt >= Math.PI / 2) { st.tilt = Math.PI / 2; st.tv = st.tv > 2 ? -st.tv * 0.2 : 0; }
-  } else { st.tv = 0; st.tilt += (0 - st.tilt) * (1 - Math.exp(-5 * dt)); }
-  av.update(headPos, _fy, { p: st.hl, q: null, f: [0.15, 0.25, 0.25] }, { p: st.hr, q: null, f: [0.15, 0.25, 0.25] }, dt);
-  if (st.tilt > 0.005) {
-    av.bottomPos(_fb);
-    _fax.set(1, 0, 0).applyQuaternion(_fy);
-    _fq.setFromAxisAngle(_fax, -st.tilt);   // hanyatt
-    _fp.subVectors(av.root.position, _fb).applyQuaternion(_fq);
-    av.root.position.copy(_fb).add(_fp);
-    av.root.quaternion.premultiply(_fq);
-    av.root.updateMatrixWorld(true);
-    // padló: fekve pont rajta fekszik, dőlés közben nem megy bele
-    const fy = floorBelow(_fc.copy(headPos).setY(Math.max(headPos.y, _fb.y + 0.3)));
-    let minY = Infinity; for (const sp of av.bodySpheres()) minY = Math.min(minY, sp.c.y - sp.r);
-    // a modell legalsó pontja (karmok, tüskék, karok) fél mp-enként mérve, a gömbökhöz képest
-    st.vt = (st.vt || 0) - dt;
-    if (st.vt <= 0) { st.vt = 0.4; st.vOff = Math.max(0, minY - lowestVertex(av, st)); }
-    minY -= st.vOff || 0;
-    if (minY < fy || (lying && st.tilt > 1.4)) { av.root.position.y += fy + 0.01 - minY; av.root.updateMatrixWorld(true); }
-    // fal: kitoljuk belőle
-    const list = collidersAt(headPos); _fo.set(0, 0, 0);
-    for (const sp of av.bodySpheres()) {
-      for (const b of list) {
-        _fc.set(Math.max(b.min.x, Math.min(sp.c.x, b.max.x)), Math.max(b.min.y, Math.min(sp.c.y, b.max.y)), Math.max(b.min.z, Math.min(sp.c.z, b.max.z)));
-        _fv.subVectors(sp.c, _fc); _fv.y = 0; const d = _fv.length();
-        if (d > 1e-6 && d < sp.r * 0.9 && Math.abs(sp.c.y - _fc.y) < 0.01) { _fv.multiplyScalar((sp.r * 0.9 - d) / d); if (_fv.lengthSq() > _fo.lengthSq()) _fo.copy(_fv); }
+  st.rag = rg;
+}
+function ragStep(rg, dt, target, yFollow) {
+  const h = Math.max(1e-3, Math.min(dt, 1 / 30)) / RAG_SUB, h2 = h * h, P = rg.p, O = rg.o;
+  // a közeli ütközők (egyszer képkockánként)
+  _rgc.set(0, 0, 0); for (const i of RAG_TORSO) _rgc.add(P[i]); _rgc.divideScalar(RAG_TORSO.length);
+  // ha nagyon elszakadt a valódi helyétől (teleport, újraéledés): odaugrik
+  if (target && _rgt.subVectors(target, _rgc).setY(yFollow ? _rgt.y : 0).length() > 2.5) { for (let i = 0; i < 10; i++) { P[i].add(_rgt); O[i].add(_rgt); } _rgc.add(_rgt); }
+  _rgBox.length = 0;
+  for (const b of collidersAt(_rgc)) {
+    if (b.max.x < _rgc.x - 2.2 || b.min.x > _rgc.x + 2.2 || b.max.y < _rgc.y - 2.2 || b.min.y > _rgc.y + 2.2 || b.max.z < _rgc.z - 2.2 || b.min.z > _rgc.z + 2.2) continue;
+    _rgBox.push(b);
+  }
+  for (let s = 0; s < RAG_SUB; s++) {
+    // a test valódi helyét követő rugó (csak a tömegközéppontot húzza, a forgást nem)
+    let ax = 0, ay = -GRAVITY, az = 0;
+    if (target) {
+      _rgc.set(0, 0, 0); _rgw.set(0, 0, 0);
+      for (const i of RAG_TORSO) { _rgc.add(P[i]); _rgw.add(_rgv.subVectors(P[i], O[i])); }
+      _rgc.divideScalar(RAG_TORSO.length); _rgw.divideScalar(RAG_TORSO.length * h);
+      ax = 28 * (target.x - _rgc.x) - 7 * _rgw.x; az = 28 * (target.z - _rgc.z) - 7 * _rgw.z;
+      if (yFollow && target.y > _rgc.y) ay += 28 * (target.y - _rgc.y) - 7 * Math.max(0, _rgw.y);
+    }
+    for (let i = 0; i < 10; i++) {
+      const p = P[i], o = O[i];
+      _rgv.subVectors(p, o).multiplyScalar(0.998);      // légellenállás
+      o.copy(p);
+      p.add(_rgv); p.x += ax * h2; p.y += ay * h2; p.z += az * h2;
+      rg.touch[i] = false;
+    }
+    for (let it = 0; it < RAG_IT; it++) {
+      // merev rudak
+      for (const c of rg.cons) {
+        const a = P[c[0]], b = P[c[1]];
+        _rgv.subVectors(b, a); const d = _rgv.length(); if (d < 1e-6) continue;
+        if (c[4] && d >= c[2]) continue;                  // "legalább ennyi" távolság
+        const k = (d - c[2]) / d * 0.5 * c[3];
+        a.addScaledVector(_rgv, k); b.addScaledVector(_rgv, -k);
+      }
+      // ütközés: gömb a dobozokkal (fal, padló, tárgyak)
+      for (let i = 0; i < 10; i++) {
+        const p = P[i], r = RAG_R[i];
+        for (const bx of _rgBox) {
+          _rgn.set(Math.max(bx.min.x, Math.min(p.x, bx.max.x)), Math.max(bx.min.y, Math.min(p.y, bx.max.y)), Math.max(bx.min.z, Math.min(p.z, bx.max.z)));
+          _rgn.subVectors(p, _rgn); let d = _rgn.length();
+          if (d >= r) continue;
+          if (d < 1e-6) {                                  // a közepe bent van: a legközelebbi oldalon ki (padlónál felfelé)
+            if (bx.max.y - p.y < 0.4) { _rgn.set(0, 1, 0); d = -(bx.max.y - p.y); }
+            else { let best = Infinity; for (const a of AX) { const lo = p[a] - bx.min[a], hi = bx.max[a] - p[a]; if (lo < best) { best = lo; _rgn.set(0, 0, 0); _rgn[a] = -1; d = -lo; } if (hi < best) { best = hi; _rgn.set(0, 0, 0); _rgn[a] = 1; d = -hi; } } }
+          } else _rgn.divideScalar(d);
+          p.addScaledVector(_rgn, r - d);
+          if (!rg.touch[i] || _rgn.y > rg.tn[i * 3 + 1]) { rg.touch[i] = true; (rg.tn || (rg.tn = new Float32Array(30))).set([_rgn.x, _rgn.y, _rgn.z], i * 3); }
+        }
       }
     }
-    if (_fo.lengthSq() > 0) { av.root.position.add(_fo); av.root.updateMatrixWorld(true); }
+    // súrlódás + kis pattanás az érintkező pontokon
+    for (let i = 0; i < 10; i++) {
+      if (!rg.touch[i]) continue;
+      const p = P[i], o = O[i], tn = rg.tn;
+      _rgn.set(tn[i * 3], tn[i * 3 + 1], tn[i * 3 + 2]);
+      _rgv.subVectors(p, o); const vn = _rgv.dot(_rgn);
+      _rgw.copy(_rgn).multiplyScalar(vn);                   // a felületre merőleges rész
+      _rgv.sub(_rgw).multiplyScalar(0.82);                   // csúszás a felületen: súrlódás
+      if (vn < 0) _rgw.multiplyScalar(-0.25);                // pattanás
+      o.copy(p).sub(_rgv.add(_rgw));
+    }
   }
+  rg.age += dt;
+}
+// az avatar beállítása a rongybaba pontjaiból (blend: 0 = rongybaba, 1 = álló póz)
+const _rgPel = new THREE.Vector3(), _rgHead = new THREE.Vector3(), _rgLh = new THREE.Vector3(), _rgRh = new THREE.Vector3(), _rgPos = new THREE.Vector3(), _rgLe = new THREE.Vector3(), _rgRe = new THREE.Vector3();
+function ragApply(av, rg, blend, upQ, upPel, upHead, upL, upR) {
+  ragBasis(rg.p, _rgq).multiply(rg.qRestInv);
+  _rgPel.copy(rg.p[0]); _rgHead.copy(rg.p[2]); _rgLh.copy(rg.p[5]); _rgRh.copy(rg.p[8]); _rgLe.copy(rg.p[4]); _rgRe.copy(rg.p[7]);
+  if (blend > 0) {
+    _rgq.slerp(upQ, blend); _rgPel.lerp(upPel, blend); _rgHead.lerp(upHead, blend);
+    _rgLh.lerp(upL, blend); _rgRh.lerp(upR, blend);
+  }
+  _rgPos.copy(rg.L[0]).applyQuaternion(_rgq); _rgPos.subVectors(_rgPel, _rgPos);
+  av.ragPose(_rgq, _rgPos, _rgHead, _rgLh, _rgRh, undefined, blend > 0.5 ? null : _rgLe, blend > 0.5 ? null : _rgRe);
+  av.root.updateMatrixWorld(true);
+}
+const _upQ = new THREE.Quaternion(), _upPel = new THREE.Vector3(), _upHead = new THREE.Vector3(), _upL = new THREE.Vector3(), _upR = new THREE.Vector3(), _ragTgt = new THREE.Vector3();
+// limp: most ernyedt (leütve / repül); lying: leütve fekszik
+function flopAvatar(av, st, headPos, headQ, lying, dt, id = null, limp = lying, vel = null) {
+  _fax.set(0, 0, -1).applyQuaternion(headQ); _fy.setFromAxisAngle(_YAX, Math.atan2(-_fax.x, -_fax.z));
+  // a valódi fej sebessége (simítva)
+  if (!st.lh) { st.lh = headPos.clone(); st.hv = new THREE.Vector3(); }
+  if (dt > 1e-4) { _fv.subVectors(headPos, st.lh).divideScalar(dt); if (_fv.lengthSq() < 400) st.hv.lerp(_fv, 1 - Math.exp(-12 * dt)); }
+  st.lh.copy(headPos);
+  // repülés / ütés után még kicsit ernyedten fekve marad, csak utána kel fel
+  if (limp) st.limpHold = 1.1; else if ((st.limpHold || 0) > 0 && st.rag) { st.limpHold -= dt; limp = true; }
+  if (!av.ragRest) { av.update(headPos, _fy, null, null, dt); st.tilt = limp ? 1 : 0; return; }
+  if (limp) {
+    if (!st.rag) {
+      let hint = null;
+      const ks = id != null ? koState.get(id) : null;
+      if (ks && ks.v && gameT - (ks.vt || 0) < 1.5) hint = new THREE.Vector3(+ks.v[0] || 0, +ks.v[1] || 0, +ks.v[2] || 0);
+      av.update(headPos, _fy, null, null, dt);                     // a mostani helyéről indul
+      ragMake(av, st, headPos, hint, lying, vel); st.kvt = ks ? ks.vt : 0;
+    } else {
+      // már fekszik / repül, és újra megütik: újabb lökés
+      const ks = id != null ? koState.get(id) : null;
+      if (ks && ks.v && ks.vt !== st.kvt && gameT - ks.vt < 0.5) { st.kvt = ks.vt; const hh = 1 / 60 / RAG_SUB; for (let i = 0; i < 10; i++) st.rag.o[i].addScaledVector(_rgv.set(+ks.v[0] || 0, +ks.v[1] || 0, +ks.v[2] || 0), -hh * (i === 2 ? 1 : 0.6)); }
+    }
+    st.getup = 0; st.tilt = 1;
+  } else if (st.rag) {
+    st.getup = (st.getup || 0) + dt / RAG_GETUP; st.tilt = Math.max(0.03, 1 - st.getup);
+  } else { st.tilt = 0; av.update(headPos, _fy, null, null, dt); return; }
+  const rg = st.rag;
+  // a rugó célpontja: a test valódi helye (a fej alatt kb. a törzs közepe)
+  _ragTgt.copy(headPos); _ragTgt.y -= 0.45;
+  const yFollow = !lying || (_ragTgt.y - rg.p[0].y > 1.2);
+  ragStep(rg, dt, _ragTgt, yFollow);
+  if (rg.p.some(q => !isFinite(q.x + q.y + q.z))) { st.rag = null; st.tilt = 0; av.update(headPos, _fy, null, null, dt); return; }   // (biztonság)
+  let blend = 0;
+  if (!limp) {
+    const k = Math.min(1, st.getup); blend = k * k * (3 - 2 * k);
+    // az álló póz (ahová felkel)
+    _upL.set(-0.3, -0.7, 0.06).applyQuaternion(_fy).add(headPos); _upR.set(0.3, -0.7, 0.06).applyQuaternion(_fy).add(headPos);
+    av.update(headPos, _fy, { p: _upL, q: null, f: [0.15, 0.25, 0.25] }, { p: _upR, q: null, f: [0.15, 0.25, 0.25] }, dt);
+    _upQ.copy(av.root.quaternion); _upPel.copy(rg.L[0]).applyQuaternion(_upQ).add(av.root.position);
+    _upHead.copy(rg.L[2]).applyQuaternion(_upQ).add(av.root.position);
+    if (st.getup >= 1) { st.rag = null; st.tilt = 0; return; }
+  }
+  ragApply(av, rg, blend, _upQ, _upPel, _upHead, _upL, _upR);
 }
 // a fekvő test: a karakter a törzse alja körül hanyatt dől és a földön fekszik
 const _layQ = new THREE.Quaternion(), _layAx = new THREE.Vector3(), _layP = new THREE.Vector3(), _layB = new THREE.Vector3();
@@ -3232,12 +4116,12 @@ function updateStrikes(dt) {
       // majom: ököllel (valamelyik ujj lenyomva) fejbe vágja a szörnyet -> 7 mp-ig ájult (nem hal meg)
       let hit = null;
       for (const [id, r] of net.remotes) {
-        if (r.d || r.m === 0 || !r.avatar || r.k || !canKO(id, 1)) continue;
+        if (r.d || r.m === 0 || !r.avatar || r.k || !canKO(id, 1) || !canHurtRemote(r)) continue;
         const hs = r.avatar.bodySpheres()[0]; if (!hs || r.avatar.missing & 1) continue;
         const tp = handTouches(h, hs.c, hs.r + 0.03);
         if (tp && tp.y > hs.c.y - hs.r * 0.5) { hit = id; break; }   // csak a fejet (nem a vállat / mellkast)
       }
-      if (hit) { emit({ e: 'ko', to: hit, t: KO_MONSTER_T, m: 1 }); h.strikeCool = 0.8; haptic(h, 1, 120); }
+      if (hit) { _v1.copy(h.wvel).setY(0); if (_v1.lengthSq() < 1e-4) _v1.set(0, 0, -1).applyQuaternion(camera.quaternion).setY(0); _v1.normalize().multiplyScalar(1.8); emit({ e: 'ko', to: hit, t: KO_MONSTER_T, m: 1, v: A3(_v1) }); h.strikeCool = 0.8; haptic(h, 1, 120); }
     }
   }
 }
@@ -3292,7 +4176,7 @@ const deathFx = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 12), new THREE
 deathFx.renderOrder = 999; deathFx.visible = false; camera.add(deathFx);
 const deathText = makeNameTag('MEGHALTÁL');
 deathText.material.depthTest = false; deathText.renderOrder = 1000; deathText.position.set(0, 0.02, -0.3); deathText.scale.set(0.2, 0.05, 1); deathText.visible = false; camera.add(deathText);
-const inSandArea = p => p.x > 8.2 && p.x < 20.4 && p.z > 3.2 && p.z < 15.5;
+const inSandArea = p => p.x > SB.x0 && p.x < SB.x1 + 0.2 && p.z > 3.2 && p.z < SB.z1 + 0.2;
 function dieMe(cause) {
   if (me.dead) return;
   me.dead = true; me.deadT = DEAD_TIME;
@@ -3365,7 +4249,7 @@ const ANTE_SPAWN = new THREE.Vector3(10.8, 0.3, -1.9), ANTE_YAW = Math.PI;    //
 const inRRArea = p => Math.abs(p.x - RR.x) < RR.W / 2 + 0.5 && Math.abs(p.z - RR.z) < RR.W / 2 + 0.5 && p.y < RR.H + 2;
 const inGLArea = p => p.x > GL.x0 && p.x < GL.x1 && p.z > GL.z0 && p.z < GL.z1 && p.y < 8;
 const MODE_VOTE_T = 25, MAP_VOTE_T = 15, END_SHOW_T = 6, HIDE_T = 15, PVP_T = 15 * 60, HS_T = 3 * 60, PVP_HP = 4;
-const MAPS = [{ name: MAP1.name, data: MAP1 }];
+const MAPS = [{ name: MAP1.name, data: MAP1 }, { name: 'ISKOLA' }];
 
 // --- a játék pálya (messze a lobbytól) ---
 const MAP_ORIGIN = new THREE.Vector3(100, 0, -30);
@@ -3377,9 +4261,20 @@ const MAP1_RAMPS = [
 const gm = buildGameMap(MAP1, { origin: MAP_ORIGIN, S: 0.6, ramps: MAP1_RAMPS });
 scene.add(gm.group);
 const mapColliders = gm.colliders;
-const inMapArea = p => gm.bounds.containsPoint(p);
-const LOBBY_FOG = { c: new THREE.Color(0x1a1f1b), n: 11, f: 26 }, MAP_FOG = { c: new THREE.Color(0x050605), n: 3.5, f: 17 };
-function mapSpawn(i) { const s = gm.spawns[((i % gm.spawns.length) + gm.spawns.length) % gm.spawns.length]; return s.clone().add(new THREE.Vector3(0, 0.3, 0)); }
+const LOBBY_FOG = { c: new THREE.Color(0x121612), n: 9, f: 24 }, MAP_FOG = { c: new THREE.Color(0x050605), n: 3.5, f: 17 };
+gm.fog = MAP_FOG;
+// --- 2. pálya: ISKOLA (a LABOR pályától délre, messze a lobbytól) ---
+const SCHOOL_ORIGIN = new THREE.Vector3(100, 0, 90);
+const gm2 = buildSchoolMap({ origin: SCHOOL_ORIGIN });
+scene.add(gm2.group); gm2.group.visible = false;
+const GMS = [gm, gm2];
+const mapAt = p => { for (const m of GMS) if (m.bounds.containsPoint(p)) return m; return null; };
+const inMapArea = p => !!mapAt(p);
+const curGM = () => GMS[game.map] || gm;
+function mapSpawn(i, seeker = false) {
+  const m = curGM(), L = seeker && m.seekSpawns && m.seekSpawns.length ? m.seekSpawns : m.spawns;
+  const s = L[((i % L.length) + L.length) % L.length]; return s.clone().add(new THREE.Vector3(0, 0.3, 0));
+}
 
 // --- átdobó ajtók ---
 const portals = [];
@@ -3489,13 +4384,13 @@ function buildGameLobby() {
   board.position.set(GL.x1 - 0.02, 2.55, cz); board.lookAt(board.position.clone().add(V(-1, 0, 0))); scene.add(board);
   // (a kijelző 4.2 m széles, 1024 px: a dobozok közepe alá kerülnek a gombok, a felirat a gomb fölött)
   const bz = px => cz + (px / BOARD_W - 0.5) * 4.2;
-  modeBtns.push(makeButton(V(GL.x1 - 0.01, 1.05, bz(179)), V(-1, 0, 0), 'PVP', () => emit({ e: 'vote', k: 'pvp' }), 0xff3a2a));
-  modeBtns.push(makeButton(V(GL.x1 - 0.01, 1.05, bz(512)), V(-1, 0, 0), 'BÚJÓCSKA', () => emit({ e: 'vote', k: 'hs' }), 0x2a8cff));
-  modeBtns.push(makeButton(V(GL.x1 - 0.01, 1.05, bz(845)), V(-1, 0, 0), 'OROSZ RULETT', () => emit({ e: 'vote', k: 'rr' }), 0x2ecc40));
-  MAPS.forEach((mp, i) => mapBtns.push(makeButton(V(GL.x1 - 0.01, 1.05, bz(512 + (i - (MAPS.length - 1) / 2) * 480)), V(-1, 0, 0), mp.name, () => emit({ e: 'vote', k: 'm' + i }), 0xffb43d)));
+  modeBtns.push(makeButton(V(GL.x1 - 0.01, 1.05, bz(179)), V(-1, 0, 0), null, () => emit({ e: 'vote', k: 'pvp' }), 0xff3a2a));
+  modeBtns.push(makeButton(V(GL.x1 - 0.01, 1.05, bz(512)), V(-1, 0, 0), null, () => emit({ e: 'vote', k: 'hs' }), 0x2a8cff));
+  modeBtns.push(makeButton(V(GL.x1 - 0.01, 1.05, bz(845)), V(-1, 0, 0), null, () => emit({ e: 'vote', k: 'rr' }), 0x2ecc40));
+  MAPS.forEach((mp, i) => mapBtns.push(makeButton(V(GL.x1 - 0.01, 1.05, bz(512 + (i - (MAPS.length - 1) / 2) * 480)), V(-1, 0, 0), null, () => emit({ e: 'vote', k: 'm' + i }), 0xffb43d)));
   // orosz rulett al-mód: RANDOM (a revolver véletlenül választ) / KŐ PAPÍR OLLÓ (párbaj a revolverért)
-  subBtns.push(makeButton(V(GL.x1 - 0.01, 1.05, bz(272)), V(-1, 0, 0), 'RANDOM', () => emit({ e: 'vote', k: 's0' }), 0x2ecc40));
-  subBtns.push(makeButton(V(GL.x1 - 0.01, 1.05, bz(752)), V(-1, 0, 0), 'KŐ PAPÍR OLLÓ', () => emit({ e: 'vote', k: 's1' }), 0xb84dff));
+  subBtns.push(makeButton(V(GL.x1 - 0.01, 1.05, bz(272)), V(-1, 0, 0), null, () => emit({ e: 'vote', k: 's0' }), 0x2ecc40));
+  subBtns.push(makeButton(V(GL.x1 - 0.01, 1.05, bz(752)), V(-1, 0, 0), null, () => emit({ e: 'vote', k: 's1' }), 0xb84dff));
 }
 
 // --- játék állapot (mindenkinél ugyanaz; a host dönt) ---
@@ -3563,9 +4458,9 @@ function updateGameAuth(dt) {
         for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
         // bújócska: egy ember lesz a szörny (véletlen szörny); mindenki véletlen helyre kerül
         const nSeek = game.mode === 'hs' ? 1 : 0;
-        const pool = gm.spawns.map((_, k) => k); for (let k = pool.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [pool[k], pool[j]] = [pool[j], pool[k]]; }
+        const pool = GMS[best].spawns.map((_, k) => k); for (let k = pool.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [pool[k], pool[j]] = [pool[j], pool[k]]; }
         const sp = ids.map((_, k) => pool[k % pool.length]);
-        const ch = game.mode === 'pvp' ? sp.map((k, n) => A3(chestSpotNear(gm.spawns[k], n * 3 + 1))) : [];
+        const ch = game.mode === 'pvp' ? sp.map((k, n) => A3(chestSpotNear(GMS[best].spawns[k], n * 3 + 1, GMS[best].colliders))) : [];
         emit({ e: 'gstart', mode: game.mode, map: best, players: ids, seekers: ids.slice(0, nSeek), sf: ids.slice(0, nSeek).map(() => 1 + Math.floor(Math.random() * 3)), sp, ch, dur: game.mode === 'hs' ? HS_T : PVP_T });
       }
     }
@@ -3611,7 +4506,7 @@ function onGameEvent(ev) {
         game.mine = true; game.hp = PVP_HP; game.hitCool = {};
         const seeker = game.seekers.includes(myIdOr());
         game.hideT = game.mode === 'hs' ? HIDE_T : 0;
-        teleportTo(mapSpawn(ev.sp ? ev.sp[i] : i * 7), Math.random() * 6.28);
+        teleportTo(mapSpawn(seeker ? game.seekers.indexOf(myIdOr()) : (ev.sp ? ev.sp[i] : i * 7), seeker), Math.random() * 6.28);
         setForm(seeker ? ((ev.sf && ev.sf[game.seekers.indexOf(myIdOr())]) || 1) : 0);
         game.frozenAt = seeker && game.hideT > 0 ? rig.position.clone() : null;
       }
@@ -3728,39 +4623,119 @@ function buildRRRoom() {
   rr.mesh = makeRevolver(); rr.mesh.visible = false; scene.add(rr.mesh);
 }
 function makeRevolver() {
-  const g = new THREE.Group();
-  const metal = new THREE.MeshPhongMaterial({ color: 0x17191c, shininess: 110, specular: 0x8890a0 });
-  const dark = new THREE.MeshPhongMaterial({ color: 0x07080a, shininess: 40, specular: 0x333840 });
-  const ivory = new THREE.MeshPhongMaterial({ color: 0xf1efe8, shininess: 70, specular: 0x999999 });
-  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
-  // (a cső előre (-Z) mutat, fent (+Y) a cső, lent a markolat; az origó a markolat közepe, itt fogja a kéz)
-  const BY = 0.062;                                                                                // a cső tengelyének magassága
-  // markolat: fehér, kicsit hátra dől, lekerekített alja, sötét érem az oldalán
-  const grip = add(new THREE.BoxGeometry(0.03, 0.1, 0.042), ivory, 0, -0.002, 0.012, -0.32);
-  add(new THREE.CylinderGeometry(0.015, 0.015, 0.03, 12), ivory, 0, -0.05, 0.03, 0, 0, Math.PI / 2).scale.set(1, 1, 1.35);
-  for (const sx of [-1, 1]) add(new THREE.CylinderGeometry(0.007, 0.007, 0.004, 12), dark, sx * 0.0155, 0.012, 0.006, 0, 0, Math.PI / 2);
-  add(new THREE.BoxGeometry(0.032, 0.014, 0.044), metal, 0, 0.046, -0.002, -0.32);                  // a markolat teteje (fém)
-  // váz + dob
-  add(new THREE.BoxGeometry(0.028, 0.05, 0.07), metal, 0, BY - 0.01, -0.03);
-  add(new THREE.CylinderGeometry(0.0215, 0.0215, 0.046, 12), metal, 0, BY - 0.004, -0.043, Math.PI / 2);
-  for (let k = 0; k < 6; k++) { const an = k / 6 * Math.PI * 2 + Math.PI / 6; add(new THREE.BoxGeometry(0.006, 0.006, 0.036), dark, Math.cos(an) * 0.02, BY - 0.004 + Math.sin(an) * 0.02, -0.043); }  // hornyok
-  // hosszú cső + alatta teli hosszú tok + fölötte szellőzőborda, elöl irányzék
-  add(new THREE.CylinderGeometry(0.0095, 0.0095, 0.17, 14), metal, 0, BY, -0.15, Math.PI / 2);
-  add(new THREE.BoxGeometry(0.017, 0.017, 0.165), metal, 0, BY - 0.014, -0.148);
-  add(new THREE.BoxGeometry(0.007, 0.009, 0.17), metal, 0, BY + 0.012, -0.15);
-  for (let k = 0; k < 5; k++) add(new THREE.BoxGeometry(0.0075, 0.005, 0.012), dark, 0, BY + 0.0125, -0.09 - k * 0.028);
-  add(new THREE.BoxGeometry(0.004, 0.012, 0.012), metal, 0, BY + 0.019, -0.228);                  // első irányzék
-  add(new THREE.BoxGeometry(0.014, 0.006, 0.012), metal, 0, BY + 0.017, 0.0);                     // hátsó irányzék
-  add(new THREE.CylinderGeometry(0.0055, 0.0055, 0.004, 12), dark, 0, BY, -0.2365, Math.PI / 2);  // csőtorkolat (lyuk)
-  // kakas, sátor, ravasz
-  add(new THREE.BoxGeometry(0.009, 0.02, 0.014), metal, 0, BY + 0.012, 0.012, -0.5);
-  const guard = add(new THREE.TorusGeometry(0.017, 0.0032, 6, 14, Math.PI), metal, 0, BY - 0.038, -0.03);
-  guard.rotation.set(0, Math.PI / 2, Math.PI);
-  add(new THREE.BoxGeometry(0.005, 0.018, 0.005), metal, 0, BY - 0.043, -0.026, 0.25);
-  const muzzle = new THREE.Object3D(); muzzle.position.set(0, BY, -0.24); g.add(muzzle); rr.muzzle = muzzle;
+  // részletes, hosszú csövű dupla működésű revolver (kékített acél, diófa markolat recézéssel)
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  body.position.set(0, 0.018, -0.008);                  // a markolat közepe legyen az origóban (itt fogja a kéz)
+  const blue = new THREE.MeshPhongMaterial({ color: 0x1b1f26, shininess: 120, specular: 0x9aa6b8 });
+  const steel = new THREE.MeshPhongMaterial({ color: 0x8a9099, shininess: 160, specular: 0xffffff });
+  const dark = new THREE.MeshPhongMaterial({ color: 0x050608, shininess: 30, specular: 0x222428 });
+  const gold = new THREE.MeshPhongMaterial({ color: 0xc9a23a, shininess: 90, specular: 0xfff0b0 });
+  const copper = new THREE.MeshPhongMaterial({ color: 0xb8703c, shininess: 100, specular: 0xffd0a0 });
+  // diófa textúra: erezet + gyémánt recézés
+  const wc = document.createElement('canvas'); wc.width = wc.height = 128; const w = wc.getContext('2d');
+  w.fillStyle = '#5c2f16'; w.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 40; i++) { w.strokeStyle = Math.random() < 0.5 ? 'rgba(30,12,4,0.35)' : 'rgba(140,80,40,0.25)'; w.lineWidth = 1 + Math.random() * 2; w.beginPath(); const y0 = Math.random() * 128; for (let x = 0; x <= 128; x += 8) w.lineTo(x, y0 + Math.sin(x * 0.05 + i) * 4); w.stroke(); }
+  w.lineWidth = 1.2;
+  for (let k = -128; k < 256; k += 8) {
+    w.strokeStyle = 'rgba(15,6,2,0.55)'; w.beginPath(); w.moveTo(k, 0); w.lineTo(k + 128, 128); w.moveTo(k, 128); w.lineTo(k + 128, 0); w.stroke();
+    w.strokeStyle = 'rgba(170,110,60,0.25)'; w.beginPath(); w.moveTo(k + 1.5, 0); w.lineTo(k + 129.5, 128); w.moveTo(k + 1.5, 128); w.lineTo(k + 129.5, 0); w.stroke();
+  }
+  const wt = new THREE.CanvasTexture(wc); wt.colorSpace = THREE.SRGBColorSpace; wt.wrapS = wt.wrapT = THREE.RepeatWrapping; wt.repeat.set(70, 70);
+  const wood = new THREE.MeshPhongMaterial({ map: wt, shininess: 55, specular: 0x4a2a18 });
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); body.add(m); return m; };
+  // oldalnézeti profil (u = előre, v = fel), x irányban kihúzva, lekerekített élekkel
+  const prof = (s, depth, mat, x = 0, bev = 0.0012) => {
+    const geo = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.0005, depth - 2 * bev), bevelEnabled: bev > 0, bevelThickness: bev, bevelSize: bev, bevelSegments: 2, curveSegments: 12 });
+    geo.translate(0, 0, -Math.max(0.0005, depth - 2 * bev) / 2);
+    const m = new THREE.Mesh(geo, mat); m.rotation.y = Math.PI / 2; m.position.x = x; body.add(m); return m;
+  };
+  const BY = 0.064, CY = 0.0515;                        // a cső és a dob tengelyének magassága
+  // VÁZ (ablakkal a dobnak)
+  { const s = new THREE.Shape();
+    s.moveTo(-0.018, 0.080); s.lineTo(-0.010, 0.088); s.lineTo(0.074, 0.088); s.lineTo(0.084, 0.082); s.lineTo(0.084, 0.048);
+    s.quadraticCurveTo(0.082, 0.024, 0.064, 0.020); s.lineTo(0.044, 0.018); s.lineTo(-0.004, 0.018); s.lineTo(-0.010, 0.026);
+    s.lineTo(-0.034, 0.036); s.quadraticCurveTo(-0.036, 0.066, -0.018, 0.080);
+    const h = new THREE.Path(); h.moveTo(0.020, 0.028); h.lineTo(0.068, 0.028); h.lineTo(0.070, 0.030); h.lineTo(0.070, 0.075); h.lineTo(0.068, 0.077);
+    h.lineTo(0.020, 0.077); h.lineTo(0.018, 0.075); h.lineTo(0.018, 0.030); h.lineTo(0.020, 0.028); s.holes.push(h);
+    prof(s, 0.026, blue); }
+  // DOB: lekerekített élű henger, 6 horony, töltények elöl, rögzítő bevágások
+  { const pts = [[0, -0.023], [0.0175, -0.023], [0.0205, -0.020], [0.0205, 0.020], [0.018, 0.023], [0, 0.023]].map(p => new THREE.Vector2(p[0], p[1]));
+    const cyl = add(new THREE.LatheGeometry(pts, 24), blue, 0, CY, -0.044, Math.PI / 2);
+    for (let k = 0; k < 6; k++) {
+      const a = k / 6 * Math.PI * 2 + Math.PI / 2, af = a + Math.PI / 6;
+      add(new THREE.BoxGeometry(0.0065, 0.004, 0.027), dark, Math.cos(af) * 0.0192, CY + Math.sin(af) * 0.0192, -0.047, 0, 0, af + Math.PI / 2);
+      add(new THREE.BoxGeometry(0.0035, 0.002, 0.005), dark, Math.cos(a) * 0.0203, CY + Math.sin(a) * 0.0203, -0.027, 0, 0, a + Math.PI / 2);
+      const cx = Math.cos(a) * 0.0125, cy = CY + Math.sin(a) * 0.0125;
+      add(new THREE.CylinderGeometry(0.0052, 0.0052, 0.002, 14), dark, cx, cy, -0.0665, Math.PI / 2);      // kamra
+      add(new THREE.SphereGeometry(0.0039, 12, 8), copper, cx, cy, -0.0655).scale.set(1, 1, 0.8);           // lövedék
+    }
+    add(new THREE.CylinderGeometry(0.0035, 0.0035, 0.006, 12), steel, 0, CY, -0.068, Math.PI / 2);         // középső csap
+    void cyl; }
+  // kidobó rúd a dob előtt
+  add(new THREE.CylinderGeometry(0.0034, 0.0034, 0.034, 12), steel, 0, CY, -0.084, Math.PI / 2);
+  add(new THREE.CylinderGeometry(0.0042, 0.0042, 0.004, 12), steel, 0, CY, -0.1, Math.PI / 2);
+  // CSŐ + torkolat
+  add(new THREE.CylinderGeometry(0.0092, 0.0092, 0.152, 20), blue, 0, BY, -0.16, Math.PI / 2);
+  add(new THREE.TorusGeometry(0.0068, 0.0024, 8, 20), blue, 0, BY, -0.236);
+  add(new THREE.CircleGeometry(0.0046, 16), dark, 0, BY, -0.2365, 0, Math.PI);
+  add(new THREE.CylinderGeometry(0.0046, 0.0046, 0.012, 12, 1, true), dark, 0, BY, -0.231, Math.PI / 2).material = new THREE.MeshBasicMaterial({ color: 0x020203, side: THREE.BackSide });
+  // teli hosszú tok a cső alatt
+  { const s = new THREE.Shape();
+    s.moveTo(0.084, BY); s.lineTo(0.236, BY); s.lineTo(0.236, BY - 0.021); s.quadraticCurveTo(0.235, BY - 0.027, 0.228, BY - 0.027);
+    s.lineTo(0.104, BY - 0.027); s.lineTo(0.100, BY - 0.022); s.lineTo(0.100, BY - 0.008); s.lineTo(0.084, BY - 0.008); s.lineTo(0.084, BY);
+    prof(s, 0.017, blue); }
+  // szellőzőborda a cső tetején, réseivel
+  add(new THREE.BoxGeometry(0.0068, 0.008, 0.152), blue, 0, BY + 0.0095, -0.16);
+  for (let k = 0; k < 9; k++) add(new THREE.BoxGeometry(0.0072, 0.005, 0.009), dark, 0, BY + 0.0085, -0.1 - k * 0.015);
+  add(new THREE.BoxGeometry(0.0055, 0.0012, 0.15), dark, 0, BY + 0.0137, -0.16);             // recézett felső sáv
+  // első irányzék piros betéttel
+  { const s = new THREE.Shape(); s.moveTo(0.212, BY + 0.0135); s.lineTo(0.233, BY + 0.0135); s.lineTo(0.233, BY + 0.0245); s.lineTo(0.228, BY + 0.0245); s.lineTo(0.212, BY + 0.0135);
+    prof(s, 0.0036, blue, 0, 0.0004); }
+  add(new THREE.BoxGeometry(0.0038, 0.004, 0.0035), new THREE.MeshBasicMaterial({ color: 0xff3020 }), 0, BY + 0.021, -0.2295);
+  // hátsó (állítható) irányzék a felső hídon
+  add(new THREE.BoxGeometry(0.016, 0.003, 0.018), blue, 0, 0.0895, -0.002);
+  for (const sx of [-1, 1]) { add(new THREE.BoxGeometry(0.0055, 0.0065, 0.008), blue, sx * 0.0048, 0.094, 0.002); add(new THREE.BoxGeometry(0.0012, 0.0012, 0.0006), new THREE.MeshBasicMaterial({ color: 0xffffff }), sx * 0.0032, 0.0955, 0.0062); }
+  add(new THREE.CylinderGeometry(0.0018, 0.0018, 0.019, 8), steel, 0, 0.0925, -0.008, 0, 0, Math.PI / 2);   // állítócsavar
+  // KAKAS (recés fülével)
+  { const s = new THREE.Shape();
+    s.moveTo(-0.002, 0.066); s.lineTo(0.006, 0.084); s.lineTo(-0.004, 0.092); s.quadraticCurveTo(-0.014, 0.100, -0.027, 0.104);
+    s.lineTo(-0.031, 0.098); s.quadraticCurveTo(-0.021, 0.089, -0.016, 0.072); s.lineTo(-0.002, 0.066);
+    prof(s, 0.0085, new THREE.MeshPhongMaterial({ color: 0x4e535b, shininess: 140, specular: 0xd0d6e0 }), 0, 0.0008); }
+  for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(0.0095, 0.0009, 0.0012), dark, 0, 0.0975 + k * 0.0016, 0.019 + k * 0.0028, 0.45);
+  // RAVASZ + SÁTOR
+  { const s = new THREE.Shape(); s.moveTo(0.027, 0.019); s.quadraticCurveTo(0.031, 0.003, 0.019, -0.002); s.lineTo(0.015, 0.0); s.quadraticCurveTo(0.023, 0.006, 0.018, 0.019); s.lineTo(0.027, 0.019);
+    prof(s, 0.0075, steel, 0, 0.0008); }
+  { const s = new THREE.Shape(), cx = 0.018, cy = 0.0185, N = 18;
+    for (let i = 0; i <= N; i++) { const t = i / N * Math.PI, p = [cx + 0.024 * Math.cos(t), cy - 0.030 * Math.sin(t)]; if (i) s.lineTo(p[0], p[1]); else s.moveTo(p[0], p[1]); }
+    for (let i = N; i >= 0; i--) { const t = i / N * Math.PI; s.lineTo(cx + 0.0185 * Math.cos(t), cy - 0.0245 * Math.sin(t)); }
+    prof(s, 0.0095, blue, 0, 0.001); }
+  // MARKOLAT: diófa recézéssel, arany érem, fém hátsó szegély
+  { const s = new THREE.Shape();
+    s.moveTo(-0.004, 0.020); s.quadraticCurveTo(0.004, 0.0, -0.002, -0.022); s.quadraticCurveTo(-0.004, -0.045, 0.002, -0.060); s.lineTo(-0.004, -0.068);
+    s.quadraticCurveTo(-0.022, -0.074, -0.038, -0.066); s.quadraticCurveTo(-0.046, -0.030, -0.040, 0.0); s.quadraticCurveTo(-0.037, 0.026, -0.030, 0.040);
+    s.lineTo(-0.012, 0.030); s.lineTo(-0.004, 0.020);
+    prof(s, 0.033, wood, 0, 0.0025);
+    const bs = new THREE.Shape();   // fém szegély a markolat hátulján és alján
+    bs.moveTo(-0.030, 0.040); bs.quadraticCurveTo(-0.0385, 0.026, -0.0415, 0.0); bs.quadraticCurveTo(-0.0475, -0.030, -0.039, -0.0675);
+    bs.lineTo(-0.036, -0.0645); bs.quadraticCurveTo(-0.0435, -0.030, -0.0385, 0.0); bs.quadraticCurveTo(-0.0355, 0.024, -0.028, 0.038); bs.lineTo(-0.030, 0.040);
+    prof(bs, 0.02, blue, 0, 0.0008); }
+  for (const sx of [-1, 1]) {
+    add(new THREE.CylinderGeometry(0.0058, 0.0058, 0.0012, 18), gold, sx * 0.0168, -0.008, 0.022, 0, 0, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.0032, 0.0032, 0.0008, 12), blue, sx * 0.0173, -0.008, 0.022, 0, 0, Math.PI / 2);
+    // csavarok a vázon + dob nyitó retesz a bal oldalon
+    for (const [u, v] of [[-0.022, 0.054], [0.002, 0.024], [0.077, 0.030], [0.006, 0.072]]) add(new THREE.CylinderGeometry(0.0021, 0.0021, 0.0008, 10), dark, sx * 0.0136, v, -u, 0, 0, Math.PI / 2);
+  }
+  add(new THREE.BoxGeometry(0.0032, 0.0085, 0.015), steel, -0.0146, 0.060, -0.004);
+  for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(0.0006, 0.0075, 0.0011), dark, -0.0164, 0.060, -0.0095 + k * 0.0035);
+  // gravírozott felirat a cső alatti tok két oldalán
+  { const c = document.createElement('canvas'); c.width = 512; c.height = 48; const x = c.getContext('2d');
+    x.fillStyle = 'rgba(205,210,218,0.9)'; x.font = 'bold 27px serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('LAB LOBBY  ·  .357 MAGNUM  ·  13', 256, 26);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const mt = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false });
+    for (const sx of [-1, 1]) add(new THREE.PlaneGeometry(0.118, 0.011), mt, sx * 0.0089, BY - 0.0145, -0.168, 0, sx * Math.PI / 2, 0); }
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, BY, -0.24); body.add(muzzle); rr.muzzle = muzzle;
   const flash = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9 }));
-  flash.position.copy(muzzle.position).z -= 0.035; flash.visible = false; g.add(flash); g.userData.flash = flash;
-  void grip;
+  flash.position.copy(muzzle.position).z -= 0.035; flash.visible = false; body.add(flash); g.userData.flash = flash;
   return g;
 }
 // hova néz most a cső? (egy élő játékos a játékban, vagy a saját fejed) -> az azonosítója, különben null
@@ -4045,16 +5020,16 @@ function renderSpec() {
   const r = spec.target && net.remotes.get(spec.target);
   const hide = r ? [r.avatar && r.avatar.root, r.tag].filter(Boolean) : [];
   const vis = hide.map(o => o.visible); hide.forEach(o => { o.visible = false; });
-  const inMap = game.mode !== 'rr', mapV = gm.group.visible; if (inMap) gm.group.visible = true;
+  const mg = curGM(), inMap = game.mode !== 'rr', mapV = mg.group.visible; if (inMap) mg.group.visible = true;
   const fog = scene.fog, fc = fog.color.clone(), fn = fog.near, ff = fog.far, bg = scene.background.clone();
-  const F = inMap ? MAP_FOG : LOBBY_FOG; fog.color.copy(F.c); fog.near = F.n; fog.far = F.f; scene.background.copy(F.c);
+  const F = inMap ? mg.fog : LOBBY_FOG; fog.color.copy(F.c); fog.near = F.n; fog.far = F.f; scene.background.copy(F.c);
   scrMat.map = scrTex;                          // (a monitor ne a saját képét rajzolja)
   const xr = renderer.xr.enabled; renderer.xr.enabled = false;
   const prev = renderer.getRenderTarget();
   renderer.setRenderTarget(spec.rt); renderer.clear(); renderer.render(scene, spec.cam); renderer.setRenderTarget(prev);
   renderer.xr.enabled = xr;
   scrMat.map = spec.rt.texture;
-  fog.color.copy(fc); fog.near = fn; fog.far = ff; scene.background.copy(bg); gm.group.visible = mapV;
+  fog.color.copy(fc); fog.near = fn; fog.far = ff; scene.background.copy(bg); mg.group.visible = mapV;
   hide.forEach((o, i) => { o.visible = vis[i]; });
 }
 
@@ -4135,9 +5110,245 @@ function updateGameLobby(dt) {
   for (const b of subBtns) b.g.visible = game.ph === 'sub';
   boardT -= dt;
   if (boardT <= 0) { boardT = 0.25; if (show) drawBoard(); drawHud(); }
-  gm.update(dt);
+  gm.update(dt); gm2.update(dt);
   // a pályán sötétebb, sűrűbb köd (komor, félelmetes hangulat)
-  { const inM = inMapArea(rig.position), fc = inM ? MAP_FOG : LOBBY_FOG; scene.fog.color.lerp(fc.c, Math.min(1, dt * 3)); scene.fog.near += (fc.n - scene.fog.near) * Math.min(1, dt * 3); scene.fog.far += (fc.f - scene.fog.far) * Math.min(1, dt * 3); scene.background.copy(scene.fog.color); }
+  { const mm = mapAt(rig.position), fc = mm ? mm.fog : LOBBY_FOG; scene.fog.color.lerp(fc.c, Math.min(1, dt * 3)); scene.fog.near += (fc.n - scene.fog.near) * Math.min(1, dt * 3); scene.fog.far += (fc.f - scene.fog.far) * Math.min(1, dt * 3); scene.background.copy(scene.fog.color); }
+}
+
+// ============================================================
+//  (v45) HORROR RÉTEG MINDENHOL: véres falfeliratok, kéznyomok, vonszolás nyomok, karcolt strigulák,
+//  lógó kábelek, lebegő por, mély zúgás + távoli csattanások, és egy árnyalak, ami eltűnik, ha ránézel
+// ============================================================
+// (v46) kézzel / ujjal, vérrel írt szöveg: saját vonalas betűk (nem betűtípus), vékony, remegő vonallal,
+//  minden betű más (méret, dőlés, magasság), a vonal elején vastagabb (nyomás), a végén elvékonyodik,
+//  körülötte vércseppek, fröccsenés, lefolyások
+const HAND_GLYPH = (() => {
+  const O = [[0.5, 0], [0.12, 0.12], [0, 0.5], [0.12, 0.88], [0.5, 1], [0.88, 0.88], [1, 0.5], [0.88, 0.12], [0.5, 0]];
+  const P = [[0, 1], [0, 0], [0.72, 0], [0.95, 0.14], [0.95, 0.36], [0.72, 0.5], [0, 0.5]];
+  const U = [[0, 0], [0, 0.75], [0.25, 1], [0.75, 1], [1, 0.75], [1, 0]];
+  const g = {
+    A: [[[0, 1], [0.5, 0], [1, 1]], [[0.22, 0.6], [0.8, 0.6]]],
+    B: [[[0, 1], [0, 0], [0.7, 0], [0.85, 0.12], [0.85, 0.35], [0.65, 0.48], [0, 0.48]], [[0.65, 0.48], [0.92, 0.62], [0.92, 0.88], [0.7, 1], [0, 1]]],
+    C: [[[0.95, 0.15], [0.75, 0], [0.3, 0], [0.05, 0.25], [0.05, 0.75], [0.3, 1], [0.75, 1], [0.95, 0.85]]],
+    D: [[[0, 0], [0, 1], [0.6, 1], [0.92, 0.75], [0.92, 0.25], [0.6, 0], [0, 0]]],
+    E: [[[0.9, 0], [0, 0], [0, 1], [0.9, 1]], [[0, 0.5], [0.7, 0.5]]],
+    F: [[[0.9, 0], [0, 0], [0, 1]], [[0, 0.5], [0.7, 0.5]]],
+    G: [[[0.95, 0.15], [0.75, 0], [0.3, 0], [0.05, 0.25], [0.05, 0.75], [0.3, 1], [0.75, 1], [0.95, 0.8], [0.95, 0.55], [0.55, 0.55]]],
+    H: [[[0, 0], [0, 1]], [[1, 0], [1, 1]], [[0, 0.5], [1, 0.5]]],
+    I: [[[0.5, 0], [0.5, 1]]],
+    J: [[[0.8, 0], [0.8, 0.8], [0.6, 1], [0.25, 1], [0.05, 0.8]]],
+    K: [[[0, 0], [0, 1]], [[0.9, 0], [0, 0.58]], [[0.3, 0.4], [0.95, 1]]],
+    L: [[[0, 0], [0, 1], [0.85, 1]]],
+    M: [[[0, 1], [0, 0], [0.5, 0.6], [1, 0], [1, 1]]],
+    N: [[[0, 1], [0, 0], [1, 1], [1, 0]]],
+    O: [O], P: [P], Q: [O, [[0.6, 0.7], [1, 1.05]]], R: [P, [[0.4, 0.5], [0.95, 1]]],
+    S: [[[0.95, 0.12], [0.7, 0], [0.3, 0], [0.05, 0.15], [0.05, 0.38], [0.3, 0.5], [0.7, 0.5], [0.95, 0.62], [0.95, 0.88], [0.7, 1], [0.3, 1], [0.05, 0.88]]],
+    T: [[[0, 0], [1, 0]], [[0.5, 0], [0.5, 1]]],
+    U: [U], V: [[[0, 0], [0.5, 1], [1, 0]]], W: [[[0, 0], [0.25, 1], [0.5, 0.4], [0.75, 1], [1, 0]]],
+    X: [[[0, 0], [1, 1]], [[1, 0], [0, 1]]], Y: [[[0, 0], [0.5, 0.5], [1, 0]], [[0.5, 0.5], [0.5, 1]]], Z: [[[0, 0], [1, 0], [0, 1], [1, 1]]],
+    '1': [[[0.2, 0.2], [0.55, 0], [0.55, 1]]],
+    '6': [[[0.85, 0.05], [0.4, 0.1], [0.1, 0.5], [0.1, 0.85], [0.4, 1], [0.8, 0.9], [0.9, 0.65], [0.6, 0.5], [0.2, 0.6]]],
+    '?': [[[0.1, 0.2], [0.3, 0], [0.75, 0], [0.95, 0.2], [0.9, 0.4], [0.5, 0.6], [0.5, 0.75]], [[0.5, 0.95], [0.53, 0.98]]],
+    '!': [[[0.5, 0], [0.5, 0.72]], [[0.5, 0.95], [0.53, 0.98]]],
+  };
+  const ac = [[0.42, -0.1], [0.7, -0.3]], dbl = [[[0.28, -0.1], [0.45, -0.32]], [[0.6, -0.1], [0.77, -0.32]]], uml = [[[0.3, -0.2], [0.33, -0.17]], [[0.7, -0.2], [0.73, -0.17]]];
+  g['Á'] = [...g.A, ac]; g['É'] = [...g.E, ac]; g['Í'] = [...g.I, ac]; g['Ó'] = [O, ac]; g['Ú'] = [U, ac];
+  g['Ö'] = [O, ...uml]; g['Ü'] = [U, ...uml]; g['Ő'] = [O, ...dbl]; g['Ű'] = [U, ...dbl];
+  return g;
+})();
+function scaryTextTex(text, w = 1024, h = 320) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  g.clearRect(0, 0, w, h); g.lineCap = 'round'; g.lineJoin = 'round';
+  const chars = [...text.toUpperCase()];
+  const plan = chars.map(ch => ({ ch, s: 0.8 + Math.random() * 0.42, rot: (Math.random() - 0.5) * 0.25, dy: (Math.random() - 0.5) * 0.16, sl: 0.05 + Math.random() * 0.22, wf: ch === 'I' || ch === 'Í' || ch === '1' || ch === '!' ? 0.25 : 0.62 + Math.random() * 0.22, gap: 0.16 + Math.random() * 0.16 }));
+  let total = 0; for (const p of plan) total += p.ch === ' ' ? 0.5 : (p.wf + p.gap) * p.s;
+  const H = Math.min(h * 0.5, (w * 0.9) / total);          // betű magasság (px)
+  let x = (w - total * H) / 2;
+  const base = h * 0.32;
+  const drips = [], blobs = [];
+  for (const p of plan) {
+    if (p.ch === ' ') { x += 0.5 * H; continue; }
+    const strokes = HAND_GLYPH[p.ch]; const lh = H * p.s, lw = lh * p.wf;
+    const ox = x, oy = base + p.dy * H + (H - lh) * 0.5; x += (p.wf + p.gap) * lh;
+    if (!strokes) continue;
+    const red = 80 + Math.floor(Math.random() * 50);
+    const cr = Math.cos(p.rot), sr = Math.sin(p.rot);
+    const tf = (u, v) => { const px = (u - 0.5) * lw - (v - 0.5) * lh * p.sl, py = (v - 0.5) * lh; return [ox + lw / 2 + px * cr - py * sr, oy + lh / 2 + px * sr + py * cr]; };
+    const wob = lh * 0.022;
+    for (const st of strokes) {
+      // felbontjuk kis darabokra, remeg a kéz
+      const pts = [];
+      for (let k = 0; k < st.length - 1; k++) {
+        const [u0, v0] = st[k], [u1, v1] = st[k + 1], n = Math.max(2, Math.ceil(Math.hypot((u1 - u0) * lw, (v1 - v0) * lh) / 7));
+        for (let s = 0; s < n; s++) { const t = s / n; const [X, Y] = tf(u0 + (u1 - u0) * t, v0 + (v1 - v0) * t); pts.push([X + (Math.random() - 0.5) * wob, Y + (Math.random() - 0.5) * wob]); }
+      }
+      { const [u, v] = st[st.length - 1]; const [X, Y] = tf(u, v); pts.push([X, Y]); }
+      const w0 = lh * (0.055 + Math.random() * 0.03);             // vékony vonal
+      for (let k = 0; k < pts.length - 1; k++) {
+        const t = k / (pts.length - 1), pr = 1.15 - 0.55 * t + (Math.random() - 0.5) * 0.25;   // nyomás: elején vastagabb
+        g.strokeStyle = `rgba(${red},${4 + Math.floor(Math.random() * 6)},6,${0.75 + Math.random() * 0.2})`;
+        g.lineWidth = Math.max(1.2, w0 * pr);
+        g.beginPath(); g.moveTo(pts[k][0], pts[k][1]); g.lineTo(pts[k + 1][0], pts[k + 1][1]); g.stroke();
+      }
+      // a vonal elején egy kis paca (ahol az ujj belenyomódott)
+      blobs.push([pts[0][0], pts[0][1], w0 * (0.55 + Math.random() * 0.4), red]);
+      // lefolyás: a lefelé álló vonalak aljáról, vagy a pacából
+      if (Math.random() < 0.55) { const q = pts.reduce((m, p) => p[1] > m[1] ? p : m, pts[0]); drips.push({ x: q[0], y: q[1], L: 8 + Math.pow(Math.random(), 1.5) * h * 0.45, wd: w0 * (0.35 + Math.random() * 0.35), red }); }
+    }
+  }
+  for (const [bx, by, br, red] of blobs) { g.fillStyle = `rgba(${red},5,7,0.8)`; g.beginPath(); g.ellipse(bx, by, br, br * (0.8 + Math.random() * 0.5), Math.random() * 3, 0, 7); g.fill(); }
+  for (const d of drips) {
+    g.strokeStyle = `rgba(${d.red},6,8,0.85)`; g.lineWidth = d.wd;
+    g.beginPath(); g.moveTo(d.x, d.y); let yy = d.y, xx = d.x; while (yy < d.y + d.L) { yy += 6; xx += (Math.random() - 0.5) * 0.8; g.lineTo(xx, yy); } g.stroke();
+    g.fillStyle = `rgba(${d.red},6,8,0.9)`; g.beginPath(); g.ellipse(xx, yy + d.wd * 0.4, d.wd * 0.9, d.wd * 1.3, 0, 0, 7); g.fill();   // csepp a végén
+  }
+  // vércseppek és fröccsenés a szöveg körül
+  for (let i = 0; i < 45; i++) {
+    const px = w * 0.05 + Math.random() * w * 0.9, py = h * (0.08 + Math.random() * 0.75), r = 1 + Math.pow(Math.random(), 2.5) * 7;
+    g.fillStyle = `rgba(${80 + Math.floor(Math.random() * 40)},5,7,${0.55 + Math.random() * 0.4})`;
+    g.beginPath(); g.ellipse(px, py, r, r * (1 + Math.random() * 0.8), Math.random() * 3, 0, 7); g.fill();
+    if (r > 4 && Math.random() < 0.5) { g.strokeStyle = g.fillStyle; g.lineWidth = r * 0.5; g.beginPath(); g.moveTo(px, py); g.lineTo(px, py + 10 + Math.random() * 40); g.stroke(); }   // lefolyó csepp
+  }
+  for (let i = 0; i < 3; i++) {   // egy-két nagyobb fröccs csillag
+    const cx = w * (0.1 + Math.random() * 0.8), cy = h * (0.15 + Math.random() * 0.6);
+    g.fillStyle = 'rgba(90,5,7,0.75)'; g.beginPath(); g.arc(cx, cy, 4 + Math.random() * 5, 0, 7); g.fill();
+    for (let k = 0; k < 10; k++) { const a = Math.random() * 6.28, d = 8 + Math.random() * 30; g.beginPath(); g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 0.8 + Math.random() * 2.5, 0, 7); g.fill(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}function tallyTex() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
+  g.strokeStyle = 'rgba(30,26,22,0.85)'; g.lineWidth = 4; g.lineCap = 'round';
+  for (let grp = 0; grp < 5; grp++) { const x0 = 12 + grp * 48; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(x0 + i * 9, 30 + Math.random() * 6); g.lineTo(x0 + i * 9 + (Math.random() - 0.5) * 4, 100 + Math.random() * 6); g.stroke(); } g.beginPath(); g.moveTo(x0 - 4, 90); g.lineTo(x0 + 34, 40); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function buildHorror() {
+  const txt = (s, w, h, pos, n, rot = 0) => addDecal(scaryTextTex(s), w, h, pos, n, { rotZ: rot, opacity: 0.92 });
+  // LOBBY
+  txt('NE NÉZZ HÁTRA', 2.4, 0.75, V(-7.98, 1.55, -3.0), V(1, 0, 0), 0.03);
+  txt('SEGÍTSÉG', 2.6, 0.85, V(-4.2, 1.75, -7.98), V(0, 0, 1), -0.05);
+  addDecal(bloodTex(41, 'hand'), 0.9, 0.9, V(-7.98, 1.1, 4.8), V(1, 0, 0), { opacity: 0.85 });
+  addDecal(bloodTex(42, 'trail'), 3.2, 1.3, V(-3.6, 0.004, 5.4), V(0, 1, 0), { rotZ: 0.4, opacity: 0.85 });
+  addDecal(bloodTex(43, 'splat'), 1.3, 1.3, V(-5.4, 0.005, 6.4), V(0, 1, 0), { opacity: 0.9 });
+  addDecal(tallyTex(), 1.0, 0.5, V(4.5, 1.2, -7.98), V(0, 0, 1));
+  addDecal(TX.scratchDecal(91), 1.0, 1.3, V(7.98, 1.0, 5.6), V(-1, 0, 0), { opacity: 0.9 });
+  // ELŐTÉR
+  txt('ŐK ITT VANNAK', 2.2, 0.7, V(13.29, 2.1, -1.8), V(-1, 0, 0), 0.02);
+  addDecal(bloodTex(44, 'hand'), 0.8, 0.8, V(9.4, 1.0, -3.09), V(0, 0, 1), { opacity: 0.8 });
+  addDecal(bloodTex(45, 'trail'), 2.4, 1.0, V(10.6, 0.004, 1.0), V(0, 1, 0), { rotZ: 1.5, opacity: 0.8 });
+  // SAND BOX
+  txt('FUSS', 2.0, 0.7, V(13.5, 2.6, SB.z1 - 0.01), V(0, 0, -1), -0.04);
+  txt('MÉG ÉLEK?', 2.2, 0.7, V(SB.x1 - 0.01, 2.3, 17.5), V(-1, 0, 0), 0.05);
+  addDecal(tallyTex(), 1.2, 0.6, V(18.2, 1.2, 25.58), V(0, 0, -1));
+  // JÁTÉK VÁRÓ
+  txt('NEM JUTSZ KI', 2.6, 0.8, V(43.5, 2.6, GL.z1 - 0.01), V(0, 0, -1), 0.02);
+  addDecal(bloodTex(46, 'splat'), 1.4, 1.4, V(47.2, 0.004, 3.6), V(0, 1, 0), { opacity: 0.85 });
+  addDecal(bloodTex(47, 'hand'), 0.8, 0.8, V(GL.x0 + 0.01, 1.2, -3.6), V(1, 0, 0), { opacity: 0.8 });
+  // OROSZ RULETT terem
+  txt('6 KAMRA  1 GOLYÓ', 3.0, 0.8, V(RR.x, 2.4, RR.z + RR.W / 2 - 0.01), V(0, 0, -1), -0.02);
+  addDecal(bloodTex(48, 'splat'), 1.6, 1.6, V(RR.x - 2.2, 0.004, RR.z + 1.4), V(0, 1, 0), { opacity: 0.85 });
+  // lógó, szakadt kábelek a SAND BOX-ban és az előtérben (szikrázó véggel)
+  const cab = new THREE.MeshLambertMaterial({ color: 0x151515 });
+  for (const [x, z, L] of [[12.5, 16.5, 1.8], [27, 12, 2.2], [31.5, 22.5, 1.5], [11.6, 1.2, 1.4]]) {
+    const top = z < 3.2 ? 4.0 : SB.H;
+    const curve = new THREE.CatmullRomCurve3([V(x, top - 0.02, z), V(x + 0.15, top - L * 0.5, z + 0.1), V(x + 0.05, top - L, z - 0.05)]);
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.016, 6), cab));
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, depthWrite: false }));
+    tip.position.set(x + 0.05, top - L, z - 0.05); scene.add(tip);
+    horror.tips.push(tip);
+  }
+  // lebegő por
+  const N = 260, pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 12; pos[i * 3 + 1] = Math.random() * 4; pos[i * 3 + 2] = (Math.random() - 0.5) * 12; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  horror.dust = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xbdb39a, size: 0.018, transparent: true, opacity: 0.55, depthWrite: false }));
+  horror.dust.frustumCulled = false; scene.add(horror.dust);
+  // árnyalak: magas, vékony, fekete, halványan izzó szemekkel
+  const blk = new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: 0.93, fog: true });
+  const sh = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.17, 1.7, 8), blk); body.position.y = 0.95; sh.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), blk); head.scale.set(0.85, 1.25, 0.9); head.position.y = 2.0; sh.add(head);
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 1.35, 6), blk); arm.position.set(s * 0.19, 1.05, 0.02); arm.rotation.z = s * 0.06; sh.add(arm);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff2a1a, fog: false })); eye.position.set(s * 0.05, 2.03, 0.12); sh.add(eye);
+  }
+  sh.visible = false; scene.add(sh); horror.shadow = sh;
+}
+const horror = { tips: [], dust: null, shadow: null, next: 40 + Math.random() * 40, showT: 0, lookT: 0, drone: null, creakT: 12 };
+// az árnyalak lehetséges helyei (csak abban a teremben, ahol vagy, és messze tőled)
+const SHADOW_SPOTS = [[-6.6, -6.6], [6.6, -6.6], [-6.6, 6.6], [6.6, 6.6], [33.2, 28.4], [9.2, 28.4], [33.2, 4.3], [21.0, 14.0], [33.0, 15.8], [49.2, 5.2], [49.2, -5.2]];
+const _hz = new THREE.Vector3(), _hz2 = new THREE.Vector3();
+function sameRoom(a, b) { const r = p => p.x > -8 && p.x < 8 && p.z > -8 && p.z < 8 ? 1 : inSandArea(p) ? 2 : inGLArea(p) ? 3 : 0; const ra = r(a); return ra !== 0 && ra === r(b); }
+function startDrone() {
+  try {
+    const ac = ensureAudio(); if (ac.state !== 'running') return;
+    const g = ac.createGain(); g.gain.value = 0.0; g.connect(ac.destination);
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 180; lp.connect(g);
+    for (const f of [41, 41.7, 61.5]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(); }
+    // zaj (szellőző süvítés)
+    const nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const ns = ac.createBufferSource(); ns.buffer = nb; ns.loop = true; const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 420; bp.Q.value = 0.7; const ng = ac.createGain(); ng.gain.value = 0.25; ns.connect(bp).connect(ng).connect(g); ns.start();
+    horror.drone = { g, ac };
+  } catch (e) { horror.drone = { g: null }; }
+}
+// távoli fém csattanás / nyikorgás (térben, véletlen irányból)
+function distantCreak() {
+  try {
+    const ac = ensureAudio(); if (ac.state !== 'running') return;
+    getHead(_hz); const a = Math.random() * 6.28; _hz.x += Math.cos(a) * 9; _hz.z += Math.sin(a) * 9; _hz.y += 1.5;
+    const p = ac.createPanner(); p.panningModel = 'HRTF'; p.refDistance = 2; setParam(p, 'position', _hz); p.connect(ac.destination);
+    const g = ac.createGain(); g.connect(p); const t = ac.currentTime;
+    if (Math.random() < 0.5) {   // nyikorgás
+      const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(180 + Math.random() * 120, t); o.frequency.linearRampToValueAtTime(90 + Math.random() * 60, t + 1.4);
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 6; o.connect(bp).connect(g);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.09, t + 0.3); g.gain.linearRampToValueAtTime(0, t + 1.5); o.start(t); o.stop(t + 1.6);
+    } else {                     // tompa ütés (valami nekiment egy fémajtónak)
+      for (let k = 0; k < (Math.random() < 0.5 ? 1 : 3); k++) {
+        const o = ac.createOscillator(); o.type = 'sine'; const t0 = t + k * 0.45; o.frequency.setValueAtTime(95, t0); o.frequency.exponentialRampToValueAtTime(38, t0 + 0.35);
+        const gg = ac.createGain(); gg.gain.setValueAtTime(0.35, t0); gg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.5); o.connect(gg).connect(g); g.gain.value = 1; o.start(t0); o.stop(t0 + 0.55);
+      }
+    }
+  } catch (e) {}
+}
+function updateHorror(dt, t) {
+  // szikrázó kábelvégek
+  for (const s of horror.tips) { const on = Math.random() < 0.08; s.visible = on; if (on) s.scale.setScalar(0.6 + Math.random()); }
+  // por: a fejed körül lebeg (körbe teker)
+  getHead(_hz);
+  if (horror.dust) {
+    const a = horror.dust.geometry.attributes.position, arr = a.array;
+    for (let i = 0; i < arr.length; i += 3) {
+      arr[i] += Math.sin(t * 0.3 + i) * 0.02 * dt; arr[i + 1] -= 0.02 * dt; arr[i + 2] += Math.cos(t * 0.27 + i) * 0.02 * dt;
+      if (arr[i] - _hz.x > 6) arr[i] -= 12; else if (arr[i] - _hz.x < -6) arr[i] += 12;
+      if (arr[i + 2] - _hz.z > 6) arr[i + 2] -= 12; else if (arr[i + 2] - _hz.z < -6) arr[i + 2] += 12;
+      if (arr[i + 1] < 0) arr[i + 1] += 4.5; else if (arr[i + 1] > 4.5) arr[i + 1] -= 4.5;
+    }
+    a.needsUpdate = true;
+    horror.dust.visible = !mapAt(_hz);
+  }
+  // mély zúgás (halkan, a pályán kicsit hangosabban), távoli zajok
+  if (!horror.drone) { if (audioCtx && audioCtx.state === 'running') startDrone(); }
+  else if (horror.drone.g) { const want = me.dead ? 0.0 : mapAt(_hz) ? 0.05 : 0.032; horror.drone.g.gain.value += (want - horror.drone.g.gain.value) * Math.min(1, dt * 2); }
+  horror.creakT -= dt; if (horror.creakT <= 0) { horror.creakT = 14 + Math.random() * 26; distantCreak(); }
+  // árnyalak
+  const sh = horror.shadow; if (!sh) return;
+  if (sh.visible) {
+    horror.showT -= dt;
+    camera.getWorldDirection(_hz2); _hz2.y = 0; _hz2.normalize();
+    const to = _hz.clone().sub(sh.position).multiplyScalar(-1); to.y = 0; const dist = to.length(); to.divideScalar(Math.max(dist, 1e-3));
+    sh.lookAt(_hz.x, sh.position.y, _hz.z);
+    if (to.dot(_hz2) > 0.95) horror.lookT += dt; else horror.lookT = 0;
+    if (horror.lookT > 0.35 || dist < 4.5 || horror.showT <= 0 || !sameRoom(_hz, sh.position)) {
+      sh.visible = false; horror.next = 45 + Math.random() * 60;
+      if (horror.lookT > 0.35 || dist < 4.5) { beep(55, 0.6, 0.06, 'sawtooth'); beep(37, 0.9, 0.05, 'square'); }
+    }
+    return;
+  }
+  horror.next -= dt;
+  if (horror.next > 0 || me.dead || game.mine) return;
+  const cand = SHADOW_SPOTS.filter(([x, z]) => { _hz2.set(x, 0, z); return sameRoom(_hz, _hz2) && Math.hypot(x - _hz.x, z - _hz.z) > 7; });
+  if (!cand.length) { horror.next = 10; return; }
+  const [x, z] = cand[Math.floor(Math.random() * cand.length)];
+  sh.position.set(x, 0, z); sh.visible = true; horror.showT = 6 + Math.random() * 4; horror.lookT = 0;
 }
 
 makeDoor(lobbyDoorGroup, box3(7.86, 0, -1.45, 8.2, 3.3, 1.45), 3.3).lights = doorLights; // doors[0] = lobby ajtó
@@ -4146,6 +5357,7 @@ buildSandboxChest();
 buildMapChests();
 buildGameLobby();
 buildRRRoom();
+buildHorror();
 
 // ============================================================
 //  FŐ CIKLUS
@@ -4167,7 +5379,7 @@ renderer.setAnimationLoop(() => {
 function stepGame(dt, inXR) {
   gameT += dt;
   // ütközők: ahol vagy (pálya vagy lobby)
-  { getHead(_head); const inMap = inMapArea(_head); colliders = inMap ? mapColliders : lobbyColliders; gm.group.visible = inMap; }
+  { getHead(_head); const mm = mapAt(_head); colliders = mm ? mm.colliders : lobbyColliders; for (const m of GMS) m.group.visible = m === mm; }
   for (const h of hands) readButtons(h);
   if (!me.dead) {
     snapTurn();
@@ -4183,8 +5395,9 @@ function stepGame(dt, inXR) {
   // a SAND BOX ajtaján kilépve visszaváltozol majommá (a szobakód marad)
   {
     getHead(_head);
-    const inSB = _head.x > 8.2 && _head.x < 20.4 && _head.z > 3.2 && _head.z < 15.5;
+    const inSB = inSandArea(_head);
     if (me.wasInSB && !inSB && me.pillHand && me.pillFrom === 0) { me.pillHand = null; heldPill.visible = false; emit({ e: 'pillBack', ci: 0 }); }
+    if (me.wasInSB && !inSB) for (const h of hands) if (h.item) { if (h.item.snd) h.item.snd.stop(); if (h.item === me.holster) me.holster = null; scene.remove(h.item.m); h.item = null; h.busy = false; }   // a tárgyak a SAND BOX-ban maradnak
     if (me.wasInSB && !inSB && me.form !== 0 && !me.dead) {
       for (const h of hands) { if (h.grab) releaseGrab(h, false); if (h.piece) releasePiece(h); }
       setForm(0); me.flash = 0.4; beep(300, 0.2, 0.06, 'sine'); beep(450, 0.25, 0.05, 'sine');
@@ -4230,6 +5443,9 @@ function stepGame(dt, inXR) {
   }
   updateKO(dt);
   updatePill();
+  updateItems(dt);
+  updateSandboxFx(dt, time);
+  updateHorror(dt, time);
   updateDeath(dt);
   for (const k of keys) {
     if (k.pressT > 0) { k.pressT -= dt; k.mesh.position.y = k.baseY - 0.012; } else k.mesh.position.y = k.baseY;
@@ -4251,9 +5467,9 @@ function stepGame(dt, inXR) {
 }
 
 // teszteléshez (konzolból)
-window.__lab = {
+window.__lab = { flopAvatar, flopState, koOf, getGameT: () => gameT,
   net, rig, vel, pressKey, hands, camera, mirror, scene, physicsStep, checkKeyTouches, pc, joinRoom, drawScreen, netTick, updateRemotes,
   avatar: () => myMirrorAvatar, fpAvatar: () => myFPAvatar, stepGame, me, npcs, chest, doors, emit, setForm, dieMe, bodyOff, gore, blood, buttons,
-  killNPC, spawnGore, renderer, colliders, projectiles, onHit, splats, pools, holderOf, applyRemote, voice,
-  game, gm, teleportTo, portals, chests, setForm, GL_SPAWN, ANTE_SPAWN, lobbyColliders, mapColliders, mapSpawn, keys, rr, RR, koState, gameT: () => gameT, npcById, floorBelow, spec, updateSpec, renderSpec, monSpots, heldPill, rrAimTarget, myRPS, rpsWinner, drawBoard, desk, updateDesk, startPC, autoJoin, deskTear, deskHop, deskGun, deskUse, deskPill, deskRMB,
+  killNPC, spawnGore, renderer, horror, doBoom, colliders, projectiles, onHit, splats, pools, holderOf, applyRemote, voice,
+  game, gm, gm2, GMS, curGM, teleportTo, portals, chests, setForm, GL_SPAWN, ANTE_SPAWN, lobbyColliders, mapColliders, mapSpawn, keys, rr, RR, koState, gameT: () => gameT, npcById, floorBelow, spec, updateSpec, renderSpec, monSpots, heldPill, rrAimTarget, myRPS, rpsWinner, drawBoard, desk, updateDesk, startPC, autoJoin, deskTear, deskHop, deskGun, deskUse, deskPill, deskRMB,
 };

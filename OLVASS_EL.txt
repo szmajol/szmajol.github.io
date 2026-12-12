@@ -10,6 +10,7 @@ FÁJLOK
   main.js            – a játék kódja (pálya, gép, mozgás, hálózat)
   avatar.js          – a karakter: színezés, fej és kar követés
   textures.js        – a koszos/nedves labor textúrái
+  schoolmap.js       – az ISKOLA pálya (2. pálya)
   models/player.dae  – a te játékos modelled
 
 A KARAKTER
@@ -204,6 +205,130 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - 3-as szörny: a keze már nem fordítva áll.
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
+
+ÚJ A v46-BAN
+------------
+- A véres falfeliratokat most mintha ujjal írták volna: vékony, remegő, csúnya kézírás,
+  minden betű más (méret, dőlés, magasság), a vonal elején kis paca, lefolyások,
+  körülötte vércseppek és fröccsenések. Minden betöltéskor kicsit másképp néz ki.
+
+ÚJ A v45-BEN
+------------
+- Élőbb robbanás: szikrák repülnek MINDEN irányba (leesnek és pattognak a padlón), izzó törmelék,
+  lebegő parázs, lökéshullám gyűrű a padlón, nagyobb füst, felvillan a fény. PC-n meg is rázkódik a kép.
+- Félelmetesebb, részletesebb grafika mindenhol:
+  * véres falfeliratok (lobby: NE NÉZZ HÁTRA, SEGÍTSÉG; előtér: ŐK ITT VANNAK; Sand Box: FUSS, MÉG ÉLEK?;
+    játék váró: NEM JUTSZ KI; orosz rulett: 6 KAMRA 1 GOLYÓ),
+  * véres kéznyomok, vonszolás nyomok, vérfoltok, karcolt strigulák a falon,
+  * leszakadt, szikrázó kábelek, lebegő por a levegőben,
+  * halk mély zúgás és távoli nyikorgások / tompa csattanások,
+  * néha egy magas, fekete, piros szemű árnyalak áll a terem túlsó végében – ha ránézel
+    vagy közel mész, eltűnik.
+
+ÚJ A v44-BEN
+------------
+- Dinamit hangok (sounds/dyn_draw.mp3 és sounds/dyn_boom.mp3):
+  kézbe vételkor a "csipogás és robbanás" szól, égő kanócnál csipog, a robbanásnál az "elő vétel" végén lévő robbanás.
+- A revolverben 8 töltény van. Üresen csak kattan; új revolvert az oszlopról vehetsz.
+- BAL KÉZEN TARTÁS (csak a SAND BOX-ban, a pirulával nem lehet):
+    VR: X = a kézben lévő tárgy a bal kezedre kerül. Onnan a jobb kezeddel (MARKOLAT) bármikor kiveheted,
+        elengedve visszakerül a bal kezedre. Újra X (üres kézzel) = leszedi a bal kezedről (leesik).
+    PC: Y = ugyanez, F = előveszed (a JOBB KLIKKET nyomva kell tartani, elengedve visszakerül).
+        Újra Y = leszedi a bal kezedről.
+- Az eldobott tárgyak 20 mp múlva eltűnnek (előtte összezsugorodnak).
+
+ÚJ A v43-BAN
+------------
+- A SAND BOX sokkal nagyobb (26 x 26 m), 4 külön részleggel:
+  * ÁTVÁLTOZÓ (bejárat mellett, bal fal): gombok MAJOM / SZÖRNY 1 / SZÖRNY 2 / SZÖRNY 3,
+    itt van a resetelhető láda is a pirulával.
+  * TÁRGYAK: 5 oszlop piros párnával. Ha megfogod a tárgyat (MARKOLAT), egy MÁSOLAT kerül
+    a kezedbe, az eredeti az oszlopon marad. Elengedve eldobod, a földről újra felveheted.
+      REVOLVER   – RAVASZ = lövés. Akit eltalál, elfekszik (kiüti), nem hal meg és nem robban szét.
+                   Egylövéses halál (szétrobbanás) csak az orosz rulettben van.
+                   Falba lőve por és szikra jön, nem vér.
+      FAÁG       – suhints vele: leüt bárkit (majmot, szörnyet, NPC-t).
+      DINAMIT    – RAVASZ = meggyújtod a kanócot, 4 mp múlva felrobban (dobd el!).
+      ZÖLD PIRULA – B/Y (vagy RAVASZ) = megeszed: visszanő a kezed (és elmúlik a vérzés).
+      KARD       – suhints vele: levágja a fejet / kart, a törzset kettévágja.
+  * NPC RÉSZLEG (piros négyzet): az NPC-k, boncasztal, ketrec, láncok, NPC újrahívó gomb.
+  * PVP ARÉNA (piros négyzet): ládák, fedezék falak, oszlop, rámpa.
+- PVP: játékon kívül más játékost CSAK a két piros négyzetben lehet bántani
+  (ha mindketten bent vagytok). Máshol nem lehet. A játékmódokat ez nem érinti.
+- A tárgyak a SAND BOX-ban maradnak (kilépéskor eltűnnek a kezedből).
+- Horrorosabb kinézet: komorabb fények, sűrűbb köd, vibráló / kiégett lámpák, piros vészfény
+  az arénában, vérnyomok, véres kéznyomok, vonszolás nyoma, rozsdás csövek, gerendák.
+- Player modell: a fej teteje (a szem fölötti kupola) is a választott színt kapja; bőrszínű marad
+  a száj környéke és a szem elülső pereme. Az orr fekete.
+- PC: X = tárgy felvétele (oszlop / föld közelében), BAL KLIKK = használat, G = eldobás, B = zöld pirula.
+
+ÚJ A v42-BEN
+------------
+- RONGYBABA FIZIKA (mint Garry's Mod-ban): a leütött, eldobott vagy meglökött test (majom, szörny,
+  NPC) teljesen ernyedt lesz. A test pontokból és merev rudakból áll (medence, mellkas, has, fej,
+  vállak, könyökök, kezek): gravitáció, ütközés a falakkal / padlóval / tárgyakkal, súrlódás, kis
+  pattanás. Az ütés irányába borul, eldobva a levegőben pörög, a karok csapkodnak. Földet érve még
+  kb. 1 mp-ig fekve marad, utána felkel (simán visszaáll álló pózba).
+- PC irányítás:
+  - A = a BAL kezével, D = a JOBB kezével löki magát előre (felváltva nyomva gyorsan haladsz).
+  - S = hátrafelé löki magát.
+  - R: kinyújtott karral nagyobbat lök (gyorsabb), behúzott karral kisebbet (lassabb).
+  - W magában nem csinál semmit; SPACE = nagy ugrás, W + SPACE = nagy ugrások előre (mint eddig).
+  - K = a bal alsó súgó elrejtése; ilyenkor csak "K = irányítás súgó" látszik, újra K = vissza.
+
+ÚJ A v41-BEN
+------------
+- Mozgás (VR):
+  - A kéz nem engedi el a felületet a kontroller apró remegésétől (eddig 3 mm-nél elengedett,
+    most 7 mm), így nem pattogsz össze-vissza.
+  - Gyors haladásnál csak a laposan súroló kéz csúszik; ha ráérkezel vagy rácsapod a kezed,
+    megtapad (kevesebb csúszkálás).
+  - Az elengedéskori lendületbe nem számít bele, amikor a fal / padló kitolja a testet (ez is
+    pattogást okozott), és egy követési ugrás (tracking hiba) sem dobhat el.
+  - Padlóba bugolás ellen: ha a kéz vagy a test a padlóba / alacsony tárgyba csúszik, mindig a
+    TETEJÉRE kerül vissza (eddig mélyen benne az alja felé is tolhatta = a padló alá kerültél).
+- Leütött testek (majom és szörny is): az ütés irányába dőlnek el, bármerre – előre arcra, hátra,
+  oldalra. Egyre gyorsabban dőlnek (erősebb ütés = gyorsabban), földet érve kicsit visszapattannak,
+  kicsit el is fordulnak és az oldalukra billennek, a karok lemaradnak a repülő test mögött.
+  A szörny leütésekor (majom fejre üt) is van egy kis lökés az ütés irányába.
+
+ÚJ A v40-BEN
+------------
+- Játék váró: a szavazó gombok fölötti kis sárga feliratok eltűntek (a nagy táblán látszik,
+  melyik gomb mire való).
+- Orosz rulett: sokkal kidolgozottabb revolver – kékített acél váz ablakkal, hornyolt dob
+  6 réz tölténnyel, hosszú cső szellőzőbordával és teli tokkal, kidobó rúd, piros betétes
+  első irányzék, állítható hátsó irányzék, recés kakas, ívelt ravasz és sátor, recézett
+  diófa markolat arany éremmel, csavarok, dob retesz és gravírozott felirat a cső alatt.
+
+ÚJ A v39-BEN: ÚJ PÁLYA – ISKOLA
+-------------------------------
+- A pálya szavazáson most 2 pálya van: LABOR és ISKOLA (új fájl: schoolmap.js).
+- Az ISKOLA a szerkesztőben készült vázlat alapján készült (labor + tornaterem a kosárpalánkkal),
+  befejezve. Mérete 66 x 62 m, 2 szint (a LABOR kb. 58 x 63 m, tehát kicsit nagyobb).
+- Helyiségek:
+  - LABOR (földszint, 2 szint magas, galériával és lépcsővel): itt történt a baleset, csak itt
+    van vér (fröccs, kéznyom, vonszolás nyom, véres papírok), kiömlött vegyszer, törött minta
+    tartály, villogó / kiégett lámpák, piros riasztók, félig leszakadt biztonsági ajtó (alatta
+    át lehet bújni), ládák, hordók, iratszekrények nyitott fiókkal.
+  - TANTERMEK: 1-8. tanterem, KÉMIA, RAJZTEREM, SZÁMÍTÓGÉPTEREM, ÉNEKTEREM, TANÁRI, SZERTÁR
+    (táblával, padokkal, fiókos szekrényekkel, plakátokkal, faliórával).
+  - KÖNYVTÁR: polcsorok, olvasóasztalok lámpával, könyvtáros pult, cédulakatalógus sok kis
+    fiókkal (pár ki van húzva), földgömb, fotelek, létra.
+  - AULA (iskolai központ): 2 szint magas, körben karzat, 2 lépcső, nagy fa a közepén, porta,
+    vitrin kupákkal, italautomaták, hirdetőtáblák, címer a padlón.
+  - EBÉDLŐ + KONYHA: hosszú asztalok padokkal, tálaló pult, menü tábla, automaták, tűzhelyek,
+    hűtők.
+  - TORNATEREM: kosárlabda pálya vonalakkal, KÉT kosárpalánk egymással szemben, lelátó,
+    bordásfal (lehet mászni), szivacsok, labdás kocsi, svédszekrény, eredményjelző, és egy
+    erkély az emeleti folyosóról.
+  - Folyosók: szekrénysorok (néhány nyitva), automaták, padok, tűzoltó készülékek, kukák,
+    feliratok a termek ajtaja fölött, zárt vészkijáratok a folyosó végén.
+- Minden teremnek több ajtaja van (folyosóra 2, és sok helyen a szomszéd terembe is), plusz 4
+  lépcső az emeletre, így jól lehet menekülni / körbe futni.
+- BÚJÓCSKA az ISKOLA pályán: a szörny a tornateremben, a kosárlabda pálya közepén kezd.
+- A fény be van sütve (nincs valódi lámpa), így a Questen is gyors marad.
+- Javítva a szerkesztőben: a "Lombik" tárgy lerakásakor hiba lépett fel.
 
 ÚJ A v38-BAN
 ------------

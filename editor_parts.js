@@ -7,7 +7,7 @@ import * as TX from './textures.js';
 import { splatTex } from './gamemap.js';
 
 const rng = TX.rng;
-function OA(o, p) { if (p.position) o.position.copy(p.position); if (p.rotation) o.rotation.copy(p.rotation); return o; }
+function OA(o, p = {}) { if (p.position) o.position.copy(p.position); if (p.rotation) o.rotation.copy(p.rotation); return o; }
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   draw(c.getContext('2d'), w, h);
