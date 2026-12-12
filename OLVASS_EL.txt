@@ -209,6 +209,15 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 
 ÚJ A v51-BEN – KÜLÖN FOLYOSÓK EGYMÁS MELLETT, FELIRATOK, ÚJ PUSKA
 -----------------------------------------------------------------
+- Az NPC TEREM ajtaja mögül kikerült az átjárható "kapu" (fertőtlenítő
+  keret), és az ajtókban a levegőben lógó karmolásnyom is eltűnt.
+- Földet éréskor NEM csúszol tovább, gyorsan megállsz. Csak akkor csúszol,
+  ha leütöttek, elájultál, eldobtak vagy egy szörny fog.
+- A hátadra tett puska és kard most szorosan, laposan a hátadon fekszik
+  (nem lebeg). VR-ban könnyebb levenni: nyúlj hátra (a vállad fölé vagy a
+  hátad mögé), nyomd meg a fogást, és a kezedben van.
+  PC-n az F gombbal (vagy üres kézzel Y-nal) veszed a kezedbe a hátadról.
+  Ha mindkettő a hátadon van, felváltva jön a puska és a kard.
 - A SAND BOX folyosói már NEM egymás után jönnek. A BEJÁRATBÓL két külön
   folyosó nyílik, egymás mellett, köztük fal van:
   - SZÖRNY FOLYOSÓ: a bejárat északi falán lévő ajtón át. Itt vannak az

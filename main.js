@@ -43,7 +43,9 @@ const VEL_AVG = 3;               // (ennyi egymás utáni képkocka átlaga, a r
 const JUMP_MIN = 0.25;           // ennél lassabb elengedésnél nincs extra lökés
 const RELEASE_DIST = 0.007;      // ha a kezet ennyinél jobban elhúzod a felülettől, elenged (a kéz csak tolni tud; a kontroller remegése még nem engedi el)
 const SLIDE = 0;                 // csúszás a felület mentén (0 = tapad, mint Gillában)
-const GROUND_FRICTION = 10;      // földet érve gyorsan megállsz (nem csúszol tovább)
+const GROUND_FRICTION = 18;      // földet érve gyorsan megállsz (nem csúszol tovább)
+const KO_GROUND_FRICTION = 2.5, SKIM_FLOOR_FRICTION = 4.5;   // (v51) leütve / elájulva csúszol; a padlót súroló kéz gyorsan lefékez
+const knockedMe = () => me.downT > 0 || me.thrownT > 0 || (me.flungT || 0) > 0 || !!me.grabbed || me.dead;
 const WALL_FRICTION = 9.0;       // falon (majom, karmos szörny) a kéz nem tapad: lassan csúszol, súrlódsz
 const WALL_PUSH_MIN = 0.35;      // a fal felé tolt kéz ennél gyorsabb mozgása = ellököd magad
 const WALL_JUMP = 4.6;           // ennyivel lök el a faltól (nem kell erősen tolni, elég ha ellököd magad)
@@ -1168,7 +1170,9 @@ function physicsStep(dt, inXR) {
             _skD.set(vel.x / hs, 0, vel.z / hs);
             const armBack = -_armD.dot(_skD) * inv0;               // a kar hátrafelé húzásának sebessége
             const into = -vel.dot(h.normal);                        // milyen erősen csapódik a felszínbe
-            skim = armBack < SKIM_ARM && into < hs * 0.6;   // csak a laposan súroló kéz csúszik; ha ráérkezel / rácsapod, megtapad
+            skim = armBack < SKIM_ARM && into < hs * 0.6;
+            // (v51) földet érés (esés közben a padlóra): NEM csúszik, megtapad és megállsz (csak leütve / elájulva csúszol)
+            if (skim && h.normal.y > 0.6 && !knockedMe() && vel.y < -0.8) skim = false;   // csak a laposan súroló kéz csúszik; ha ráérkezel / rácsapod, megtapad
           }
         }
         const wallSlide = bestI >= 0 && ((Math.abs(h.normal.y) < 0.5 && !h.trig && me.form !== 2) || (desk.on && !renderer.xr.isPresenting && h.normal.y < -0.5));   // (v50) PC: a felemelt kéz nem akad bele alulról az asztalba   // fal: ravasz nélkül nem tapad
@@ -1177,7 +1181,7 @@ function physicsStep(dt, inXR) {
           h.shift.subVectors(h.cphys, h.probes[bestI].tgt); h.touching = false;
           if (skim) {
             const vn = vel.dot(h.normal); if (vn < 0) vel.addScaledVector(h.normal, -vn);   // a felszínbe menő rész eltűnik
-            vel.multiplyScalar(Math.exp(-SKIM_FRICTION * dt));                            // kis súrlódás
+            vel.multiplyScalar(Math.exp(-(h.normal.y > 0.6 && !knockedMe() ? SKIM_FLOOR_FRICTION : SKIM_FRICTION) * dt));   // (v51) padlón erős súrlódás: gyorsan megállsz
             if (physTime - (h.tapT || -1) > 0.12) { h.tapT = physTime; if (!playSound('tap', h.cphys, 0.3)) beep(140, 0.04, 0.03, 'sine'); }
           }
         } else if (bestI >= 0) {
@@ -1283,7 +1287,7 @@ function physicsStep(dt, inXR) {
     while (velHistory.length && physTime - velHistory[0].t > VEL_WINDOW) velHistory.shift();
   }
   if (grounded && n === 0 && vel.y <= 0.3) {   // (felfelé ugrásnál nem fékez)
-    const f = Math.exp(-GROUND_FRICTION * dt);
+    const f = Math.exp(-(knockedMe() ? KO_GROUND_FRICTION : GROUND_FRICTION) * dt);   // (v51) csak leütve / elájulva csúszik a test
     vel.x *= f; vel.z *= f;
   }
   // a kéz látható helye: a fizikai gömbből vissza a markolatra
@@ -1440,7 +1444,7 @@ window.addEventListener('keydown', e => {
   if (k === 'g' && !e.repeat) deskItemDrop();
   if (k === 'v' && !e.repeat) deskPump();                // (v50) sörétes puska felhúzása
   if (k === 'y' && !e.repeat) holsterButton();
-  if (k === 'f' && !e.repeat) { if (desk.gun) { desk.self = !desk.self; beep(desk.self ? 300 : 500, 0.06, 0.05, 'square'); } else if (!(me.holster && holsterDraw(handBySide('right')))) deskPill(); }
+  if (k === 'f' && !e.repeat) { if (desk.gun) { desk.self = !desk.self; beep(desk.self ? 300 : 500, 0.06, 0.05, 'square'); } else if (!(me.holster && holsterDraw(handBySide('right'))) && !(holsterOK() && deskBackDraw())) deskPill(); }   // (v51) F = a hátadról is a kezedbe
   if (e.key === ' ') { e.preventDefault(); if (!e.repeat) { desk.bigUntil = gameT + 1.0; deskHop(false, true); } }
   // (v49) A / D: a BAL / JOBB kar egy teljes evezés: leér a földre, hátrahúzza a testet, felemeli, visszaviszi (a VR-os fizikával mozogsz)
   if ((k === 'a' || k === 'd') && !e.repeat) deskStroke(k === 'a' ? 'left' : 'right');
@@ -2532,16 +2536,7 @@ function bodyBag(x, y, z, vertical) {
 // (v49) NPC TEREM extra berendezés – minden tárgynak ütközője van
 function buildNPCExtras(podM, wM, gridM) {
   const HZ0 = 8.55, BX = (x0, y0, z0, x1, y1, z1) => lobbyColliders.push(new THREE.Box3(V(x0, y0, z0), V(x1, y1, z1)));
-  // --- fertőtlenítő zsilip közvetlenül az ajtó mögött ---
-  addBox(2.4, 0.03, 1.9, 10.75, 0.015, 9.6, gridM, false);
-  const nozM = new THREE.MeshLambertMaterial({ color: 0x2c2f31 });
-  for (const s of [-1, 1]) {
-    addBox(0.18, 2.9, 0.18, 10.75 + s * 1.35, 1.45, 10.4, M.hazard);
-    for (let k = 0; k < 4; k++) addCyl(0.03, 0.06, 10.75 + s * 1.24, 0.5 + k * 0.6, 10.4, nozM, 'x', 8);
-    const wl = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff3a1a })); wl.position.set(10.75 + s * 1.35, 3.05, 10.4); scene.add(wl);
-  }
-  addBox(2.9, 0.22, 0.24, 10.75, 2.98, 10.4, M.dark);
-  addSign('FERTŐTLENÍTÉS', 'ÁLLJ MEG 5 MP-IG', 1.4, 0.36, V(10.75, 3.45, 10.4), V(0, 0, 1), '#ffe14a', '#1a1600');
+  // (v51) a fertőtlenítő kapu az ajtó mögött kivéve (az ajtó előtt álló „fal” volt)
   addDecal(bloodTex(101, 'trail'), 2.2, 0.9, V(11.2, 0.006, 11.6), V(0, 1, 0), { rotZ: 1.4, opacity: 0.85 });
   // --- gyógyszeres üvegszekrény az északi falon ---
   const cabM = new THREE.MeshLambertMaterial({ color: 0xd9ddd0 }), cabIn = new THREE.MeshLambertMaterial({ color: 0x5a5f58 });
@@ -2651,7 +2646,6 @@ function buildSandbox(wallM2, floorM, ceilM) {
     addBox(2.5, SB.H - DH, 0.25, x, DH + (SB.H - DH) / 2, DZ, wM);
     for (const s of [-1, 1]) addBox(0.14, DH, 0.34, x + s * 1.25, DH / 2, DZ, M.hazard);
     addBox(2.64, 0.14, 0.34, x, DH + 0.07, DZ, M.hazard, false);
-    addDecal(TX.scratchDecal(70 + x | 0), 1.2, 1.0, V(x + 0.3, 1.2, DZ - 0.13), V(0, 0, -1), { opacity: 0.7 });
   }
   addBox(0.25, SB.H, HD, 30.325, SB.H / 2, HCZ, wM);
   // sarok árnyékok (AO) mindenhol
@@ -3934,9 +3928,10 @@ function onSgShot(ev) {
 //  VR: X (vagy engedd el a válladnál / a hátad mögött) = a hátadra teszed; a hátadról a MARKOLATTAL veszed le (nyúlj hátra a vállad fölött).
 //  PC: Y = a hátadra teszi; üres kézzel Y = leveszi (ha mindkettő ott van, felváltva).
 const BACK_KEYS = ['shotgun', 'sword'];
-const BACK_SLOT = { shotgun: { o: [0.11, -0.16, 0.05], d: [-0.4, 0.92, 0] }, sword: { o: [-0.13, 0.14, 0.04], d: [0.4, -0.92, 0] } };   // o: jobbra, a gerinc mentén fel, kifelé a hátból
+const BACK_SLOT = { shotgun: { o: [0.06, -0.12, 0.03], d: [-0.42, 0.91, 0] }, sword: { o: [-0.08, 0.3, 0.022], d: [0.36, -0.93, 0] } };   // (v51) laposan a háton   // o: jobbra, a gerinc mentén fel, kifelé a hátból
 const BACK_LEN = { shotgun: [-0.81, 0.38], sword: [-0.9, 0.08] };   // a tárgy hossza a saját -Z tengelye mentén (a levételhez)
 me.back = {}; me.backLast = null;
+const _bkRay = new THREE.Raycaster(); _bkRay.layers.enableAll();
 const _bkR = new THREE.Vector3(), _bkB = new THREE.Vector3(), _bkU = new THREE.Vector3(), _bkL = new THREE.Vector3(), _bkD = new THREE.Vector3(), _bkX = new THREE.Vector3(), _bkY = new THREE.Vector3(), _bkZ = new THREE.Vector3(), _bkM = new THREE.Matrix4(), _bkC = new THREE.Vector3(), _bkF = new THREE.Vector3();
 // a hát kerete a karakter gerincéből: _bkC = a hát felszíne, _bkU = a gerinc iránya (fej felé), _bkB = kifelé a hátból, _bkR = jobbra
 function backFrame(av, headP, f) {
@@ -3945,7 +3940,14 @@ function backFrame(av, headP, f) {
     const up = ss[1].c, lo = ss[ss.length - 1].c;
     _bkU.subVectors(up, lo); if (_bkU.lengthSq() < 1e-6) _bkU.set(0, 1, 0); _bkU.normalize();
     _bkB.set(-f.x, 0.6, -f.z).addScaledVector(_bkU, -_bkB.dot(_bkU)); if (_bkB.lengthSq() < 1e-6) _bkB.set(-f.x, 0, -f.z); _bkB.normalize();
-    _bkC.lerpVectors(lo, up, 0.6).addScaledVector(_bkB, ss[1].r * 0.85);
+    _bkC.lerpVectors(lo, up, 0.6);
+    // (v51) a hát VALÓDI felszíne: egyszer megmérjük (sugár a hát mögül a test felé), így a tárgy pont a háton fekszik, nem lebeg
+    if (av._bkDepth == null || av._bkDepthR !== ss[1].r) {
+      _bkRay.set(_bkX.copy(_bkC).addScaledVector(_bkB, 1.2), _bkY.copy(_bkB).negate());
+      const hs = _bkRay.intersectObject(av.root, true);
+      av._bkDepth = hs.length ? Math.max(0, Math.min(ss[1].r * 1.2, 1.2 - hs[0].distance)) : ss[1].r * 0.3; av._bkDepthR = ss[1].r;
+    }
+    _bkC.addScaledVector(_bkB, av._bkDepth);
   } else {
     _bkU.set(0, 1, 0); _bkB.set(-f.x, 0, -f.z); _bkC.copy(headP); _bkC.y -= 0.36; _bkC.addScaledVector(_bkB, 0.18);
   }
@@ -3955,7 +3957,8 @@ function placeBack(m, k) {
   const s = BACK_SLOT[k];
   m.position.copy(_bkC).addScaledVector(_bkR, s.o[0]).addScaledVector(_bkU, s.o[1]).addScaledVector(_bkB, s.o[2]);
   _bkD.set(0, 0, 0).addScaledVector(_bkR, s.d[0]).addScaledVector(_bkU, s.d[1]).addScaledVector(_bkB, s.d[2]).normalize();
-  _bkZ.copy(_bkD).negate(); _bkY.copy(_bkB).addScaledVector(_bkZ, -_bkB.dot(_bkZ)).normalize(); _bkX.crossVectors(_bkY, _bkZ);
+  // (v51) a tárgy OLDALA fekszik a háton (x tengely = kifelé a hátból), nem a teteje áll el
+  _bkZ.copy(_bkD).negate(); _bkX.copy(_bkB).addScaledVector(_bkZ, -_bkB.dot(_bkZ)).normalize(); _bkY.crossVectors(_bkZ, _bkX);
   _bkM.makeBasis(_bkX, _bkY, _bkZ); m.quaternion.setFromRotationMatrix(_bkM); m.updateMatrixWorld(true);
 }
 function myBackFrame() {
@@ -3982,15 +3985,20 @@ function backDraw(h, k) {
 // a kéz a hátad mögött / a vállad fölött van (ide engedve a hátadra kerül)
 function nearBack(h) {
   myBackFrame(); getHead(_ib);
-  return h.vis.distanceTo(_bkC) < 0.45 && _bkD.subVectors(h.vis, _ib).dot(_bkF) < 0.04;
+  return h.vis.distanceTo(_bkC) < 0.55 && _bkD.subVectors(h.vis, _ib).dot(_bkF) < 0.08;
 }
+// (v51) KÖNNYŰ LEVÉTEL VR-ban: hátranyúlsz, megfogod -> a kezedben van. A tárgy közelében (28 cm) vagy bárhol a hátad mögött / a vállad fölött.
 function tryBackDraw(h) {
+  let best = null, bd = Infinity;
   for (const k of BACK_KEYS) {
     const b = me.back[k]; if (!b) continue;
     const [z0, z1] = BACK_LEN[k];
     _bkX.set(0, 0, z0).applyMatrix4(b.m.matrixWorld); _bkY.set(0, 0, z1).applyMatrix4(b.m.matrixWorld);
-    if (closestOnSeg(_bkX, _bkY, h.vis, _bkZ).distanceTo(h.vis) < 0.16) return backDraw(h, k);
+    const dd = closestOnSeg(_bkX, _bkY, h.vis, _bkZ).distanceTo(h.vis);
+    if (dd < bd) { bd = dd; best = k; }
   }
+  if (!best) return false;
+  if (bd < 0.28 || (renderer.xr.isPresenting && nearBack(h))) return backDraw(h, best);
   return false;
 }
 function updateBack() {
@@ -4489,11 +4497,17 @@ function holsterDraw(h) {          // egy új példány a csuklóról
   giveItem(h, it.k); h.item.cool = Math.max(h.item.cool, 0.15);
   return true;
 }
+// (v51) PC: a hátadról a kezedbe (Y üres kézzel, vagy F)
+function deskBackDraw() {
+  const ks = BACK_KEYS.filter(k => me.back[k]); if (!ks.length) return false;
+  const k = ks.find(x => x !== me.backLast) || ks[0];
+  return backDraw(handBySide('right'), k) || backDraw(handBySide('left'), k);
+}
 function holsterButton() {
   if (!holsterOK()) return false;
   const h = hands.find(x => x.item && x.item.k !== 'greenpill');
   if (h) return holsterStore(h);
-  if (desk.on) { const ks = BACK_KEYS.filter(k => me.back[k]); if (ks.length) { const k = ks.find(x => x !== me.backLast) || ks[0]; return backDraw(handBySide('right'), k); } }   // (v50) PC: üres kézzel Y = le a hátadról
+  if (desk.on && deskBackDraw()) return true;   // (v50) PC: üres kézzel Y = le a hátadról
   if (me.holster) { holsterRemove(); return true; }
   return false;
 }
