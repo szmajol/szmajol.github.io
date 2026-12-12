@@ -207,13 +207,21 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v57-BEN – SÖRÉTES PUSKA EGY KÉZZEL (VR)
+-----------------------------------------------------------------
+- A földön fekvő puskát a PUMPÁJÁNÁL fogd meg (markolat): így a pumpánál
+  fogva tartod, a cső a kontrollered irányába néz.
+- A puska hátulját (tus / tok) nyomd a padlónak vagy a falnak, és told
+  tovább a kezed: a puska megáll, a pumpa (a kezed) hátracsúszik rajta.
+  Húzd vissza / emeld el: a pumpa előrecsúszik -> betölt. Ravasz = lövés.
+- Így letépett karral is újra lehet tölteni. Két kézzel ugyanúgy megy, mint
+  eddig (a markolatnál fogva, a másik kézzel a pumpát húzva).
+
 ÚJ A v56-BAN – JAVÍTÁSOK
 -----------------------------------------------------------------
 - KARD: nem tehető a hátadra / csuklódra (nem duplikálható), és egyszerre
   csak 1 kard lehet nálad (a második nem kerül a kezedbe).
-- SÖRÉTES PUSKA EGY KÉZZEL (VR): nyomd a puska elejét (a cső végét vagy a
-  pumpát) a falnak / padlónak / asztalnak -> a pumpa hátracsúszik, elemeled
-  -> betölt. Így letépett karral is újratölthető. (Két kézzel ugyanúgy megy.)
+- (a v56 "falhoz ér = betölt" megoldását a v57 lecserélte, lásd fent)
 - PVP JÁTÉK: itt is lehet a hátadra / csuklódra tenni és onnan új példányt
   elővenni (a kard és a gyógy pirula kivételével). Az elejtett tárgyak a
   pálya padlóján maradnak (eddig átestek rajta), és csak a játék végén

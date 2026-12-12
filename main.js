@@ -4,16 +4,16 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=56';
-import * as TX from './textures.js?v=56';
-import { buildGameMap } from './gamemap.js?v=56';
-import { MAP1 } from './map1.js?v=56';
-import { buildSchoolMap } from './schoolmap.js?v=56';
-import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=56';
+import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=57';
+import * as TX from './textures.js?v=57';
+import { buildGameMap } from './gamemap.js?v=57';
+import { MAP1 } from './map1.js?v=57';
+import { buildSchoolMap } from './schoolmap.js?v=57';
+import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=57';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v56 – VR + PC';
-const BUILD = 56;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
+const GAME_VERSION = 'v57 – VR + PC';
+const BUILD = 57;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -3935,7 +3935,7 @@ function sgChamber(it) { if (!it.ch && it.ammo > 0) { it.ammo--; it.ch = true; }
 // a másik kéz megfogja a pumpát (VR)
 function trySupport(h) {
   if (desk.on || !h.gripDown || !itemFree(h)) return false;
-  const P = hands.find(x => x !== h && x.item && x.item.k === 'shotgun' && !x.item.sup);
+  const P = hands.find(x => x !== h && x.item && x.item.k === 'shotgun' && !x.item.sup && !x.item.pumpHold);
   if (!P) return false;
   _sgA.copy(SG_FOREND); _sgA.z += 0; _sgA.applyMatrix4(P.item.m.matrixWorld);
   if (h.vis.distanceTo(_sgA) > 0.17) return false;
@@ -3963,14 +3963,10 @@ function updateShotgun(h, it, dt) {
     off = Math.max(0, Math.min(SG_PUMP_BACK, it.supRef - along));
     if (!it.pumpBack && off > SG_PUMP_BACK * 0.7) { it.pumpBack = true; haptic(s, 0.7, 45); if (!playSound('sgPump', it.m.position, 1.3)) beep(700, 0.04, 0.05, 'square'); }
     else if (it.pumpBack && off < SG_PUMP_BACK * 0.25) { it.pumpBack = false; sgChamber(it); haptic(s, 0.9, 55); haptic(h, 0.5, 40); }
-  } else if (!desk.on) {                              // (v56) EGY KÉZZEL: a puska elejét (cső vége / pumpa) a falnak / padlónak nyomod -> a pumpa hátracsúszik, elengedve betölt
-    if (sgTouchSurface(it)) {
-      it.wallT = (it.wallT || 0) + dt; off = SG_PUMP_BACK * Math.min(1, it.wallT / 0.1);
-      if (!it.pumpBack && it.wallT > 0.07) { it.pumpBack = true; haptic(h, 0.8, 50); if (!playSound('sgPump', it.m.position, 1.3)) beep(700, 0.04, 0.05, 'square'); }
-    } else {
-      if (it.pumpBack) { it.pumpBack = false; sgChamber(it); haptic(h, 0.9, 55); }
-      it.wallT = 0;
-    }
+  } else if (it.pumpHold && !desk.on) {               // (v57) EGY KÉZZEL a pumpánál fogva: a tust a padlónak / falnak nyomva a pumpa hátracsúszik, elhúzva előre -> betölt
+    off = it.pumpOff || 0;
+    if (!it.pumpBack && off > SG_PUMP_BACK * 0.7) { it.pumpBack = true; haptic(h, 0.8, 45); if (!playSound('sgPump', it.m.position, 1.3)) beep(700, 0.04, 0.05, 'square'); }
+    else if (it.pumpBack && off < SG_PUMP_BACK * 0.25) { it.pumpBack = false; sgChamber(it); haptic(h, 0.9, 55); }
   }
   if (it.pumpM) it.pumpM.position.z = SG_PUMP_Z + off;
   if (h.trigDown && it.cool <= 0) {
@@ -3978,16 +3974,29 @@ function updateShotgun(h, it, dt) {
     else { it.cool = 0.25; beep(1400, 0.025, 0.05, 'square'); beep(800, 0.03, 0.03, 'square'); haptic(h, 0.2, 20); }   // nincs felhúzva / üres: csak kattan
   }
 }
-// (v56) a puska eleje hozzáér egy felülethez (fal / padló / asztal)?
-const _stP = new THREE.Vector3(), SG_TOUCH_PTS = [SG_MUZZLE.clone().add(new THREE.Vector3(0, 0, 0.02)), SG_FOREND.clone().add(new THREE.Vector3(0, -0.035, 0)), new THREE.Vector3(0, 0.03, -0.56)];
-function sgTouchSurface(it) {
-  it.m.updateMatrixWorld(true);
-  for (const lp of SG_TOUCH_PTS) {
-    _stP.copy(lp).applyMatrix4(it.m.matrixWorld);
-    for (const b of collidersAt(_stP)) if (b.distanceToPoint(_stP) < 0.03) return true;
+// (v57) EGY KÉZZEL A PUMPÁNÁL FOGVA (VR): a kéz a pumpán van, a puska a kontroller irányába néz.
+//  Ha a puska hátulja (tus / tok) falba / padlóba ütközik, a test nem mehet tovább -> a kezed (a pumpa) hátracsúszik rajta.
+const SG_REAR_PTS = [new THREE.Vector3(0, 0.035, 0.34), new THREE.Vector3(0, -0.03, 0.345), new THREE.Vector3(0, -0.09, 0.345), new THREE.Vector3(0, 0.02, 0.12), new THREE.Vector3(0, 0.08, -0.02), new THREE.Vector3(0, 0.03, -0.04)];
+const _phZ = new THREE.Vector3(), _phB = new THREE.Vector3(), _phP = new THREE.Vector3();
+function sgPumpHoldPlace(h, it) {
+  const q = it.m.quaternion, zW = _phZ.set(0, 0, 1).applyQuaternion(q), base = _phB.copy(SG_FOREND).applyQuaternion(q);
+  const cs = nearColliders(collidersAt(h.vis), h.vis, 1.2);
+  let off = 0;
+  for (let s = 0; s <= 24; s++) {
+    off = SG_PUMP_BACK * 1.15 * s / 24; let hit = false;
+    for (const lp of SG_REAR_PTS) {
+      _phP.copy(lp).applyQuaternion(q).sub(base).addScaledVector(zW, -off).add(h.vis);
+      for (const b of cs) if (b.distanceToPoint(_phP) < 0.004) { hit = true; break; }
+      if (hit) break;
+    }
+    if (!hit) break;
   }
-  return false;
+  it.pumpOff = Math.min(SG_PUMP_BACK, off);
+  it.m.position.copy(h.vis).sub(base).addScaledVector(zW, -off);   // a pumpa (a kezed) mindig a kezedben marad
 }
+// a kéz a földön fekvő puska pumpájához nyúlt? (akkor a pumpánál fogva veszi fel)
+const _phF = new THREE.Vector3();
+function sgForendNear(L, p) { return _phF.copy(SG_FOREND).applyMatrix4(L.m.matrixWorld).distanceTo(p); }
 // (v56) SAND BOX: a fejedhez tartott fegyverrel magadat is fejbe lőheted (VR)
 const _shH = new THREE.Vector3(), _shA = new THREE.Vector3(), _shB = new THREE.Vector3(), _shC = new THREE.Vector3();
 function selfHeadShot(mz, d) {
@@ -4212,9 +4221,12 @@ function tryPickItem(h) {
   if (tryBackDraw(h)) return;                                                     // (v50) a hátadról
   if (me.holster && h.side !== 'left' && h.vis.distanceTo(me.holster.m.position) < 0.18) { holsterDraw(h); return; }   // (v48) a csuklóról mindig egy ÚJ példány
   for (const pl of PILLARS) if (h.vis.distanceTo(pl.p) < 0.32) { if (canTake(h, pl.k)) giveItem(h, pl.k); return; }
-  let best = null, bd = 0.2;
-  for (const L of looseItems) { const d = L.m.position.distanceTo(h.vis); if (d < bd) { bd = d; best = L; } }
-  if (best && canTake(h, best.k)) pickLoose(h, best);
+  let best = null, bd = 0.2, atPump = false;
+  for (const L of looseItems) {
+    const d = L.m.position.distanceTo(h.vis); if (d < bd) { bd = d; best = L; atPump = false; }
+    if (L.k === 'shotgun') { L.m.updateMatrixWorld(true); const df = sgForendNear(L, h.vis); if (df < bd) { bd = df; best = L; atPump = true; } }   // (v57) a pumpánál fogva
+  }
+  if (best && canTake(h, best.k)) { pickLoose(h, best); if (atPump && h.item) { h.item.pumpHold = true; haptic(h, 0.6, 40); } }
 }
 function pickLoose(h, L) {
   giveItem(h, L.k); h.item.fuse = L.lit ? Math.max(0.05, L.fuse) : null;
@@ -4264,6 +4276,7 @@ function placeHeldItem(h, it) {
     m.quaternion.copy(_iq);
   } else if (it.sup) sgTwoHandQuat(h, it, m.quaternion);
   else h.ray.getWorldQuaternion(m.quaternion);
+  if (it.pumpHold && !desk.on && !it.sup) sgPumpHoldPlace(h, it);   // (v57)
   m.updateMatrixWorld(true);
 }
 // (v56) PC: hova mutat a célkereszt (fal / játékos), 0,1 mp-enként frissítve
