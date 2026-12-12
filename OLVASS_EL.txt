@@ -11,6 +11,7 @@ FÁJLOK
   avatar.js          – a karakter: színezés, fej és kar követés
   textures.js        – a koszos/nedves labor textúrái
   schoolmap.js       – az ISKOLA pálya (2. pálya)
+  sounds/            – hangok (a sörétes puska hangjai: sg_shot*, sg_pump*)
   models/player.dae  – a te játékos modelled
 
 A KARAKTER
@@ -206,6 +207,58 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v51-BEN – KÜLÖN FOLYOSÓK EGYMÁS MELLETT, FELIRATOK, ÚJ PUSKA
+-----------------------------------------------------------------
+- A SAND BOX folyosói már NEM egymás után jönnek. A BEJÁRATBÓL két külön
+  folyosó nyílik, egymás mellett, köztük fal van:
+  - SZÖRNY FOLYOSÓ: a bejárat északi falán lévő ajtón át. Itt vannak az
+    átváltozó fülkék a hologramokkal.
+  - TÁRGY FOLYOSÓ: a bejárat keleti ajtaján át. Itt vannak a tárgy
+    oszlopok, és innen nyílik a PVP ARÉNA ajtaja.
+  A láda kicsit arrébb került a bejáratban, hogy ne álljon az ajtó előtt.
+- FELIRATOK javítva:
+  - Minden tábla a saját méretéhez igazodik, és a szöveg mindig belefér
+    (eddig széthúzódott vagy le volt vágva).
+  - Amit valami eltakart, az máshová került: az ajtókeret, a cső, a
+    szekrény vagy a fülke teteje már nem lóg elé.
+  - Minden tárgynak nagy név táblája is van a falon.
+- SÖRÉTES PUSKA: új, részletes modell a fotó alapján:
+  - erezett fa tus pisztolymarkolattal, recézéssel és gumi tustalppal;
+  - fekete tok csapokkal és biztosítóval;
+  - vékonyodó cső célgömbbel;
+  - rövid tár cső kupakkal és szíj forgóval;
+  - bordázott fa pumpa.
+  A tus és a pumpa karcsúbb lett.
+
+ÚJ A v50-BEN – SÖRÉTES PUSKA, HÁT TARTÓ, MOZGÁS JAVÍTÁS
+-------------------------------------------------------
+- SÖRÉTES PUSKA (pumpás) a TÁRGY FOLYOSÓN, saját oszlopon. 4 töltény van
+  benne, és minden lövés előtt fel kell húzni.
+  - VR: a másik kezeddel fogd meg alul a pumpát (MARKOLAT), húzd hátra,
+    majd told vissza. Ezután a RAVASZ lő. Két kézzel fogva oda céloz,
+    amerre a két kezed mutat.
+  - PC: V = felhúzás, BAL KLIKK = lövés.
+  - Közelről (3,5 m-en belül) a játékost egy lövéssel szétrobbantja,
+    messziről 4 lövés kell. Szörnyet közelről 4, messziről 8 lövés öl meg.
+  - Saját lövés- és felhúzáshangok (sounds/sg_*).
+- HÁT TARTÓ: a sörétes puska és a kard a HÁTADRA kerül, nem a csuklódra.
+  Ugyanaz a tárgy marad, a töltényekkel együtt.
+  - VR: X gomb, vagy engedd el a vállad fölött / a hátad mögött.
+    Levenni úgy tudod, hogy hátranyúlsz, és megfogod (MARKOLAT).
+  - PC: Y = fel. Üres kézzel Y = le (ha mindkettő fent van, felváltva).
+- REVOLVER sebzés:
+  - játékost (majom / NPC) 5 lövés öl meg, fejlövés azonnal;
+  - szörnyet 13 lövés öl meg.
+- Javítva: a „csúszok tovább, aztán visszateleportálok” hiba. Gyors
+  csúszásnál a kéz a padló alá került. Amikor megtapadt, a test egyszerre
+  odarántott (akár 1-1,5 m-t). Most csak a kéz elmozdulása mozgat. A két
+  kéz eltérő húzása nem gyűlik fel, és a nagy követési ugrások sem
+  rántanak el.
+- További gyorsítás:
+  - VR-ban kicsit kisebb belső felbontás.
+  - A tükör csak a közelében rajzol.
+  - A látótáv a köd végéig tart.
+  - A messzi, nyugodt NPC-ket nem számolja és nem rajzolja.
 ÚJ A v49-BEN – KÜLÖN FOLYOSÓK, HITBOXOK, OPTIMALIZÁLÁS
 ------------------------------------------------------
 - Külön folyosók: BEJÁRAT (láda + NPC ajtó) -> SZÖRNY FOLYOSÓ (az átváltozó
