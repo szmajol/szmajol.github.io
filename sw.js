@@ -26,6 +26,7 @@ self.addEventListener('activate', e => {
 // előbb a netről (friss verzió), ha nincs net, a mentettből
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  if (e.request.url.includes('version.json')) return;   // (v53) a verzió mindig a netről
   e.respondWith(
     fetch(e.request, { cache: 'no-cache' }).then(r => {
       if (r && r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }

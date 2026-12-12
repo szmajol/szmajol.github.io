@@ -207,10 +207,14 @@ const BUILD = {
     const bulbM = pho('bulb', { color: 0x92d24e, shininess: 70, specular: 0x557733 });
     const bulb = mesh(new THREE.SphereGeometry(0.075, 28, 20), bulbM, 0, 0.145, 0); bulb.scale.set(1, 0.95, 1.05); g.add(bulb);
     for (const s of [-1, 1]) {
-      g.add(mesh(new THREE.SphereGeometry(0.0125, 12, 8), black(), s * 0.027, 0.16, -0.069));
-      g.add(mesh(new THREE.SphereGeometry(0.0045, 8, 6), white(), s * 0.027 - 0.003, 0.165, -0.0805));
+      g.add(mesh(new THREE.SphereGeometry(0.0125, 12, 8), black(), s * 0.03, 0.172, -0.064));
+      g.add(mesh(new THREE.SphereGeometry(0.0045, 8, 6), white(), s * 0.03 - 0.003, 0.177, -0.0755));
     }
-    const smile = mesh(new THREE.TorusGeometry(0.018, 0.0028, 6, 16, Math.PI), black(), 0, 0.135, -0.073); smile.rotation.set(0, 0, Math.PI); g.add(smile);
+    // (v54) köpő száj: előre álló, a végén kiszélesedő cső, sötét nyílással (a borsót ezen köpi ki)
+    const snoutM = pho('snout', { color: 0x86c846, shininess: 60, specular: 0x446622, side: THREE.DoubleSide });
+    const snout = mesh(new THREE.CylinderGeometry(0.03, 0.022, 0.075, 24, 1, true), snoutM, 0, 0.128, -0.107); snout.rotation.x = Math.PI / 2 - 0.12; g.add(snout);
+    const rim = mesh(new THREE.TorusGeometry(0.03, 0.0075, 10, 28), pho('snoutrim', { color: 0x6fb43a, shininess: 50 }), 0, 0.132, -0.144); rim.rotation.x = -0.12; g.add(rim);
+    const hole = mesh(new THREE.CircleGeometry(0.028, 24), lam('snouthole', { color: 0x14240c }), 0, 0.131, -0.141); hole.rotation.set(-0.12, Math.PI, 0); g.add(hole);
     // kis hajtás a tetején
     const sp = new THREE.Shape(); sp.moveTo(0, 0); sp.quadraticCurveTo(0.03, 0.02, 0.0, 0.06); sp.quadraticCurveTo(-0.03, 0.02, 0, 0);
     const spr = mesh(new THREE.ShapeGeometry(sp, 8), leafM2, 0.0, 0.212, 0.01); spr.rotation.set(-0.3, 0.6, -0.5); g.add(spr);

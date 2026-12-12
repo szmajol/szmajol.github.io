@@ -4,15 +4,16 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js';
-import * as TX from './textures.js';
-import { buildGameMap } from './gamemap.js';
-import { MAP1 } from './map1.js';
-import { buildSchoolMap } from './schoolmap.js';
-import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js';
+import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=54';
+import * as TX from './textures.js?v=54';
+import { buildGameMap } from './gamemap.js?v=54';
+import { MAP1 } from './map1.js?v=54';
+import { buildSchoolMap } from './schoolmap.js?v=54';
+import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=54';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v52 – VR + PC';
+const GAME_VERSION = 'v54 – VR + PC';
+const BUILD = 54;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -1671,6 +1672,10 @@ function deskUse() {
   getHead(_dv);
   let best = null, bd = 1.4;
   for (const b of buttons) { if (!b.g.visible || b.cool > 0) continue; const d = b.center.distanceTo(_dv); if (d < bd) { bd = d; best = b; } }
+  // (v54) ha a célkereszt egy gombra mutat (pl. sűrűn egymás melletti gombok), az nyomódik meg
+  { camera.getWorldDirection(_v2); let bp = 0.11, aim = null;
+    for (const b of buttons) { if (!b.g.visible || b.cool > 0) continue; _v1.subVectors(b.center, _dv); const t = _v1.dot(_v2); if (t <= 0 || t > 1.8) continue; const p = _v1.addScaledVector(_v2, -t).length(); if (p < bp) { bp = p; aim = b; } }
+    if (aim) { best = aim; bd = aim.center.distanceTo(_dv); } }
   let bestC = -1, bc = 1.6;
   chests.forEach((c, ci) => { if (!c.g || !c.g.visible) return; c.g.getWorldPosition(_v2); const d = Math.hypot(_v2.x - _dv.x, _v2.z - _dv.z); if (d < bc && d < bd) { bc = d; bestC = ci; } });
   if (bestC >= 0) { const c = chests[bestC]; emit({ e: 'lid', ci: bestC, o: c.open ? 0 : 1 }); beep(300, 0.06, 0.05, 'square'); return; }
@@ -1891,7 +1896,7 @@ function myState() {
     m: me.form, d: me.dead ? 1 : 0,
     gl: LH.grab ? LH.grab.id : '', gr: RH.grab ? RH.grab.id : '',
     pl: me.pillHand ? (me.pillHand === LH ? 1 : 2) : 0,
-    ms: me.missing, ...myItemState(), ht: me.hat || 0,
+    ms: me.missing, ...myItemState(), ht: me.hat || 0, bv: BUILD,
     k: me.downT > 0 ? 1 : 0,
     fl: me.flungT > 0 ? 1 : 0,
     rv: rr.hold ? (rr.hold.side === 'left' ? 1 : 2) : 0,
@@ -1924,6 +1929,7 @@ function attachRemoteAvatar(r) {
   r.hl.visible = r.hr.visible = false;
 }
 function applyRemote(p) {
+  if (p && +p.bv > BUILD) newerBuild(+p.bv);
   let r = net.remotes.get(p.id);
   if (!r) {
     const mat = new THREE.MeshLambertMaterial({ color: COLORS[p.c] ? COLORS[p.c].hex : 0xffffff });
@@ -2203,7 +2209,7 @@ function syncHat(av, k) {
   av._hatK = k;
   if (!k) return;
   const m = makeHat(k); if (!m) return;
-  const sc = (av.hatAnchor.userData.r || HAT_R) / HAT_R; m.scale.multiplyScalar(sc); m.position.y = -0.016 * sc;   // kicsit lejjebb ül a fejen
+  const sc = (av.hatAnchor.userData.r || HAT_R) / HAT_R; m.scale.multiplyScalar(sc); m.position.set(0, -0.016 * sc, 0.028 * sc);   // kicsit lejjebb és hátrébb ül a fejen (v53)
   const ly = av.layer != null ? av.layer : 0; m.traverse(o => o.layers.set(ly));
   av.hatAnchor.add(m); av._hatM = m;
 }
@@ -4082,7 +4088,7 @@ function tryBackDraw(h) {
   return false;
 }
 function updateBack() {
-  syncHat(myMirrorAvatar, me.hat);   // (v51) a saját kalapod (a tükörben látszik); újraéledéskor is megmarad
+  syncHat(myMirrorAvatar, me.tryHat || me.hat);   // (v51) (v54: felpróbált kalap a boltban) a saját kalapod (a tükörben látszik); újraéledéskor is megmarad
   const ks = Object.keys(me.back); if (!ks.length) return;
   if (me.dead || !inSandArea(getHead(_ib))) { for (const k of ks) scene.remove(me.back[k].m); me.back = {}; return; }   // a tárgyak a SAND BOX-ban maradnak
   myBackFrame();
@@ -5315,6 +5321,14 @@ function onKO(ev) {
 const ptsText = makeNameTag(' ');
 ptsText.material.depthTest = false; ptsText.renderOrder = 1001; ptsText.position.set(0, 0.06, -0.3); ptsText.scale.set(0.2, 0.05, 1); ptsText.visible = false; camera.add(ptsText);
 let ptsT = 0;
+// (v53) valakinél újabb verzió fut: a kezdőképernyőn azonnal újratölt, játék közben kiírja
+let _newerT = -99;
+function newerBuild(v) {
+  if (startScreen.style.display !== 'none' && sessionStorage.getItem('lab_reload') !== String(v)) { sessionStorage.setItem('lab_reload', String(v)); location.replace(location.pathname + '?v=' + v); return; }
+  if (gameT - _newerT < 30) return; _newerT = gameT;
+  setStatus('ÚJ VERZIÓ (v' + v + ')! TÖLTSD ÚJRA AZ OLDALT');
+  if (typeof showPts === 'function') showPts('ÚJ VERZIÓ! TÖLTSD ÚJRA AZ OLDALT');
+}
 function showPts(msg) { ptsText.userData.setText(msg); ptsText.visible = true; ptsT = 4; }
 function awardPoints(won) {
   const n = won ? 100 : 25; me.points += n; saveHatState();
@@ -6826,7 +6840,7 @@ function updateHorror(dt, t) {
 //  KASSZA (megveszed pontokért), TÜKÖR (felveszed / leveszed). Pontok: 500 induló, kör után +100 / +25.
 // ============================================================
 const SHOP = { x0: -8, x1: 8, z0: 8.2, z1: 21.6, H: 4.5 };
-const shop = { sel: '', msg: 'VÁLASSZ KALAPOT A SZOBROKNÁL!', dyn: [], zone: null, statues: [], spots: [], thumbs: null, glow: {}, price: {}, scr: {}, mirror: null };
+const shop = { trySide: {}, sel: '', msg: 'VÁLASSZ KALAPOT A SZOBROKNÁL!', dyn: [], zone: null, statues: [], spots: [], thumbs: null, glow: {}, price: {}, scr: {}, mirror: null };
 function cTex(w, h, draw, rep) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
@@ -6864,7 +6878,8 @@ function drawShopScreens() {
     S.t.needsUpdate = true; } }
   { const S = shop.scr.mirror; if (S) { const { g, c } = S, w = c.width, h = c.height; scrBg(g, w, h);
     scrText(g, 'TÜKÖR', w / 2, 40, 44, '#3dff7a');
-    scrText(g, 'RAJTAD: ' + (wear ? wear.name : 'NINCS KALAP'), w / 2, 100, 32, '#ffffff', 'center', w - 30);
+    const tr = HAT_BY_KEY[me.tryHat];
+    scrText(g, tr ? 'PRÓBA: ' + tr.name + (me.ownHats.has(tr.k) ? '' : ' (' + tr.price + ' P)') : 'RAJTAD: ' + (wear ? wear.name : 'NINCS KALAP'), w / 2, 100, 32, tr ? '#7fe0ff' : '#ffffff', 'center', w - 30);
     scrText(g, 'KIVÁLASZTVA: ' + (sel ? sel.name : '-'), w / 2, 150, 28, '#ffe14a', 'center', w - 30);
     scrText(g, 'PONTJAID: ' + me.points, w / 2, 200, 30, '#7fe0ff');
     S.t.needsUpdate = true; } }
@@ -6875,6 +6890,16 @@ function drawShopScreens() {
   for (const h of HATS) { const pm = shop.price[h.k]; if (!pm) continue; const own = me.ownHats.has(h.k), want = own ? 'own' : 'buy';
     if (pm.userData.st !== want) { pm.userData.st = want; pm.material.map = signTex(h.name, own ? 'A TIÉD' : h.price + ' PONT', own ? '#7dffb0' : '#ffe14a', '#141a16', 0.4 / 0.13); pm.material.needsUpdate = true; } }
   for (const h of HATS) { const gm = shop.glow[h.k]; if (gm) gm.color.setHex(h.k === shop.sel ? 0xffe14a : me.hat === h.k ? 0x7dffb0 : 0x2fbf6a); }
+  // (v54) a tükör alatti gombok széle: sárga = rajtad, kék = próbálod, zöld = a tiéd, szürke = még nem vetted meg
+  for (const h of HATS) { const sm = shop.trySide[h.k]; if (!sm) continue; const c = me.hat === h.k && !me.tryHat ? 0xffe14a : me.tryHat === h.k ? 0x46c8ff : me.ownHats.has(h.k) ? 0x2fbf6a : 0x6a706c; sm.color.setHex(c); sm.emissive.setHex(c); }
+}
+// (v54) tükör alatti kalap gomb: a tiéd = felveszed (váltás), nem a tiéd = felpróbálod (csak a tükörben, a boltban)
+function shopTry(k) {
+  const h = HAT_BY_KEY[k]; if (!h) return;
+  shop.sel = k;
+  if (me.ownHats.has(k)) { me.hat = k; me.tryHat = ''; saveHatState(); shop.msg = 'FELVETTED: ' + h.name; }
+  else { me.tryHat = me.tryHat === k ? '' : k; shop.msg = me.tryHat ? 'FELPRÓBÁLTAD! MEGVEHETED A KASSZÁNÁL: ' + h.price + ' P' : 'LEVETTED A PRÓBAKALAPOT.'; }
+  drawShopScreens();
 }
 function shopSelect(k) { shop.sel = k; const h = HAT_BY_KEY[k]; shop.msg = me.ownHats.has(k) ? 'A TIÉD! A TÜKÖRNÉL VEDD FEL.' : 'A KASSZÁNÁL MEGVEHETED: ' + h.price + ' PONT'; drawShopScreens(); }
 function shopBuy() {
@@ -6882,24 +6907,25 @@ function shopBuy() {
   if (!h) shop.msg = 'ELŐBB VÁLASSZ EGY KALAPOT!';
   else if (me.ownHats.has(h.k)) shop.msg = 'EZ MÁR A TIÉD! A TÜKÖRNÉL VEDD FEL.';
   else if (me.points < h.price) { shop.msg = 'NINCS ELÉG PONTOD (MÉG ' + (h.price - me.points) + ' KELL)'; beep(140, 0.2, 0.06, 'sawtooth'); }
-  else { me.points -= h.price; me.ownHats.add(h.k); saveHatState(); shop.msg = 'MEGVETTED! A TÜKÖRNÉL VEDD FEL.'; beep(660, 0.1, 0.05, 'square'); beep(990, 0.14, 0.05, 'square'); }
+  else { me.points -= h.price; me.ownHats.add(h.k); if (me.tryHat === h.k) { me.hat = h.k; me.tryHat = ''; } saveHatState(); shop.msg = 'MEGVETTED! A TÜKÖRNÉL VEDD FEL.'; beep(660, 0.1, 0.05, 'square'); beep(990, 0.14, 0.05, 'square'); }
   drawShopScreens();
 }
 function shopWear() {
   const h = HAT_BY_KEY[shop.sel];
   if (!h) shop.msg = 'ELŐBB VÁLASSZ EGY KALAPOT!';
   else if (!me.ownHats.has(h.k)) shop.msg = 'ELŐBB VEDD MEG A KASSZÁNÁL!';
-  else { me.hat = h.k; saveHatState(); shop.msg = 'FELVETTED: ' + h.name; }
+  else { me.hat = h.k; me.tryHat = ''; saveHatState(); shop.msg = 'FELVETTED: ' + h.name; }
   drawShopScreens();
 }
-function shopTakeOff() { if (me.hat) { me.hat = ''; saveHatState(); shop.msg = 'LEVETTED A KALAPOT.'; } drawShopScreens(); }
+function shopTakeOff() { if (me.tryHat) { me.tryHat = ''; shop.msg = 'LEVETTED A PRÓBAKALAPOT.'; } else if (me.hat) { me.hat = ''; saveHatState(); shop.msg = 'LEVETTED A KALAPOT.'; } drawShopScreens(); }
 // képes gomb (a sapka képe van a gombon)
-function makePicButton(pos, normal, tex, onPress) {
+function makePicButton(pos, normal, tex, onPress, sideOut) {
   const g = new THREE.Group(); g.position.copy(pos); g.quaternion.setFromUnitVectors(_Z, normal.clone().normalize()); scene.add(g);
   const plate = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.04), btnRingMat); plate.position.z = 0.02; g.add(plate);
   const side = new THREE.MeshLambertMaterial({ color: 0x2fbf6a, emissive: 0x2fbf6a, emissiveIntensity: 0.25 });
   const face = new THREE.MeshBasicMaterial({ map: tex });
   const cap = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.19, 0.04), [side, side, side, side, face, side]); cap.position.z = 0.08; g.add(cap);
+  if (sideOut) sideOut.m = side;
   const b = { g, cap, center: pos.clone().addScaledVector(normal, 0.08), onPress, cool: 0, pressT: 0, inside: new Set() };
   buttons.push(b); shop.dyn.push(g); return b;
 }
@@ -6985,9 +7011,13 @@ function buildHatShop() {
     shop.mirror = mr; shop.dyn.push(mr);
     addBox(0.06, 2.16, 0.08, x1 - 0.04, 1.2, 19.11, darkM, false); addBox(0.06, 2.16, 0.08, x1 - 0.04, 1.2, 20.69, darkM, false);
     addBox(0.06, 0.08, 1.66, x1 - 0.04, 2.24, 19.9, darkM, false); addBox(0.06, 0.08, 1.66, x1 - 0.04, 0.16, 19.9, darkM, false);
-    makeButton(V(x1 - 0.01, 1.15, 18.65), V(-1, 0, 0), 'FELVESZEM', shopWear, 0x2fdc5a); shop.dyn.push(buttons[buttons.length - 1].g);
-    makeButton(V(x1 - 0.01, 1.15, 18.05), V(-1, 0, 0), 'LEVESZEM', shopTakeOff, 0xd42020); shop.dyn.push(buttons[buttons.length - 1].g);
-    shopScreen('mirror', 512, 240, 1.1, 0.52, V(x1 - 0.01, 1.85, 18.35), V(-1, 0, 0));
+    makeButton(V(x1 - 0.01, 1.5, 18.65), V(-1, 0, 0), 'FELVESZEM', shopWear, 0x2fdc5a); shop.dyn.push(buttons[buttons.length - 1].g);
+    makeButton(V(x1 - 0.01, 1.5, 18.05), V(-1, 0, 0), 'LEVESZEM', shopTakeOff, 0xd42020); shop.dyn.push(buttons[buttons.length - 1].g);
+    shopScreen('mirror', 512, 240, 1.1, 0.52, V(x1 - 0.01, 2.12, 18.35), V(-1, 0, 0));
+    // (v54) az összes kalap képes gombja: felpróbálás / váltás
+    addSign('PRÓBÁLD FEL', 'A TIÉD = FELVESZED', 1.2, 0.2, V(x1 - 0.01, 1.22, 18.3), V(-1, 0, 0), '#7fe0ff');
+    addBox(0.03, 0.66, 1.3, x1 - 0.015, 0.75, 18.3, darkM, false);
+    HATS.forEach((h, i) => { const o = {}; makePicButton(V(x1 - 0.03, i < 4 ? 0.92 : 0.6, 18.75 - (i % 4) * 0.3), V(-1, 0, 0), shop.thumbs[h.k], () => shopTry(h.k), o); shop.trySide[h.k] = o.m; });
   }
   drawShopScreens();
   // statikus darabok összevonva; a bolt csak a lobbyból / a boltból látszik
@@ -7015,6 +7045,7 @@ function buildHatStatues() {
 }
 function updateShop(h) {
   const near = h.x > -8.6 && h.x < 8.4 && h.z > -8.6 && h.z < 22, inside = near && h.z > 7.6;
+  if (me.tryHat && !(inside && h.z > 8.3)) { me.tryHat = ''; drawShopScreens(); }   // (v54) a próbakalap a boltból kilépve lekerül
   if (shop.zone) shop.zone.visible = near;
   for (const o of shop.dyn) o.visible = near;
   if (shop.mirror) shop.mirror.visible = inside;

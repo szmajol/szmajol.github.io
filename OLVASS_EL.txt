@@ -207,6 +207,27 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v54-BEN – KALAP PRÓBA A TÜKÖRNÉL
+-----------------------------------------------------------------
+- A tükör melletti FELVESZEM / LEVESZEM gombok alatt mind a 8 kalap képes
+  gombja ott van. Ha a tiéd: felveszed (így váltasz a kalapjaid között).
+  Ha még nem a tiéd: felpróbálod (csak a tükörben látod, a boltból
+  kilépve lekerül; a LEVESZEM gomb is leveszi). A kasszánál rögtön
+  megveheted, és akkor rajtad is marad.
+  A gomb széle: sárga = rajtad, kék = próbálod, zöld = a tiéd, szürke = nem.
+- PC: az X a célkereszttel megcélzott gombot nyomja meg (sűrű gomboknál is).
+- A borsó növénynek köpő szája lett (előre álló cső).
+
+ÚJ A v53-BAN – MINDENKI A FRISS VERZIÓT KAPJA
+-----------------------------------------------------------------
+- Minden fájl verziószámmal töltődik be (pl. main.js?v=53), így a böngésző
+  nem tud egy régi, elmentett fájlt használni.
+- version.json: ha a szerveren újabb verzió van, mint ami a böngészőben fut,
+  az oldal magától újratölt. Ha a szobában valakinél újabb verzió fut,
+  a régi verzió a kezdőképernyőn újratölt, játék közben pedig kiírja:
+  "ÚJ VERZIÓ! TÖLTSD ÚJRA AZ OLDALT".
+- A kalapok kicsit hátrébb ülnek a fejen.
+
 ÚJ A v52-BEN – VÉLETLEN TÁRGY A PVP LÁDÁKBAN
 -----------------------------------------------------------------
 - PVP játékban minden ládában egy véletlen tárgy van: kard, bot, revolver,
