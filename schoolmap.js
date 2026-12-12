@@ -546,13 +546,19 @@ export function buildSchoolMap({ origin = new THREE.Vector3() } = {}) {
     const p = { ...(it.dims || {}), mat: it.mat, col: it.col || '#ffffff', text: it.text, ...prm };
     const g = it.b(p); g.position.set(x, y, z); g.rotation.y = ry; g.scale.setScalar(s); g.updateMatrixWorld(true);
     g.traverse(o => { if (o.isMesh) put(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material, o.renderOrder); });
+    // (v49) minden tárgynak hitbox (a papírok, kábelek, táblák, szellőzők, gombok, lombikok kivételével)
+    if (!/^(papirok|kabel|tabla|szellozo|gomb|lombik)/.test(id)) {
+      const bb = new THREE.Box3().setFromObject(g);
+      if (bb.max.y - bb.min.y > 0.05) col(bb.min.x, bb.min.y, bb.min.z, bb.max.x, bb.max.y, bb.max.z);
+    }
   }
   // forgatott keret a bútorokhoz: k = merre néz az eleje (0: +z, 1: +x, 2: -z, 3: -x)
   function frame(x, z, k) {
     const tr = (lx, lz) => k === 0 ? [x + lx, z + lz] : k === 1 ? [x + lz, z - lx] : k === 2 ? [x - lx, z - lz] : [x - lz, z + lx];
     return {
       ry: k * Math.PI / 2, tr,
-      b(lx0, y0, lz0, lx1, y1, lz1, mat, collide = false, o) { const [ax, az] = tr(lx0, lz0), [bx, bz] = tr(lx1, lz1); box(Math.min(ax, bx), y0, Math.min(az, bz), Math.max(ax, bx), y1, Math.max(az, bz), mat, collide, o); },
+      // (v49) bútor: alapból ütközik, ha nem vékony díszlet (asztallap, szék ülőke, szekrény, polc, tálca)
+      b(lx0, y0, lz0, lx1, y1, lz1, mat, collide, o) { if (collide === undefined) collide = Math.abs(lx1 - lx0) >= 0.1 && Math.abs(lz1 - lz0) >= 0.1 && Math.abs(y1 - y0) >= 0.02; const [ax, az] = tr(lx0, lz0), [bx, bz] = tr(lx1, lz1); box(Math.min(ax, bx), y0, Math.min(az, bz), Math.max(ax, bx), y1, Math.max(az, bz), mat, collide, o); },
       c(lx0, y0, lz0, lx1, y1, lz1) { const [ax, az] = tr(lx0, lz0), [bx, bz] = tr(lx1, lz1); col(Math.min(ax, bx), y0, Math.min(az, bz), Math.max(ax, bx), y1, Math.max(az, bz)); },
       m(geo, mat, lx, y, lz, rx = 0, rz = 0, ry2 = 0) { const [wx, wz] = tr(lx, lz); mesh(geo, mat, wx, y, wz, k * Math.PI / 2 + ry2, rx, rz); },
       cy(r, h, lx, y0, lz, mat, segs = 12, r2 = r) { const [wx, wz] = tr(lx, lz); cyl(r, h, wx, y0, wz, mat, segs, r2); },

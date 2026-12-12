@@ -206,6 +206,36 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v49-BEN – KÜLÖN FOLYOSÓK, HITBOXOK, OPTIMALIZÁLÁS
+------------------------------------------------------
+- Külön folyosók: BEJÁRAT (láda + NPC ajtó) -> SZÖRNY FOLYOSÓ (az átváltozó
+  tartályok, hologramok megmaradtak) -> TÁRGY FOLYOSÓ (oszlopok, PVP aréna ajtó).
+  Ajtós választófalak, táblák mindkét oldalon.
+- Javítva: az NPC terem és a PVP aréna bejárata. Egy csempesor eltakarta az
+  ajtókat. A játék váró terem is belelógott a tárgy folyosóba (láthatatlan
+  fal a folyosó közepén), ezért arrébb került.
+- NPC terem: fertőtlenítő kapu a bejáratnál, gyógyszeres üvegszekrény,
+  fagyasztóláda, iroda (asztal, régi monitor, szék, iratszekrény), mosdók
+  tükörrel, betonoszlopok, tolószék, feldőlt hordágy, állatketrecek,
+  szervhűtő, csontfűrész, lefolyó.
+- Mindennek van hitboxa (a fények, füst, matricák kivételével): asztalok,
+  tálcák, infúziós állvány, matrac, vécé, fiókok, zsákok, befőttek, és az
+  ISKOLA pálya bútorai is.
+- A kézben lévő tárgynak is van hitboxa (kard, bot, revolver, dinamit).
+  Nem megy át a falon. Mászni és lökni is lehet vele, ugyanúgy, mint a
+  kezeddel.
+- PC: az A / D teljesen új. Egy nyomás = egy teljes evezés az egyik karral.
+  A kar lassan leér a földre, hátrahúzza a testet, felemeli, majd visszaviszi.
+  Ugyanazzal a fizikával mozogsz, mint VR-ban, ezért repülni nem lehet vele.
+  Nyomva tartva folyamatosan evez.
+- VR optimalizálás (akadás, fagyás ellen):
+  - Egyszerre csak 3 valódi fény (mindig a hozzád legközelebbiek).
+  - A pálya nem mozgó darabjai összevonva (kb. 1000 helyett 300 rajzolás).
+  - A ládák, tárgyak, billentyűzetek is összevonva.
+  - Csak az a terem rajzolódik ki, ahol vagy (plusz a folyosó).
+  - Rövidebb látótáv.
+  - VR-ban nincsenek fénycsóvák.
+  - Az ütközés-vizsgálat csak a közeli tárgyakkal számol.
 ÚJ A v48-BAN – NAGY SAND BOX ÁTÉPÍTÉS
 -------------------------------------
 - A SAND BOX most 48 x 40 m, 3 részre osztva:
