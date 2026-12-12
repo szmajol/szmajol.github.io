@@ -206,6 +206,45 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v48-BAN – NAGY SAND BOX ÁTÉPÍTÉS
+-------------------------------------
+- A SAND BOX most 48 x 40 m, 3 részre osztva:
+  * FOLYOSÓ (a bejáratnál, végig): itt vannak a TÁRGYAK oszlopai és az ÁTVÁLTOZÓ fülkék.
+    Mind a 4 átváltozó fülkében (MAJOM / SZÖRNY 1 / 2 / 3) egy forgó, villódzó HOLOGRAM mutatja,
+    melyik modellt választod. A gomb a fülke előtti pulton van. Itt van a láda is.
+    Szekrénysor, hordágy hullazsákkal, hordók, ládák.
+  * NPC TEREM (22 x 35 m, a bal ajtón át): piros négyzet, 3 boncasztal lámpával és letakart
+    holttestekkel, 5 rácsos cella (kettő nyitva), hűtőfiókos fal (egy kihúzva), 3 minta tartály
+    (az egyik törött), láncon lógó hullazsákok, befőttes üvegek a polcon, ládák, hordók, lefolyók,
+    sok vér. NPC újrahívó gomb az ajtó mellett.
+  * PVP ARÉNA (26 x 35 m, a jobb ajtón át): piros négyzet, 2,5 m magas karzat két oldalon lépcsővel,
+    középen torony, konténerek (egy egymásra rakva), beton terelők, hordók, ládák, gumi halmok,
+    reflektorok, piros vészfény.
+- Jobb grafika: lámpafény kúpok, fénytócsák a padlón, árnyékok a sarkokban és a tárgyak alatt,
+  csempe / rács / konténer textúrák, gerendák, csövek.
+- KARD: most tényleg MINDENT fel lehet vele szeletelni ott, ahol suhintasz (a vágás síkja mentén
+  kettéválik, látszik a vágott felület):
+  * ládák, hordók, hullazsákok, letakart holttestek, befőttes üvegek (25 mp múlva visszajönnek),
+  * NPC-k: a törzsüket kettévágja a vágás vonalán,
+  * a földön lévő testrészeket is tovább lehet szeletelni.
+- BOT (az ág helyett): egyenesebb, vastagabb bot igazi kéreg textúrával (repedések, göcsök, zuzmó,
+  kopott markolat rongy tekeréssel). A vége felé egy vastag, rövid, levágott ág, középen egy kisebb
+  kiemelkedő dudor.
+- CSUKLÓ TARTÓ (bal kéz):
+    VR: X = a kézben lévő tárgy a BAL CSUKLÓD fölé kerül (kicsiben). Onnan a jobb kezeddel
+        (MARKOLAT) bármikor kivehetsz egy ÚJ példányt – akárhányszor, ha elfogyott / elhasználtad /
+        eldobtad, a csuklón megmarad. Újra X = leszedi a csuklóról.
+    PC: Y = ugyanez, F = egy új példány a csuklóról a kezedbe. Újra Y = leszedi.
+    (Égő dinamitot nem lehet feltenni.)
+- A LÁDA teljesen új kinézetet kapott: aranyozott talapzat és sarokoszlopok, gömb lábak, fém
+  pántok aranyszegecsekkel, világító rúnák minden oldalon, drágaköves zár kulcslyukkal, piros
+  bársony belső párnával. Nyitáskor felragyog: fénysugár, szikrázó csillámok, izzó rúnák.
+
+ÚJ A v47-BEN
+------------
+- Javítva: PC-n az A / D gyors nyomkodásával nem lehet többé repülni. Lökni csak akkor lehet,
+  ha a tested vagy a kezed tényleg a földön van.
+
 ÚJ A v46-BAN
 ------------
 - A véres falfeliratokat most mintha ujjal írták volna: vékony, remegő, csúnya kézírás,
