@@ -7,8 +7,9 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import * as TX from './textures.js?v=57';
-import { getMat, boxUV, MAP_BY_ID, decalMaterial, DECAL_BY_ID } from './editor_parts.js?v=57';
+import * as TX from './textures.js?v=60';
+import { getMat, boxUV, MAP_BY_ID, decalMaterial, DECAL_BY_ID } from './editor_parts.js?v=60';
+import { fixCoplanar } from './mapkit.js?v=60';
 
 const rng = TX.rng;
 
@@ -507,7 +508,9 @@ export function buildSchoolMap({ origin = new THREE.Vector3() } = {}) {
     const key = matKey(mat) + '|' + ro;
     let bk = buckets.get(key); if (!bk) buckets.set(key, bk = { mat, ro, geos: [] });
     bk.geos.push(g);
+    return { g, key };
   }
+  const recs = [];   // (v59) dobozok listája a villódzó (egy síkba eső) felületek javításához
   // fény-takarás rács (falak, födémek)
   const GC = 0.4, GX = Math.ceil(67 / GC), GY = Math.ceil(7.6 / GC), GZ = Math.ceil(63 / GC);
   const occ = new Uint8Array(GX * GY * GZ);
@@ -530,7 +533,8 @@ export function buildSchoolMap({ origin = new THREE.Vector3() } = {}) {
       const g = new THREE.BoxGeometry(w, h, d, seg(w), seg(h), seg(d));
       if (o.uvY0) { g.translate((x0 + x1) / 2, h / 2, (z0 + z1) / 2); if (mat.userData.tile) boxUV(g, mat.userData.tile); g.translate(0, y0, 0); }
       else { g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); if (mat.userData.tile) boxUV(g, mat.userData.tile); }
-      put(g, mat, o.ro || 0);
+      const r = put(g, mat, o.ro || 0);
+      if (!mat.transparent && !o.ro) recs.push({ b: [x0, y0, z0, x1, y1, z1], geo: r.g, key: r.key });
     }
     if (collide) col(x0, y0, z0, x1, y1, z1, !!o.step);
     if (o.occ) markOcc(x0, y0, z0, x1, y1, z1);
@@ -904,14 +908,14 @@ export function buildSchoolMap({ origin = new THREE.Vector3() } = {}) {
   wall('x', 38, 22, 44, G, U, M.wallG, aulaN); wall('x', 38, 22, 44, U, TOP, M.wallG);
   wall('x', 38, 22, 44, G, U, M.wallO, aulaN, { ...vene, off: 0.11 });
   // lépcsők az aulában (fel a karzatra)
-  stairZ(22.05, 24.5, 35, 26.5, 0, U, M.terr); box(22, U - 0.2, 24.5, 24.5, U, 26.5, M.terr, true);
+  stairZ(22.12, 24.5, 35, 26.5, 0, U, M.terr); box(22.1, U - 0.2, 24.5, 24.5, U, 26.5, M.terr, true);   // (v59) nem lóg bele a falba
   rail('x', 24.5, 22, 24.5, U); rail('z', 24.5, 24.5, 26.5, U);
-  stairZ(41.5, 43.95, 35, 26.5, 0, U, M.terr); box(41.5, U - 0.2, 24.5, 44, U, 26.5, M.terr, true);
+  stairZ(41.5, 43.88, 35, 26.5, 0, U, M.terr); box(41.5, U - 0.2, 24.5, 43.9, U, 26.5, M.terr, true);
   rail('x', 24.5, 41.5, 44, U); rail('z', 41.5, 24.5, 26.5, U);
   // lépcsők a B és C folyosó északi végén
-  stairZ(20, 21.9, 51.5, 60, 0, U, M.terr); box(20, U - 0.2, 60, 22, U, 62, M.terr, true);
+  stairZ(20, 21.88, 51.5, 60, 0, U, M.terr); box(20, U - 0.2, 60, 21.9, U, 61.9, M.terr, true);
   rail('z', 20, 51.5, 60, U); rail('x', 51.5, 20, 22, U);
-  stairZ(46.1, 48, 51.5, 60, 0, U, M.terr); box(46, U - 0.2, 60, 48, U, 62, M.terr, true);
+  stairZ(46.1, 47.88, 51.5, 60, 0, U, M.terr); box(46, U - 0.2, 60, 47.9, U, 61.9, M.terr, true);
   rail('z', 46, 51.5, 60, U); rail('x', 51.5, 46, 48, U);
   // --- labor galéria (a vázlatod emelete: korlát, gerenda, oszlopok) + lépcső ---
   rail('x', 8.5, 22, 32, U); rail('x', 8.5, 33.5, 44, U);
@@ -1314,6 +1318,7 @@ export function buildSchoolMap({ origin = new THREE.Vector3() } = {}) {
   // 1) egyszínű (textúra nélküli) anyagok: a szín a csúcs színbe kerül -> 1 rajzolás
   // 2) táblák, plakátok, ajtók stb.: egy közös textúra atlaszba -> 1 rajzolás
   const solid = [], atlasList = [];
+  const coplanarFixed = fixCoplanar(recs);
   for (const bk of buckets.values()) {
     const m0 = bk.mat;
     if (m0.isMeshLambertMaterial && !m0.map && !m0.alphaMap && !m0.transparent && !m0.alphaTest && m0.side === THREE.FrontSide && !bk.ro) { solid.push(bk); continue; }

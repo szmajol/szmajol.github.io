@@ -5,7 +5,7 @@
 //  - vér, kosz, penész foltok
 // ============================================================
 import * as THREE from 'three';
-import { rng, wallTexture, floorTexture, ceilingTexture, warningSign } from './textures.js?v=57';
+import { rng, wallTexture, floorTexture, ceilingTexture, warningSign } from './textures.js?v=60';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const B36 = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -222,7 +222,7 @@ function puddleTex(cells, x0, z0, wB, hB, seed) {
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
 }
 // vérrel a falra írt szöveg (lefolyó cseppekkel)
-function bloodWriting(text, seed) {
+export function bloodWriting(text, seed) {
   // ujjal / kézzel a falra kent vér: egyenetlen szélek, beszáradt sötét perem, nedves fényes közép,
   // ujjnyomok csíkjai, lefolyó cseppek a végükön gömbbel, fröccsenések
   return canvasTex(1024, 512, (g, w, h) => {

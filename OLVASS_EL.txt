@@ -10,6 +10,8 @@ FÁJLOK
   main.js            – a játék kódja (pálya, gép, mozgás, hálózat)
   avatar.js          – a karakter: színezés, fej és kar követés
   textures.js        – a koszos/nedves labor textúrái
+  labmap.js          – a LABOR pálya (1. pálya)
+  mapkit.js          – pálya építő (ajtók, lépcsők, fény sütés)
   schoolmap.js       – az ISKOLA pálya (2. pálya)
   sounds/            – hangok (a sörétes puska hangjai: sg_shot*, sg_pump*)
   models/player.dae  – a te játékos modelled
@@ -206,6 +208,59 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - 3-as szörny: a keze már nem fordítva áll.
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
+
+ÚJ A v60-BAN
+-----------------------------------------------------------------
+- ZÖLD GYÓGYSZER: a letépett kar / fej nem csak úgy visszaugrik, hanem
+  VISSZANŐ: először a CSONT nő ki a csonkból (ízületekkel), aztán köré nő a
+  nyers HÚS (inakkal, erekkel), végül rá a BŐR. Közben csont ropogás és egy
+  kis vér spriccel. A többiek is így látják.
+- RÁFRÖCCSENŐ VÉR: ha valaki vérzik, a közelében lévő tárgyak (kézben vagy a
+  földön lévő fegyverek, gyógyszer...) és emberek is véresek lesznek:
+  vérfoltok kerülnek rájuk, a tárgyak sötétvörösre színeződnek.
+- PUSKÁK TORKOLATTÜZE: csillag alakú villanás, a csőből kicsapó lángnyelvek,
+  szikrazápor a csőből, és gomolygó füst, ami lassan szétterül.
+  A sörétes puskáé sokkal nagyobb.
+ÚJ A v59-BEN
+-----------------------------------------------------------------
+- LABOR PÁLYA TELJESEN ÚJ (labmap.js): 2 szint, sok egymásba nyíló szoba:
+  előtér (recepció, lépcső fel), orvosi szoba, biztonsági iroda, szerverterem,
+  vegyi labor, bio labor, TARTÁLY CSARNOK (dupla magas, járdák + híd),
+  raktár galériával, hullaház, elkülönítő cellák, kazánház, fertőtlenítő;
+  fent: irodák, archívum, igazgatói iroda, pihenő, megfigyelő szoba,
+  hálóterem, elkülönítő kórterem.
+- Lépcsők (előtér, csarnok 2x, raktár): PC-n is fel lehet menni (A/D evezés).
+- Gömbölyű minta tartályok (zölden világító folyadék, benne valami...),
+  egy összetört tartály, kupolás fém tartályok, fekvő kapszula tartályok.
+- Lombikok az asztalokon / polcokon, összetört lombikok a földön (véletlenszerűen).
+- NYITHATÓ AJTÓK: PC-n E (az ajtó felé nézve), VR-ban kézzel meglököd.
+  Mindenkinél egyszerre nyílik / csukódik, nyikorog.
+- VISSZHANG: a hangok zengenek (a pályákon jobban, a lobbyban kevésbé).
+- LÖVÉS: a torkolattűz bevilágítja a környezetet, szikrák repülnek.
+- ROBBANÁS: gomolygó tűzgömb + füst, kb. 4x annyi szikra minden irányba,
+  pattognak a padlón, izzó parázs száll fel, a környezet narancsosan felvillan.
+- VÉR: vörös pára a találatnál, a ferdén csapódó cseppek megnyúlt foltot hagynak,
+  a falon a vér lassan lefelé folyik, nagyobb, fényes tócsák, a csonkokból
+  pulzálva spriccel és folyamatosan csöpög.
+- LETÉPETT KAR / FEJ HELYE: szakadt hús, kiálló szilánkos csont, lógó inak
+  (a leszakadt darab végén is).
+- Félelmetesebb grafika: sötétebb fények és köd, porszemek a levegőben,
+  PC-n sötét képszél és filmszemcse.
+- Javítva: a lobbyban a széthúzott textúrák (most mindenhol egyforma méretűek),
+  az egymásba csúszó, villódzó felületek, az iskolában a falba lógó lépcsők.
+ÚJ A v58-BAN
+-----------------------------------------------------------------
+- SÖRÉTES PUSKA: csak akkor lő, ha a MARKOLATNÁL (válltámlánál) fogod.
+  A pumpánál fogva csak felhúzni lehet (a ravasz ilyenkor csak kattan).
+- Az egy kézzel felhúzott puska felhúzva marad: ha leteszed és újra a
+  markolatnál fogod meg, lőhetsz vele (eddig "nincs betöltve" volt).
+- A többiek is látják, ha a pumpánál fogod a puskát, és látják a pumpa
+  mozgását is (egy és két kezes felhúzásnál is).
+- ÁJULÁS / RONGYBABA: merevebb test (nem nyúlik), nem csúszkál a földön,
+  nem rángatja a hálózat, simábban kel fel.
+- A szörnyeken nincs kalap / arc kiegészítő, csak a majom alakon.
+- A kalapbolt "MEGVESZEM" felirata már nem fejjel lefelé van.
+- Pont üzenet: csak "+100" vagy "+25".
 
 ÚJ A v57-BEN – SÖRÉTES PUSKA EGY KÉZZEL (VR)
 -----------------------------------------------------------------
