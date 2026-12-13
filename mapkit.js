@@ -8,7 +8,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { boxUV, MAP_BY_ID, decalMaterial, DECAL_BY_ID } from './editor_parts.js?v=60';
+import { boxUV, MAP_BY_ID, decalMaterial, DECAL_BY_ID } from './editor_parts.js?v=62';
 
 // ---------------- villanás (torkolattűz, robbanás) ----------------
 // 2 villanás egyszerre (pl. két lövés / lövés + robbanás)

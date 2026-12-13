@@ -209,6 +209,29 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v62-BEN
+- SÖRÉTES RULETT javítások: az árnyalak most tényleg mögötted jelenik meg lövéskor; fűrész + vak töltény tiltás javítva;
+  a host soha nem kerül át másik szerverre; VR-ban az item nem sül el többször egyszerre. A piros gombot mindenki csak a SAJÁTJÁT tudja megnyomni.
+- SÖRÉTES PC irányítás: X = item a kezedbe (a sajátod vagy a szomszédé) / a saját piros gombod (rá kell nézni),
+  bal klikk = a kezedben lévő item használata, F = a puska felvétele, bal klikk = lövés.
+- ÚJ RULETT MÓD: BLÖFF (kártyás, max 6 fő). Mindenki 7 lapot kap, csak a sajátját látja. A tábla kiírja, mit kell lerakni (pl. 3 GAMA).
+  Sorban mindenki lefordítva lerak 1-5 lapot, VAGY megnyomja a piros gombját: ekkor felfordul, amit az előző rakott.
+  Ha hazudott: ő lő magára a revolverével. Ha nem: aki megnyomta a gombot. Kör után mindenki visszakap 7 lapra.
+  Lapok: GAMA, TŰZ, KACSA, KENYÉR (sima), SZÖRNY (bármit pótol, de csak 1 db számít), FEGYVER (ritka: egymagában is elég mindenre).
+  Igazat mond, aki pontosan annyi lapot rak, amennyi kell, és mind a kért fajta (max 1 SZÖRNY-nyel), vagy van köztük FEGYVER.
+  VR: bal kezedben a lapok, a jobb mutatóujjaddal bököd meg (kijelölés), A gomb = bedobás; piros gomb megérintése; revolver: fogd meg + ravasz.
+  PC: nyilak = lap váltás, bal klikk = kijelölés, Enter = bedobás, X = piros gomb; lövésnél F = revolver fel, bal klikk = elsütés.
+ÚJ A v61-BEN
+- Sötétebb, komolyabb player modell (koszos, csapzott szőr), nem virágos színek.
+- Igazi 3D sebek a modellen (nem png): karmolásnál húscafatok esnek ki, lövésnél lyuk; ütéstől lila zúzódás.
+- A tárgyakon a vér a textúrát festi át. A kard csak akkor véres, ha megölsz vele valakit.
+- Az itemek nem csúsznak el a földön (a dinamit igen).
+- Még menőbb kar visszanövés (zöld fény, rángatózó csont, aura).
+- Rulett: kő papír olló kivéve. Véletlen háttér: ISKOLA / KASZINÓ / LABOR / KOCSMA, lámpa az asztal fölött, sötétebb szélek.
+- ÚJ: SÖRÉTES RULETT (max 4 fő, a többiek másik szerverre kerülnek). 4 élet, csapóajtó, piros = éles, kék = vak töltény.
+  Itemek: SÖR, FŰRÉSZ, NAGYÍTÓ, CIGI. PC: X puska, bal klikk lövés, F piros gomb (az árnyék lő rád), E / 1-5 item.
+  VR: fogd meg a puskát, célozz + ravasz; érintsd meg a piros gombot; kéz az item fölött + ravasz.
+- A láda tetejéről eltűnt a madár szobor.
 ÚJ A v60-BAN
 -----------------------------------------------------------------
 - ZÖLD GYÓGYSZER: a letépett kar / fej nem csak úgy visszaugrik, hanem
