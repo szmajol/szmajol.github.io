@@ -209,6 +209,21 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v64-BEN
+- Részletesebb hús ránövés a csontvázra: az izmok egyenként, sorrendben nőnek rá (gerincfeszítők, hasizom kockák,
+  fűrészizom, ferde hasizmok, legyező alakú mellizom, széles hátizom, csuklyásizom, deltaizom, nyak izmok, far izmok),
+  rostos fényes izom textúrával, inas végekkel, a növekvő izom végén zöld fény. Az arcra is ránő: szemgolyók,
+  halánték- és rágóizom, arcizmok, homlok, orrporc, ajkak, fejbőr alatti hús. A végén vékony fénylő hártya, aztán a bőr.
+ÚJ A v63-BAN
+- JAVÍTVA: a sima sörétes puska (sand box, PVP) újra lő (4 lövés). Pumpáláskor a kilőtt hüvely kirepül oldalra – mindenhol.
+- SÖRÉTES RULETT: a piros gomb előtted van (a 4. hely alatt); a töltények állva, egymás mellett látszanak (nem lógnak egymásba);
+  részletes kis fűrész (fogazott penge, sárgaréz gerinc, fa markolat ujjlyukkal, csavarok).
+  PC: nyilak (balra / jobbra) = váltás az itemek között (zöld gyűrű + felirat), bal klikk = használat, F = puska, X = piros gomb.
+- Részletes csontváz (koponya fogakkal és állkapoccsal, gerinc csigolyákkal, bordakosár, szegycsont, lapockák, medence,
+  kulcscsontok, két alkarcsont, kézcsontok). A hús izmonként nő rá, a zöld regenerálódás effekt maradt.
+- A kar visszanövés is részletesebb (csontok, ujjpercek, izmok, inak).
+- A feliratok (HUD) mindig teljesen látszanak: sortörés + automatikus betűméret.
+- BLÖFF: teljesen új, részletes kártya rajzok és hátlap.
 ÚJ A v62-BEN
 - SÖRÉTES RULETT javítások: az árnyalak most tényleg mögötted jelenik meg lövéskor; fűrész + vak töltény tiltás javítva;
   a host soha nem kerül át másik szerverre; VR-ban az item nem sül el többször egyszerre. A piros gombot mindenki csak a SAJÁTJÁT tudja megnyomni.

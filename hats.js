@@ -4,7 +4,7 @@
 //  +y = fel, -z = előre (az arc felé). A fejre rakáskor a valódi fejmérettel skálázzuk.
 // ============================================================
 import * as THREE from 'three';
-import { ACC_DATA } from './kiegeszitok.js?v=62';
+import { ACC_DATA } from './kiegeszitok.js?v=64';
 
 export const HAT_R = 0.11;
 // slot: 'hat' = kalap (fejre), 'face' = arc kiegészítő (maszk) – egyszerre 1 kalap + 1 arc kiegészítő lehet rajtad
