@@ -1,4 +1,4 @@
-LAB LOBBY VR
+﻿LAB LOBBY VR
 ============
 
 Kézzel mozgós VR lobby (nincs joystick, nincs láb – a kezeddel tolod el magad).
@@ -209,6 +209,30 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v66-BAN
+- A gépen új menüpont: SETTINGS. A ◀ ▶ nyilakkal állítható a hangerő (0-150 %), minden hangra (játék + beszéd), és megjegyzi.
+- BÚJÓCSKA: a szörny újra el tudja kapni a játékosokat és falhoz tudja vágni őket.
+  VR: RAVASZ vagy MARKOLAT a játékosnál = fogás (markolattal gyors mozdulatnál is), gyorsan a falnak csapva meghal, elengedve eldobod.
+  PC: JOBB KLIKK nyomva = fogás, közben BAL KLIKK = falhoz vágod, elengedve = eldobod, amerre nézel.
+- CSALÁS ELLENI VÉDELEM: a szoba hostja minden játékos mozgását, alakját, tárgyait, támadásait ellenőrzi; a szabálytalant eldobja. Kitiltás nincs.
+ÚJ A v65-BEN
+------------
+- ÚJ JÁTÉK: VODKA RULETT (orosz rulett szavazás, 4. gomb, max 6 fő). Sorban mindenkit a dárc tábla elé
+  dob a játék, 3 dárdát dobsz. A dárda mindig esik egy kicsit. A legkevesebb pontot dobó játékos 3 pohár
+  vodkából választ: az egyik megöli, az egyik nem csinál semmit, az egyik részegíti. Részegen a fejed
+  magától mozog: 1 pohár alig, 2 érezhetően, 3-tól egyre durvábban. Az utolsó élő nyer.
+  VR: markolat = dárda a kézben, lendítsd és engedd el. Poharat markolattal fogsz meg, a szádhoz emeled.
+- SÖRÉTES RULETT VR: a tárgyakat markolattal ("previous tool" / "cutter on/off") veszed kézbe.
+  SÖR: fordítsd fejjel lefelé, amíg kifolyik. Az üres üveget eldobhatod, széttörik (nem sebez).
+  CIGI: ravasz = egy szál, tedd a szádhoz, ott elég. FŰRÉSZ: húzogasd a puska csövén.
+  NAGYÍTÓ: tartsd a puskához vagy a szemedhez.
+- SÖRÉTES RULETT PC: minden tárgynak animációja van (az irányítás ugyanaz: nyilak + bal klikk).
+- Az árnyék szörny a játékos fejére céloz a puskával.
+- BLÖFF: nincs felirat a lapok előtt; ha te jössz, a lapjaid feljebb emelkednek. Egyszerre max 4 lap.
+- A játék váró számolja, ki szavazott; ha mindenki szavazott, azonnal megy tovább.
+- Ha valaki kilép, lefagy vagy elmegy a netje, eltűnik a teste (legfeljebb kb. 6 mp), és ha így csak
+  1 élő játékos maradt, a játéknak vége, mindenki visszakerül a játék váróba.
+- Javítva: játék után a bal kar átment a falon / padlón. A billentyűk várakozása 1 mp.
 ÚJ A v64-BEN
 - Részletesebb hús ránövés a csontvázra: az izmok egyenként, sorrendben nőnek rá (gerincfeszítők, hasizom kockák,
   fűrészizom, ferde hasizmok, legyező alakú mellizom, széles hátizom, csuklyásizom, deltaizom, nyak izmok, far izmok),
