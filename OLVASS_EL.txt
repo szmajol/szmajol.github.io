@@ -12,6 +12,7 @@ FÁJLOK
   textures.js        – a koszos/nedves labor textúrái
   labmap.js          – a LABOR pálya (1. pálya)
   biglab.js          – a titkos labor
+  items.js           – az új tárgyak, árak, receptek
   mapkit.js          – pálya építő (ajtók, lépcsők, fény sütés)
   schoolmap.js       – az ISKOLA pálya (2. pálya)
   sounds/            – hangok (a sörétes puska hangjai: sg_shot*, sg_pump*)
@@ -210,6 +211,17 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v68-BAN
+------------
+- RAKTÁR a lobby mellett: 45 helyes tábla, lézer pointer, IMPORT gép (fent be, lent kiadja), sárga PRÉS (tárgyból pénz).
+- PÉNZ: sárga érme = tárgyak, zöld papírpénz = kalapok. 200 érmével kezdesz. A rendes játékok csak papírpénzt adnak.
+- A titkos ajtó mögött előbb egy SAFE ZONE van: bolt, tábla, gépek, barkácsasztal. A SAND BOX tárgyai nem jönnek át.
+- HÁT / CSUKLÓ TAPASZ: csak ezzel teheted magadra az igazi fegyvereket. Levételkor kiesnek, végtelen másolás nincs.
+- HÁTI TÁSKA: 15 hely, fejjel lefelé kiborul, N (PC) / B (VR) = menü.
+- HUNTING RIFLE: 6 töltény, a fekete gömbbel húzod fel. Csak találni vagy barkácsolni lehet (SAND BOX-ban ingyen van).
+- BARKÁCSASZTALOK receptekkel és fejlesztésekkel, színes alkatrészek, tűzijáték, távcső, hangtompító, tár nagyobbító.
+- LÁDÁK (30 percenként újratöltődnek), tárgyak a földön, és az ellenfelek is dobnak tárgyakat.
+- 3 TRADE SZOBA: üvegfal, láda és gomb mindkét oldalon.
 ÚJ A v67-BEN
 - A játékmódok új nevei: PVP, BE THE MONSTER (régen bújócska), BLÖFF, OROSZ RULETT, UTOLSÓ TÖLTÉNY (régen sörétes rulett), VODKA RULETT.
 - ERŐSEBB CSALÁS ELLENI VÉDELEM: célzás, falon átmenés, repülés, gyorsítás, teleport, gyógyulás, halhatatlanság és hamis találat ellenőrzése. Kitiltás nincs.

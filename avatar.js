@@ -1737,6 +1737,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
   return {
     root, setColor, setUndead, get undead() { return und ? und.v : -1; }, update, fingerProbes, hatAnchor: root.getObjectByName('hatAnchor'), layer, bodySpheres, bottomPos, ragRest, ragPose, addMark, clearMarks, explode, dispose, model, monster: template.monster, drop: template.drop, hasHand, gunTip,
     jawInfo: () => ({ name: jaw && jaw.name, sign: jawSign, axis: jawAxis.toArray(), amt: mouthAmt, kids: jaw ? kidsOf(jaw).map(b => b.name) : [] }), grabTest, detachPart, setMissing, regrow, fullRegrow, addBloodMark, addBruise, stumpInfo, randomMark, setMouth, headPos: out => head.getWorldPosition(out),
+    armAt: (s, k, p, d) => { const a = s === 'left' ? left : right; a.lo.getWorldPosition(_v1); a.wr.getWorldPosition(d); p.lerpVectors(_v1, d, k); d.sub(_v1).normalize(); },      // (v68) pont az alkaron (0 = könyök, 1 = csukló) + irány
     get missing() { return missing; }, get markCount() { return marks.length; },
   };
 }

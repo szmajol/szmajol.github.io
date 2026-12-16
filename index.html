@@ -77,20 +77,22 @@ X = tárgy felvétele (SAND BOX oszlop / föld), revolver, fej/kar letépése (s
 H = fejlámpa fel / le (a SAND BOX tárgyai közül veheted fel)
 G = a kézben lévő tárgy eldobása   BAL KLIKK = tárgy használata (lövés, suhintás, kanóc)
 Y = a kézben lévő tárgy a BAL CSUKLÓDRA (a sörétes és a kard a HÁTADRA; üres kézzel Y = leszeded róla)   F = egy új példány a csuklódról / hátadról a kezedbe
-V = a sörétes puska felhúzása (minden lövés előtt kell)
+V = a sörétes / a hunting rifle felhúzása (minden lövés előtt kell)   JOBB KLIKK távcsöves puskával = nagyítás
 F = pirula a ládából / (orosz rulett) revolver a fejedhez
 1/2/3 = papír / olló / kő
 RULETT: NYILAK = item / lap / pohár választás   BAL KLIKK = használat / jelölés / dárda felvétele az asztalról, majd dobás   ENTER = lapok bedobása   X = piros gomb   F = puska / revolver
 ALT a gépnél = gépelés a monitoron (SETTINGS: NYILAK = hangerő)   ESC = ki
+RAKTÁR ÉS SAFE ZONE: X = gépbe / présbe / asztalra / ládába teszed, ami a kezedben van   BAL KLIKK vagy X = választás a táblán
+N = háti táska   T = betárazás lőszer dobozból   Y = tapasz, táska fel / le, fegyver magadra
 K = súgó elrejtése</div>
 <script>
   // (v53) mindig a legfrissebb verzió: ha a böngésző egy régi index.html-t mutat, a version.json alapján újratölt
-  window.LAB_BUILD = 67;
+  window.LAB_BUILD = 68;
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => {
     const v = j && +j.v;
     if (v > window.LAB_BUILD && sessionStorage.getItem('lab_reload') !== String(v)) { sessionStorage.setItem('lab_reload', String(v)); location.replace(location.pathname + '?v=' + v); }
   }).catch(() => {});
 </script>
-<script type="module" src="main.js?v=67"></script>
+<script type="module" src="main.js?v=68"></script>
 </body>
 </html>

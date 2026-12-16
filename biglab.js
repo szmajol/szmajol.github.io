@@ -44,19 +44,20 @@ export function buildBigLab(H) {
   const WL = M.wallLab2;
   // z = 12 (A sor | 1. folyosó)
   W2('x', 12, 0, 20, G, U, M.white, WL, [hole(10)]); W2('x', 12, 20, 40, G, U, M.panel, WL, [hole(30)]); W2('x', 12, 40, 60, G, U, M.wallLab, WL, [hole(50)]);
-  W2('x', 12, 60, 84, G, U, M.white, WL, [hole(72, 2.0)]); W2('x', 12, 84, 112, G, U, M.white, WL, [hole(100, 2.0)]);
+  W2('x', 12, 60, 84, G, U, M.white, WL, [hole(72, 2.0)]); W2('x', 12, 84, 112, G, U, M.white, WL, [hole(98, 18, 2.9)]);      // (v68) SAFE ZONE: tágas nyílás
+  wall('z', 84, 12, 16, G, U, WL, [{ c: 14, w: 1.5, h: 2.6, y: 0, trim: false }]);      // (v68) a safe zone kijárata (ajtó a main.js-ben)
   // z = 16 és z = 44 (B sor)
   for (const [k, s] of [[16, 1], [44, -1]]) {
     const hz = { trimMat: M.hazard };
     wall('x', k, 0, 28, G, TOP, M.conc, [hole(s > 0 ? 14 : 20, 3.0, 2.8)], hz);
     wall('x', k, 32, 80, G, TOP, M.conc, s > 0 ? [hole(56, 3.4, 2.8)] : [hole(44, 2.6, 2.8), hole(68, 2.6, 2.8)], hz);
-    W2('x', k, 84, 98, G, U, s > 0 ? WL : M.wallLab, s > 0 ? M.wallLab : WL, [hole(91)]); W2('x', k, 98, 112, G, U, s > 0 ? WL : M.wallLab, s > 0 ? M.wallLab : WL, [hole(105)]);
+    W2('x', k, 84, 98, G, U, s > 0 ? WL : M.wallLab, s > 0 ? M.wallLab : WL, s > 0 ? [] : [hole(91)]); W2('x', k, 98, 112, G, U, s > 0 ? WL : M.wallLab, s > 0 ? M.wallLab : WL, s > 0 ? [] : [hole(105)]);
   }
   wall('z', 28, 16, 44, G, TOP, M.conc, [hole(30, 2.4, 2.8)]); wall('z', 32, 16, 44, G, TOP, M.conc, [hole(24, 2.4, 2.8)]);
   wall('z', 80, 16, 44, G, TOP, M.conc, [hole(36, 2.4, 2.8)]); W2('z', 84, 16, 44, G, U, WL, M.wallLab, [hole(22)]);
   W2('z', 98, 16, 44, G, U, M.wallLab, M.wallLab, [hole(30, 1.8), { c: 22, w: 3.0, y: 1.0, h: 1.2, glass: M.glass }, { c: 38, w: 3.0, y: 1.0, h: 1.2, glass: null }]);
   // A sor válaszfalai
-  W2('z', 20, 0, 12, G, U, M.white, M.panel, [hole(6)]); W2('z', 40, 0, 12, G, U, M.panel, M.wallLab); W2('z', 60, 0, 12, G, U, M.wallLab, M.white, [hole(4)]); W2('z', 84, 0, 12, G, U, M.white, M.white, [hole(8)]);
+  W2('z', 20, 0, 12, G, U, M.white, M.panel, [hole(6)]); W2('z', 40, 0, 12, G, U, M.panel, M.wallLab); W2('z', 60, 0, 12, G, U, M.wallLab, M.white, [hole(4)]); W2('z', 84, 0, 12, G, U, M.white, M.white);
   // z = 48 és z = 68 (C sor)
   for (const [k, s] of [[48, 1], [68, -1]]) {
     const A = (m) => s > 0 ? [WL, m] : [m, WL];
@@ -78,23 +79,23 @@ export function buildBigLab(H) {
   // a bejárat: itt van az egyetlen rendes lámpa
   lamp(108.5, U - 0.2, 14, 'warm', 'z', { I: 0.75, R: 7 });
   plate('KIJÁRAT', 'z', X, BIG.DOOR_Z, 3.0, -1, 1.2, '#0c3a18', '#8affa8'); glow(110.8, 2.9, 14, 2.4, 0.5, [0.3, 1, 0.45]);
-  warn('HALÁLOS', 'NE MENJ TOVÁBB', 'z', X, 12.6, 1.7, -1, 0.7);
+  warn('HALÁLOS', 'NE MENJ TOVÁBB', 'x', 12, 82.6, 1.7, 1, 0.7);
   for (const s of [-1, 1]) box(X - 0.16, 0, BIG.DOOR_Z + s * (BIG.DOOR_W / 2 + 0.07) - 0.07, X - 0.08, BIG.DOOR_H + 0.14, BIG.DOOR_Z + s * (BIG.DOOR_W / 2 + 0.07) + 0.07, M.hazard, false);
   box(X - 0.16, BIG.DOOR_H, BIG.DOOR_Z - BIG.DOOR_W / 2, X - 0.08, BIG.DOOR_H + 0.14, BIG.DOOR_Z + BIG.DOOR_W / 2, M.hazard, false);
-  for (let x = 4; x < 106; x += 8) lamp(x, U - 0.2, 14, x === 92 || x === 28 ? 'flick' : x === 60 ? 'red' : 'off', 'z', { I: 0.6 });
+  for (let x = 4; x < 106; x += 8) lamp(x, U - 0.2, 14, x > 84 ? 'on' : x === 28 ? 'flick' : x === 60 ? 'red' : 'off', 'z', { I: 0.6 });
   for (let x = 4; x < 112; x += 8) { lamp(x, U - 0.2, 46, x === 20 || x === 84 ? 'flick' : x === 52 ? 'red' : 'off', 'z', { I: 0.55 }); lamp(x, U - 0.2, 70, x === 36 || x === 100 ? 'flick' : x === 68 ? 'red' : 'off', 'z', { I: 0.55 }); }
   for (const z of [20, 30, 40]) { lamp(30, U - 0.2, z, z === 30 ? 'flick' : 'off', 'x'); lamp(82, U - 0.2, z, z === 40 ? 'red' : 'off', 'x'); }
   lamp(54, U - 0.2, 58, 'flick', 'x');
   for (const z of [15.6, 47.6, 71.6]) for (let x = 0; x < 112; x += 28) { pipe(x + 0.15, 3.1, z, x + 27.85, 3.1, z, 0.07, M.green); pipe(x + 0.15, 2.95, z, x + 27.85, 2.95, z, 0.05, M.red); }
-  for (const [z0, z1] of [[12, 16], [44, 48], [68, 72]]) for (let i = 0; i < 4; i++) mess(i * 28, z0 - 0.4, i * 28 + 28, z1 + 0.4, 5);
+  for (const [z0, z1] of [[12, 16], [44, 48], [68, 72]]) for (let i = 0; i < (z0 === 12 ? 3 : 4); i++) mess(i * 28, z0 - 0.4, i * 28 + 28, z1 + 0.4, 5);
   alarmL('x', 12, 64, 2.7, 1); alarmL('x', 48, 48, 2.7, -1); alarmL('x', 72, 64, 2.7, -1);
-  plate('← ZSILIP · VEGYI · BIZTONSÁG · SZERVER · ORVOSI', 'x', 12, 104.5, 2.75, 1, 3.6);
-  plate('TARTÁLY CSARNOK', 'x', 16, 56, 3.2, -1, 2.4, '#c9a21a', '#151515'); plate('RAKTÁR', 'x', 16, 14, 3.2, -1, 1.5); plate('BIO LABOR', 'x', 16, 91, 2.75, -1, 1.4); plate('KETRECEK', 'x', 16, 105, 2.75, -1, 1.4, '#c22020', '#ffffff');
+  plate('← VEGYI · BIZTONSÁG · SZERVER · ORVOSI', 'x', 16, 79, 2.75, -1, 3.2);
+  plate('TARTÁLY CSARNOK', 'x', 16, 56, 3.2, -1, 2.4, '#c9a21a', '#151515'); plate('RAKTÁR', 'x', 16, 14, 3.2, -1, 1.5); plate('BIO LABOR', 'x', 44, 91, 2.75, 1, 1.4); plate('KETRECEK', 'x', 44, 105, 2.75, 1, 1.4, '#c22020', '#ffffff');
   plate('KAZÁNHÁZ', 'x', 48, 12, 2.75, -1, 1.4); plate('CELLÁK', 'x', 48, 38, 2.75, -1, 1.6, '#c22020', '#ffffff'); plate('NAGY VEGYI LABOR', 'x', 48, 66, 2.75, -1, 2.0); plate('HULLAHÁZ', 'x', 48, 98, 2.75, -1, 1.4);
   plate('HÁLÓTEREM', 'x', 72, 10, 2.75, -1, 1.4); plate('1. MŰTŐ', 'x', 72, 35, 2.75, -1, 1.2); plate('2. MŰTŐ', 'x', 72, 49, 2.75, -1, 1.2); plate('KLÓN CSARNOK', 'x', 72, 74, 3.2, -1, 2.2, '#c9a21a', '#151515'); plate('IRODÁK', 'x', 72, 102, 2.75, -1, 1.2);
-  writing('x', 12, 92, 2.0, 1, 'FORDULJ VISSZA', 8801, 3.6); writing('x', 48, 78, 2.0, -1, 'ŐK IS JÁTÉKOSOK VOLTAK', 8802, 4.6); writing('x', 68, 30, 2.0, 1, 'CSONT ÉS HÚS', 8803, 3.4);
+  writing('x', 12, 78, 2.0, 1, 'FORDULJ VISSZA', 8801, 3.2); writing('x', 48, 78, 2.0, -1, 'ŐK IS JÁTÉKOSOK VOLTAK', 8802, 4.6); writing('x', 68, 30, 2.0, 1, 'CSONT ÉS HÚS', 8803, 3.4);
   // torlaszok (mindig van mellettük hely)
-  crateStack(97.2, 12.9, G, 2); crateStack(96.1, 12.8, G, 1); crateStack(66, 15.2, G, 2); crateStack(38, 12.8, G, 1); crateStack(16, 47.2, G, 2); crateStack(72, 44.8, G, 2); crateStack(90, 71.2, G, 2); crateStack(22, 68.8, G, 1); item('hordo', 46, G, 68.8); item('hordo', 46.8, G, 69.0); item('hordo', 24.6, G, 15.2); bodyBag(86, 13.1, 0.1); bodyBag(58, 70.9, 0.3); bodyBag(8, 46.8, -0.2);
+  crateStack(66, 15.2, G, 2); crateStack(38, 12.8, G, 1); crateStack(16, 47.2, G, 2); crateStack(72, 44.8, G, 2); crateStack(90, 71.2, G, 2); crateStack(22, 68.8, G, 1); item('hordo', 46, G, 68.8); item('hordo', 46.8, G, 69.0); item('hordo', 24.6, G, 15.2);  bodyBag(58, 70.9, 0.3); bodyBag(8, 46.8, -0.2);
   addSpawn(104, G, 14); for (const x of [8, 26, 44, 60, 76]) addSpawn(x, G, 14);
   for (const x of [6, 26, 50, 78, 104]) addSpawn(x, G, 46.2); for (const x of [8, 34, 54, 80, 106]) addSpawn(x, G, 70);
   addSpawn(30, G, 34); addSpawn(82, G, 28); addSpawn(54, G, 62);
@@ -120,11 +121,10 @@ export function buildBigLab(H) {
     fumeHood(62.5, 0.6, 0, G); fumeHood(71, 0.6, 0, G); fumeHood(80.5, 0.6, 0, G); bottleShelf(82.5, 11.5, 2, G); bottleShelf(62, 11.5, 2, G);
     warn('VESZÉLY', 'MÉRGEZŐ VEGYSZER', 'x', 0, 67, 1.9, 1); decal('chemP', 1, 1.6, 71, 0.006, 6); decal('chemG', 0, 1.8, 80, 0.006, 8.5); lamp(71, U - 0.2, 6, 'flick', 'x', { I: 0.55 }); mess(60, 0, 84, 12, 8); addSpawn(71, G, 9.8); addSpawn(81, G, 5);
   }
-  { // ZSILIP (84..112)
-    for (let i = 0; i < 5; i++) { const x = 90 + i * 3; box(x - 0.05, G, 0.1, x + 0.05, 2.3, 4.0, M.white, true); if (i < 4) { cyl(0.05, 0.1, x + 1.5, 2.6, 0.5, M.steel, 8); decal('puddle', i, 0.9, x + 1.5, 0.006, 1.6); } }
-    lockers('z', X, 1.0, 8.2, G, -1, M.blue); box(95, 0.42, 7.6, 98, 0.47, 8.0, M.woodL, false); col(95, 0, 7.6, 98, 0.47, 8.0);
-    for (let i = 0; i < 7; i++) box(98.95 + i * 0.3, 0.3, 11.75, 99.22 + i * 0.3, 2.35, 11.76, M.glassT, false);
-    warn('FIGYELEM', 'FERTŐTLENÍTÉS\nKÖTELEZŐ', 'x', 12, 103, 1.7, -1, 0.8); lamp(98, U - 0.2, 7, 'off'); lamp(106, U - 0.2, 6, 'flick', 'x', { I: 0.5 }); mess(84, 4, 112, 12, 7); addSpawn(88, G, 6); addSpawn(107, G, 9.5);
+  { // (v68) SAFE ZONE (84..112): világos, tiszta; a bolt, a tábla, a gépek és a barkácsasztal a main.js-ben
+    for (const x of [88, 94, 100, 106]) for (const z of [3.2, 8.2]) lamp(x, U - 0.2, z, 'on', 'x', { I: 1.2 });
+    lockers('z', X, 9.2, 11.6, G, -1, M.blue); box(93, 0.42, 7.6, 96, 0.47, 8.0, M.woodL, false); col(93, 0, 7.6, 96, 0.47, 8.0); box(100, 0.42, 7.6, 103, 0.47, 8.0, M.woodL, false); col(100, 0, 7.6, 103, 0.47, 8.0);
+    for (const x of [93.2, 95.7, 100.2, 102.7]) box(x, 0, 7.65, x + 0.1, 0.42, 7.95, M.steelD, false);
   }
   // ================= B SOR =================
   { // RAKTÁR (0..28, 16..44)
