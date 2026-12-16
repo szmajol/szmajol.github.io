@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const MODEL_SCALE = 0.95;          // modell méret (kb. 1,15 m magas majom)
 const ARM_LEN = 1.05;              // a kar hossza az eredetihez képest
@@ -913,8 +914,9 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
   const JAW_OPEN = template.monster ? 0.66 : 0.8;   // nagyra nyitott száj (radián)
   let voiceLvl = 0, talkHold = 0, mouthAmt = 0, mouthT = Math.random() * 10;
 
-  var dmgOn = false, baseCol = null;
+  var dmgOn = false, baseCol = null, und = null, lastHex = colorHex;
   function setColor(hex) {
+    lastHex = hex;
     const cd = template.colorData, c = new THREE.Color(hex), a = colAttr.array;
     // (v61) komorabb szín: tompább, sötétebb (nem virágszínű), a többi rész (arc, kéz) is kicsit sötétebb, piszkosabb
     { const hsl = {}; c.getHSL(hsl); c.setHSL(hsl.h, hsl.s * 0.5, Math.min(0.42, hsl.l * 0.62 + 0.03)); }
@@ -924,6 +926,13 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
       a[i * 3] = (cd.fixed[i * 3] * FX * (1 - f) + c.r * f) * s;
       a[i * 3 + 1] = (cd.fixed[i * 3 + 1] * FX * 0.97 * (1 - f) + c.g * f) * s;
       a[i * 3 + 2] = (cd.fixed[i * 3 + 2] * FX * 0.94 * (1 - f) + c.b * f) * s;
+    }
+    if (und) {       // (v67) élőhalott bőr: fakó, zöldes / szürkés, foltos; a hiányzó rész széle véres
+      const V = und.V, z = V.zombie, T = z ? [0.2, 0.26, 0.13] : [0.24, 0.22, 0.17], mk = z ? 0.72 : 0.45;
+      for (let i = 0; i < cd.n; i++) {
+        const l = 0.35 + 1.3 * (a[i * 3] * 0.3 + a[i * 3 + 1] * 0.55 + a[i * 3 + 2] * 0.15), g = V.grime[i], e = V.edge[i];
+        for (let j = 0; j < 3; j++) { let v = a[i * 3 + j] * (1 - mk) + T[j] * l * mk; v *= 0.55 + 0.6 * g; v += ((j ? 0.018 : 0.3) - v) * e; a[i * 3 + j] = v; }
+      }
     }
     baseCol = new Float32Array(a);
     if (dmgOn) applyDmg(); else colAttr.needsUpdate = true;
@@ -1491,6 +1500,88 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     S.skull.visible = !firstPerson; S.skull.position.copy(_sk2); S.skull.quaternion.copy(q); S.skull.scale.setScalar(hl * 0.48);
     S.skull.userData.jaw.rotation.x = 0.12 + 0.12 * Math.max(0, Math.sin(now * 0.025));
   }
+  // ---- (v67) ÉLŐHALOTT: a test egy része hiányzik, ott a csontváz látszik (a titkos labor botjai) ----
+  //  v: 0/1 = félig csontváz (bal / jobb oldal), 2 = csont karok + nyitott bordák, 3 = koponya fej + egy csont kar, 4/5 = zombi (lyukak, csont alkar, kilátszó arc / has); -1 = ép
+  //  A csontok a csontváz csontjaira rögzített, közös (modellenként egyszer elkészített) hálók: nincs képkockánkénti számolás.
+  function undData() {
+    if (template.und) return template.und;
+    const p0 = root.position.clone(), q0 = root.quaternion.clone(), W = woundRes(), G = boneGeos();
+    root.position.set(0, 0, 0); root.quaternion.identity(); resetPose();
+    const w = o => o.getWorldPosition(new THREE.Vector3()), fw = new THREE.Vector3(0, 0, -1);
+    const P = { pel: bottomPos(new THREE.Vector3()), neck: w(head), shL: w(left.up), elL: w(left.lo), haL: w(left.wr), shR: w(right.up), elR: w(right.lo), haR: w(right.wr) }; P.pel.y += 0.06;
+    const T = Math.max(0.15, P.pel.distanceTo(P.neck)), sR = (bodySpheres()[1] || { r: 0.2 }).r * 2.0;
+    const bonesOf = (objs, bone) => {
+      const gs = [];
+      for (const o of objs) { o.updateMatrixWorld(true); o.traverse(m => {
+        if (!m.isMesh || !m.visible) return;
+        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+        g.morphAttributes = {}; g.applyMatrix4(m.matrixWorld); const c = m.material.color, p = g.attributes.position, col = new Float32Array(p.count * 3);
+        for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), d = 0.5 + 0.55 * fbm(x * 26, y * 26, z * 26), b = Math.max(0, Math.min(0.85, (vnoise(x * 15 + 3, y * 15, z * 15) - 0.6) * 4)); col[i * 3] = c.r * d * (1 - b) + 0.2 * b; col[i * 3 + 1] = c.g * d * 0.95 * (1 - b) + 0.012 * b; col[i * 3 + 2] = c.b * d * 0.85 * (1 - b) + 0.012 * b; }
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3)); gs.push(g);
+      }); }
+      const M = mergeGeometries(gs, false); M.applyMatrix4(bone.matrixWorld.clone().invert()); M.computeBoundingSphere(); return M;
+    };
+    const tor = new THREE.Group();
+    for (let i = 0; i < 14; i++) {
+      const k = i / 13, v = new THREE.Group(), add = (geo, m, p, s, r) => { const o = new THREE.Mesh(geo, m); o.position.set(...p); o.scale.set(...s); if (r) o.rotation.set(...r); v.add(o); };
+      add(G.cyl, W.boneM, [0, -0.027, 0], [0.07, 0.055, 0.06]); add(G.box, W.boneM, [0, -0.01, 0.08], [0.025, 0.04, 0.1], [-0.4, 0, 0]); for (const s of [-1, 1]) add(G.box, W.boneM, [s * 0.06, 0, 0.03], [0.08, 0.02, 0.025]); add(G.cyl, W.tendonM, [0, 0.028, 0], [0.06, 0.012, 0.05]);
+      v.position.lerpVectors(P.pel, P.neck, k).addScaledVector(fw, -Math.sin(k * Math.PI) * 0.05 * T); v.scale.setScalar(sR * (1.05 - k * 0.4)); tor.add(v);
+    }
+    const ribs = makeRibcage(W); ribs.position.lerpVectors(P.pel, P.neck, 0.9); ribs.scale.set(sR * 0.94, Math.max(T * 1.1, sR * 0.8), sR * 0.94); tor.add(ribs);
+    const pel = makePelvis(W); pel.position.copy(P.pel); pel.scale.setScalar(sR * 0.92); tor.add(pel);
+    { const nb = new THREE.Vector3().lerpVectors(P.pel, P.neck, 0.88).addScaledVector(fw, 0.08 * T); for (const s of [P.shL, P.shR]) { const c = new THREE.Mesh(G.long, W.boneM); segTo(c, nb, s, nb.distanceTo(s), sR * 0.03); tor.add(c); } }
+    const sk = makeSkull(W), a0 = w(anchor), hl = Math.max(0.1, P.neck.distanceTo(a0)); sk.position.copy(a0); sk.scale.setScalar(hl * 0.47); sk.userData.jaw.rotation.x = 0.28;
+    { const hA = root.getObjectByName('hatAnchor'); if (hA) { const hp = w(hA); sk.updateMatrixWorld(true); const bx = new THREE.Box3().setFromObject(sk), c = bx.getCenter(new THREE.Vector3()); sk.position.x += hp.x - c.x; sk.position.z += hp.z - 0.012 - c.z; sk.position.y += hp.y + 0.004 - bx.max.y; } }      // a koponya pontosan a fej helyén (a kalap alatt)
+    const parts = [{ n: 'torso', kind: 'upper', bone: 'root', g: bonesOf([tor], root) }, { n: 'skull', kind: 'head', bone: 'head', g: bonesOf([sk], head) }];
+    for (const [arm, n, a, b, c] of [[left, 'armL', P.shL, P.elL, P.haL], [right, 'armR', P.shR, P.elR, P.haR]]) {
+      const A = makeArmRig(W, W.boneM); poseArmRig(A, a, b, c, 1, 0, 1, 1, fw);
+      parts.push({ n, kind: n, bone: n + 'u', g: bonesOf([A.hum], arm.up) }, { n, kind: n, bone: n + 'l', g: bonesOf([A.rad, A.uln], arm.lo) }, { n, kind: n, bone: n + 'w', g: bonesOf([A.palm, ...A.fing.flat(), A.thumb], arm.wr) });
+    }
+    // a háló csúcsai nyugalmi pózban + melyik testrészhez tartoznak
+    const pos = src.attributes.position, n = pos.count, wp = new Float32Array(n * 3), grp = new Uint8Array(n), sb = mesh.skeleton.bones, gb = new Uint8Array(sb.length), v = new THREE.Vector3();
+    head.traverse(b => { if (b.isBone) gb[sb.indexOf(b)] = 1; }); left.up.traverse(b => { if (b.isBone) gb[sb.indexOf(b)] = 2; }); right.up.traverse(b => { if (b.isBone) gb[sb.indexOf(b)] = 3; });
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(pos, i); mesh.applyBoneTransform(i, v); v.applyMatrix4(mesh.matrixWorld); wp[i * 3] = v.x; wp[i * 3 + 1] = v.y; wp[i * 3 + 2] = v.z;
+      const acc = [0, 0, 0, 0]; for (let j = 0; j < 4; j++) acc[gb[src.attributes.skinIndex.getComponent(i, j)]] += src.attributes.skinWeight.getComponent(i, j);
+      let g = 0; for (let q = 1; q < 4; q++) if (acc[q] > acc[g]) g = q; grp[i] = g;
+    }
+    root.position.copy(p0); root.quaternion.copy(q0); root.updateMatrixWorld(true);
+    const along = (a, b, x, y, z) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z; return ((x - a.x) * dx + (y - a.y) * dy + (z - a.z) * dz) / (dx * dx + dy * dy + dz * dz); };
+    const eye = a0.y, mid = (P.pel.y + P.neck.y) / 2, cache = new Map();
+    const variant = k => {
+      if (cache.has(k)) return cache.get(k);
+      const rem = new Float32Array(n), grime = new Float32Array(n), edge = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const x = wp[i * 3], y = wp[i * 3 + 1], z = wp[i * 3 + 2], g = grp[i], j = (fbm(x * 11 + k * 7, y * 11, z * 11) - 0.5) * 0.17, hole = (fbm(x * 8 + k * 5, y * 8 + 3, z * 8) - 0.6) * 0.6;
+        let d = -1;
+        const fore = (A, B) => { const t = along(A, B, x, y, z); return Math.min(t - 0.12, 0.8 - t) * 0.35 + j; }, whole = (A, B) => (along(A, B, x, y, z) - 0.1) * 0.35 + j * 0.6;
+        if (k === 0 || k === 1) { const s = k ? 1 : -1; d = g === 0 || g === 1 ? x * s + j * 0.9 : g === (k ? 3 : 2) ? Math.max(0.06, whole(k ? P.shR : P.shL, k ? P.elR : P.elL)) : -1; }
+        else if (k === 2) { d = g === 2 ? whole(P.shL, P.elL) : g === 3 ? whole(P.shR, P.elR) : g === 0 && z < 0.02 ? 0.17 - Math.hypot(x * 0.85, y - mid - 0.03) + j : -1; }
+        else if (k === 3) { d = g === 1 ? (y - P.neck.y) * 0.8 + j + 0.02 : g === 3 ? whole(P.shR, P.elR) : g === 0 ? hole : -1; }
+        else if (k === 4) { d = g === 1 ? (z < 0.02 ? Math.min(x + 0.01, eye + 0.035 - y) + j * 0.8 : hole - 0.03) : g === 0 ? hole + 0.02 : g === 2 ? fore(P.elL, P.haL) : hole; }
+        else { d = g === 0 && z < 0.03 ? Math.max(hole, 0.13 - Math.hypot(x * 0.8 - 0.04, y - mid + 0.12) + j) : g === 3 ? fore(P.elR, P.haR) : g === 1 ? Math.min(-x + 0.0, y - eye - 0.0) + j : hole; }
+        rem[i] = d; edge[i] = Math.max(0, Math.min(0.95, 1 + d / 0.045)) * (0.6 + 0.4 * vnoise(x * 40, y * 40, z * 40)); grime[i] = fbm(x * 17, y * 17 + 9, z * 17);
+      }
+      const ix = src.index, tri = ix ? ix.count / 3 : n / 3, out = [], cut = [0, 0, 0, 0];
+      for (let t = 0; t < tri; t++) { const a = ix ? ix.getX(t * 3) : t * 3, b = ix ? ix.getX(t * 3 + 1) : t * 3 + 1, c = ix ? ix.getX(t * 3 + 2) : t * 3 + 2; if ((rem[a] > 0) + (rem[b] > 0) + (rem[c] > 0) >= 2) cut[grp[a]]++; else out.push(a, b, c); }
+      const V = { index: new THREE.BufferAttribute(n > 65535 ? new Uint32Array(out) : new Uint16Array(out), 1), edge, grime, zombie: k >= 4, show: { torso: cut[0] > 5, skull: cut[1] > 5, armL: cut[2] > 5, armR: cut[3] > 5 } };
+      cache.set(k, V); return V;
+    };
+    const boneMat = new THREE.MeshPhongMaterial({ vertexColors: true, color: 0xf2ead6, specular: 0x3a3630, shininess: 34, flatShading: true }), meatMat = new THREE.MeshPhongMaterial({ color: 0x430609, specular: 0x551a1a, shininess: 70, side: THREE.BackSide });
+    return (template.und = { parts, variant, boneMat, meatMat });
+  }
+  const undBone = b => b === 'root' ? root : b === 'head' ? head : (b.startsWith('armL') ? left : right)[b.endsWith('u') ? 'up' : b.endsWith('l') ? 'lo' : 'wr'];
+  function setUndead(v) {
+    if (und) { for (const m of und.ms) if (m.parent) m.parent.remove(m); und = null; geo.setIndex(src.index || null); }
+    if (!(v >= 0) || template.monster || firstPerson) { setColor(lastHex); return; }
+    const D = undData(), V = D.variant(v | 0), ms = [];
+    geo.setIndex(V.index);
+    for (const p of D.parts) { if (!V.show[p.n]) continue; const m = new THREE.Mesh(p.g, D.boneMat); m.layers.set(layer); m.userData.undKind = p.kind; undBone(p.bone).add(m); ms.push(m); }
+    // a hiányzó rész felől a test belseje: sötét, nyers hús
+    const inner = new THREE.SkinnedMesh(geo, D.meatMat); inner.position.copy(mesh.position); inner.quaternion.copy(mesh.quaternion); inner.scale.copy(mesh.scale); inner.bind(mesh.skeleton, mesh.bindMatrix); inner.bindMode = mesh.bindMode; inner.frustumCulled = false; inner.layers.set(layer);
+    if (mesh.morphTargetInfluences) inner.morphTargetInfluences = mesh.morphTargetInfluences; inner.boundingSphere = mesh.boundingSphere; inner.raycast = () => {}; mesh.parent.add(inner); ms.push(inner);
+    und = { V, ms, v }; setColor(lastHex);
+  }
   // ---- (v59) ráfröccsent vér (más vérzéséből / a sajátodból): csak folt, nem seb ----
   const bloodMarks = [];
   function addBloodMark(point) {
@@ -1562,7 +1653,15 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     // merge: a kért részek egy darabban (fej nélküli hulla)
     if (merge) groups = [{ L: [].concat(...groups.filter(o => which.includes(o.kind) && !skip(o.kind)).map(o => o.L)), kind: 'corpse' }];
     groups.forEach(({ L, kind }) => {
-      if (L.length < 9 || (!merge && (!which.includes(kind) || skip(kind)))) return;
+      const ub = und ? und.ms.filter(m => m.userData.undKind === kind || (kind === 'corpse' && m.userData.undKind && !(m.userData.undKind === 'head' && (missing & 1)))) : [];
+      if (!merge && (!which.includes(kind) || skip(kind))) return;
+      if (L.length < 9) {       // (v67) ezen a testrészen már csak csont van: a csontok repülnek
+        if (!ub.length) return;
+        const cen = new THREE.Vector3(), c2 = new THREE.Vector3(); for (const m of ub) { m.updateWorldMatrix(true, false); cen.add(c2.copy(m.geometry.boundingSphere.center).applyMatrix4(m.matrixWorld)); } cen.divideScalar(ub.length);
+        const g = mergeGeometries(ub.map(m => m.geometry.clone().applyMatrix4(m.matrixWorld)), false); g.translate(-cen.x, -cen.y, -cen.z); g.computeBoundingSphere();
+        const pm = new THREE.Mesh(g, template.und.boneMat); pm.position.copy(cen); partBone(kind).getWorldPosition(cutP);
+        const cl = cutP.clone().sub(cen); pieces.push({ mesh: pm, kind, radius: Math.min(0.3, g.boundingSphere.radius), cutL: cl, cutD: cl.lengthSq() > 1e-6 ? cl.clone().normalize() : new THREE.Vector3(0, 1, 0) }); return;
+      }
       const P = new Float32Array(L.length * 3), Cc = new Float32Array(L.length * 3);
       const cen = new THREE.Vector3();
       for (let k = 0; k < L.length; k++) { const i = L[k]; cen.x += wp[i * 3]; cen.y += wp[i * 3 + 1]; cen.z += wp[i * 3 + 2]; }
@@ -1599,6 +1698,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
       if (cutD.lengthSq() < 1e-6) cutD.set(0, 1, 0);
       // (v59) a leszakadt darab végén is látszik a seb (hús + csont + inak)
       { const w = makeWound(!torso, (rad * 9999) | 0); w.position.copy(cutL); w.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), cutD); w.scale.setScalar(torso ? Math.min(0.13, rad * 0.45) : Math.min(0.07, Math.max(0.04, rad * 0.22))); pm.add(w); }
+      for (const m of ub) { m.updateWorldMatrix(true, false); const b = new THREE.Mesh(m.geometry.clone().applyMatrix4(m.matrixWorld), template.und.boneMat); b.position.copy(cen).negate(); pm.add(b); }
       pieces.push({ mesh: pm, kind, radius: rad, cutL, cutD });
     });
     return pieces;
@@ -1635,7 +1735,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
 
   const fingerProbes = { left: left.probeLocal, right: right.probeLocal };
   return {
-    root, setColor, update, fingerProbes, hatAnchor: root.getObjectByName('hatAnchor'), layer, bodySpheres, bottomPos, ragRest, ragPose, addMark, clearMarks, explode, dispose, model, monster: template.monster, drop: template.drop, hasHand, gunTip,
+    root, setColor, setUndead, get undead() { return und ? und.v : -1; }, update, fingerProbes, hatAnchor: root.getObjectByName('hatAnchor'), layer, bodySpheres, bottomPos, ragRest, ragPose, addMark, clearMarks, explode, dispose, model, monster: template.monster, drop: template.drop, hasHand, gunTip,
     jawInfo: () => ({ name: jaw && jaw.name, sign: jawSign, axis: jawAxis.toArray(), amt: mouthAmt, kids: jaw ? kidsOf(jaw).map(b => b.name) : [] }), grabTest, detachPart, setMissing, regrow, fullRegrow, addBloodMark, addBruise, stumpInfo, randomMark, setMouth, headPos: out => head.getWorldPosition(out),
     get missing() { return missing; }, get markCount() { return marks.length; },
   };

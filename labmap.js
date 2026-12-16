@@ -8,10 +8,12 @@
 //  Lépcsők: előtér, csarnok (2), raktár. Nyitható ajtók mindenhol.
 // ============================================================
 import * as THREE from 'three';
-import * as TX from './textures.js?v=66';
-import { getMat } from './editor_parts.js?v=66';
-import { bloodWriting } from './gamemap.js?v=66';
-import { createKit, ctex, speckle, blot, blotW } from './mapkit.js?v=66';
+import * as TX from './textures.js?v=67';
+import { getMat } from './editor_parts.js?v=67';
+import { bloodWriting } from './gamemap.js?v=67';
+import { createKit, ctex, speckle, blot, blotW } from './mapkit.js?v=67';
+import { buildBigLab, BIG } from './biglab.js?v=67';
+export { BIG };
 
 const rng = TX.rng;
 
@@ -227,13 +229,16 @@ function boxesTex() {   // archívum polc eleje: kartondobozok
 }
 
 // ============================================================
-export function buildLabMap({ origin = new THREE.Vector3() } = {}) {
-  const K = createKit({ origin, X: 64, Y: 7.6, Z: 56, amb: [0.06, 0.065, 0.07], seed: 7001, rngf: rng, lampScale: 0.8 });
+let _labMats = null;     // a két labor ugyanazokat a textúrákat használja
+// big: (v67) a SAND BOX titkos, óriás, sötét laborja (biglab.js) ugyanezekből az elemekből
+export function buildLabMap({ origin = new THREE.Vector3(), big = false } = {}) {
+  const K = big ? createKit({ origin, X: BIG.X, Y: 7.6, Z: BIG.Z, amb: [0.02, 0.022, 0.025], seed: 7067, rngf: rng, lampScale: 0.5 })
+    : createKit({ origin, X: 64, Y: 7.6, Z: 56, amb: [0.06, 0.065, 0.07], seed: 7001, rngf: rng, lampScale: 0.8 });
   const { L, BM, AT, box, col, mesh, cyl, lathe, item, frame, decal, wallPlane, wallSheet, wall, door, slab, stair, rail, stairRail, lamp, glow, addSpawn, addSeek, R } = K;
   const G = 0, U = 3.6, TOP = 7.4, X = 64, Z = 56;
 
   // ---- anyagok ----
-  const M = {
+  const M = _labMats || {
     wallLab: L({ map: labWallTex() }, 3.6), wallLab2: L({ map: labWallTex(305) }, 3.6),
     white: L({ map: whiteTileTex() }, 1.2), conc: L({ map: concTex() }, 3.6), panel: L({ map: panelTex() }, 3.6), office: L({ map: officeWallTex() }, 3.6),
     epoxy: L({ map: epoxyTex() }, 3), vinyl: L({ map: vinylTex() }, 2.4), vinylG: L({ map: vinylTex(363, [150, 168, 160]) }, 2.4), tread: L({ map: treadTex() }, 1.2), carpet: L({ map: carpetTex() }, 1.2),
@@ -255,6 +260,7 @@ export function buildLabMap({ origin = new THREE.Vector3() } = {}) {
     night: BM({ map: nightTex() }),
     specimen: L({ color: 0x1d2a22 }),
   };
+  _labMats = M;
   K.setTrim(M.trim); K.setRail(M.yellow, M.steelD);
   K.setLampMats({ body: M.steelD, on: BM({ color: 0xe8fff0 }), off: BM({ color: 0x262825 }), flick: BM({ color: 0xe8fff0 }, 'flick'), alarm: BM({ color: 0xff2a2a }, 'alarm'), warm: BM({ color: 0xfff0d0 }), green: BM({ color: 0x7aff9a }) });
   const plateCache = new Map();
@@ -282,6 +288,7 @@ export function buildLabMap({ origin = new THREE.Vector3() } = {}) {
   }
   function alarmL(ax, k, c, y, side) { wallPlane(ax, k, c, y, 0.22, 0.22, side, M.steelD, 0.06); wallPlane(ax, k, c, y, 0.15, 0.15, side, K.lampMats ? null : BM({ color: 0xff2a2a }, 'alarm'), 0.1); const [x, z] = ax === 'x' ? [c, k + side * 0.5] : [k + side * 0.5, c]; glow(x, y, z, 5.5, 0.9, [1, 0.1, 0.05]); }
 
+  if (!big) {
   // ================= PADLÓK / FÖDÉMEK =================
   col(-0.5, -0.5, -0.5, X + 0.5, 0, Z + 0.5);
   const fl = (x0, z0, x1, z1, m, y = 0) => box(x0, y - 0.1, z0, x1, y, z1, m, false);
@@ -393,6 +400,7 @@ export function buildLabMap({ origin = new THREE.Vector3() } = {}) {
   slab(44.1, 16.1, 52, 39.9, M.tread, U, M.steelD);
   for (const z of [20, 26, 32]) box(51.7, 0, z - 0.1, 51.9, U - 0.2, z + 0.1, M.steelD, true);
   rail('z', 52, 16.1, 36.1, U); rail('z', 52, 38.1, 39.9, U);
+  }
 
   // ================= BÚTOROK, TÁRGYAK =================
   const flaskPts = [[0, 0], [0.065, 0], [0.07, 0.012], [0.02, 0.12], [0.017, 0.17], [0.021, 0.176]];
@@ -552,6 +560,7 @@ export function buildLabMap({ origin = new THREE.Vector3() } = {}) {
   function table(x, z, w, d, y = G, mat = M.woodL) { box(x - w / 2, y + 0.72, z - d / 2, x + w / 2, y + 0.76, z + d / 2, mat, false); for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(x + sx * (w / 2 - 0.06) - 0.025, y, z + sz * (d / 2 - 0.06) - 0.025, x + sx * (w / 2 - 0.06) + 0.025, y + 0.72, z + sz * (d / 2 - 0.06) + 0.025, M.steelD, false); col(x - w / 2, y, z - d / 2, x + w / 2, y + 0.76, z + d / 2); }
   function writing(ax, k, c, y, side, text, seed, w) { bloodText(text, seed, ax, k, c, y, side, w); }
 
+  if (big) return buildBigLab({ K, M, W2, plate, warn, writing, alarmL, flask, broken, labBench, fumeHood, bottleShelf, chair, desk, bed, ivStand, curtainRail, curtain, lockers, serverRack, specimenTank, steelTank, capTank, pipe, crateStack, bodyBag, bunk, table });
   // ================= SZOBÁK =================
   // ---- ELŐTÉR (0..16, 0..12) ----
   {

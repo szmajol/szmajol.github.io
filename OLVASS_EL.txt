@@ -11,6 +11,7 @@ FÁJLOK
   avatar.js          – a karakter: színezés, fej és kar követés
   textures.js        – a koszos/nedves labor textúrái
   labmap.js          – a LABOR pálya (1. pálya)
+  biglab.js          – a titkos labor
   mapkit.js          – pálya építő (ajtók, lépcsők, fény sütés)
   schoolmap.js       – az ISKOLA pálya (2. pálya)
   sounds/            – hangok (a sörétes puska hangjai: sg_shot*, sg_pump*)
@@ -143,7 +144,7 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - A váróban is van gép: azzal más kódú szobába is be tudsz lépni
   (ugyanaz a menü, mint a lobbyban).
 - Szavazó fal: ha nem megy játék, 25 mp-ig szavazni lehet:
-  PVP vagy HIDE AND SEEK (a gombot kézzel nyomd meg). Utána 15 mp-ig
+  PVP, BE THE MONSTER vagy OROSZ RULETT (a gombot kézzel nyomd meg). Utána 15 mp-ig
   pályát lehet szavazni (most egy pálya van: LABOR).
   Amíg megy egy játék, a falon nincs semmi.
 - A játék a váróban lévő játékosokkal indul, mindenkit a pálya egy
@@ -153,7 +154,7 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - PVP (15 perc): mindenki mellett van egy láda, benne a pirula.
   Megeszed (B/Y gomb) és szörnnyé válsz, vagy kézcsapással ütsz
   (4 ütés = halál). Aki utolsónak marad, nyer.
-- HIDE AND SEEK (3 perc): egy véletlen játékos véletlen szörnnyé változik
+- BE THE MONSTER (3 perc): egy véletlen játékos véletlen szörnnyé változik
   (karmos vagy lövöldözős). Az első 15 mp-ben vakon áll, közben a többiek
   elbújnak, utána levadássza őket. Ha mindenkit megöl, a szörny nyer;
   ha lejár az idő, a bújók.
@@ -209,6 +210,15 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v67-BEN
+- A játékmódok új nevei: PVP, BE THE MONSTER (régen bújócska), BLÖFF, OROSZ RULETT, UTOLSÓ TÖLTÉNY (régen sörétes rulett), VODKA RULETT.
+- ERŐSEBB CSALÁS ELLENI VÉDELEM: célzás, falon átmenés, repülés, gyorsítás, teleport, gyógyulás, halhatatlanság és hamis találat ellenőrzése. Kitiltás nincs.
+- VODKA RULETT: a dárdák kis asztalon vannak a dobóhely mellett. VR: markolattal veszed fel. PC: 1. BAL KLIKK = felveszed, 2. BAL KLIKK = dobás.
+- TITKOS LABOR: a SAND BOX NPC szobájának nyugati falában rejtett ajtó van, a véres, sötét csempe mellette a gombja. Sötét, a LABOR pálya háromszorosa.
+  Legfeljebb 14 bot él benne (szörnyek, félig csontváz vagy zombi majmok, sapkával, fegyverrel). Az ajtón nem tudnak kijönni. Tárgyat vihetsz be.
+- FEJLÁMPA a SAND BOX tárgyai között. VR: emeld a fejedhez és engedd el; levétel: fogd meg a fejednél. PC: X = felvétel, H = fel / le.
+- A tárgyválasztónak saját folyosója van, a tárgyak egymással szemben állnak.
+- Egybeolvadó, villódzó falak és felületek javítva a pályákon, a lobbyban és a kalapboltnál.
 ÚJ A v66-BAN
 - A gépen új menüpont: SETTINGS. A ◀ ▶ nyilakkal állítható a hangerő (0-150 %), minden hangra (játék + beszéd), és megjegyzi.
 - BÚJÓCSKA: a szörny újra el tudja kapni a játékosokat és falhoz tudja vágni őket.

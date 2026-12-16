@@ -8,13 +8,16 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { boxUV, MAP_BY_ID, decalMaterial, DECAL_BY_ID } from './editor_parts.js?v=66';
+import { boxUV, MAP_BY_ID, decalMaterial, DECAL_BY_ID } from './editor_parts.js?v=67';
 
 // ---------------- villanás (torkolattűz, robbanás) ----------------
 // 2 villanás egyszerre (pl. két lövés / lövés + robbanás)
 export const FLASH = {
   p0: { value: new THREE.Vector3(0, -999, 0) }, c0: { value: new THREE.Color(0, 0, 0) }, r0: { value: 6 },
   p1: { value: new THREE.Vector3(0, -999, 0) }, c1: { value: new THREE.Color(0, 0, 0) }, r1: { value: 6 },
+  // (v67) fejlámpa fénykúpok: 0 = a saját, 1 = a legközelebbi másik játékosé
+  hp0: { value: new THREE.Vector3(0, -999, 0) }, hd0: { value: new THREE.Vector3(0, 0, -1) }, hc0: { value: new THREE.Color(0, 0, 0) },
+  hp1: { value: new THREE.Vector3(0, -999, 0) }, hd1: { value: new THREE.Vector3(0, 0, -1) }, hc1: { value: new THREE.Color(0, 0, 0) },
 };
 export function patchFlash(mat) {
   if (!mat || !mat.isMeshBasicMaterial || mat.userData.flash) return mat;
@@ -22,14 +25,18 @@ export function patchFlash(mat) {
   mat.onBeforeCompile = sh => {
     sh.uniforms.uFP0 = FLASH.p0; sh.uniforms.uFC0 = FLASH.c0; sh.uniforms.uFR0 = FLASH.r0;
     sh.uniforms.uFP1 = FLASH.p1; sh.uniforms.uFC1 = FLASH.c1; sh.uniforms.uFR1 = FLASH.r1;
-    sh.vertexShader = 'varying vec3 vFlashW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vFlashW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'uniform vec3 uFP0; uniform vec3 uFC0; uniform float uFR0; uniform vec3 uFP1; uniform vec3 uFC1; uniform float uFR1; varying vec3 vFlashW;\n' +
-      sh.fragmentShader.replace('#include <color_fragment>', `vec3 _alb = diffuseColor.rgb;
+    sh.uniforms.uHP0 = FLASH.hp0; sh.uniforms.uHD0 = FLASH.hd0; sh.uniforms.uHC0 = FLASH.hc0; sh.uniforms.uHP1 = FLASH.hp1; sh.uniforms.uHD1 = FLASH.hd1; sh.uniforms.uHC1 = FLASH.hc1;
+    const alb = !!mat.userData.alb;       // (v67) az egyszínű tárgyak valódi színe (a sütött fény nélkül), hogy a lámpa fényében ne fehéredjenek ki
+    sh.vertexShader = 'varying vec3 vFlashW;\n' + (alb ? 'attribute vec3 alb; varying vec3 vAlb;\n' : '') + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vFlashW = (modelMatrix * vec4(transformed, 1.0)).xyz;' + (alb ? ' vAlb = alb;' : ''));
+    sh.fragmentShader = (alb ? 'varying vec3 vAlb;\n' : '') + 'uniform vec3 uFP0; uniform vec3 uFC0; uniform float uFR0; uniform vec3 uFP1; uniform vec3 uFC1; uniform float uFR1; varying vec3 vFlashW;\nuniform vec3 uHP0; uniform vec3 uHD0; uniform vec3 uHC0; uniform vec3 uHP1; uniform vec3 uHD1; uniform vec3 uHC1;\n' +
+      'vec3 headCone(vec3 hp, vec3 hd, vec3 hc, vec3 nn) { vec3 d = vFlashW - hp; float l = length(d); d /= max(l, 1e-3); float c = dot(d, hd); float f = clamp(1.0 - l / 20.0, 0.0, 1.0); return hc * (smoothstep(0.80, 0.95, c) * 0.85 + smoothstep(0.35, 0.95, c) * 0.12) * f * f * min(1.0, 0.35 + l * 0.5) * (0.35 + 0.65 * abs(dot(nn, d))); }\n' +
+      sh.fragmentShader.replace('#include <color_fragment>', `vec3 _alb = ${alb ? 'vAlb' : 'diffuseColor.rgb'};
 #include <color_fragment>
 { float a0 = clamp(1.0 - distance(vFlashW, uFP0) / uFR0, 0.0, 1.0); float a1 = clamp(1.0 - distance(vFlashW, uFP1) / uFR1, 0.0, 1.0);
-  diffuseColor.rgb += _alb * (uFC0 * (a0 * a0) + uFC1 * (a1 * a1)); }`);
+  diffuseColor.rgb += _alb * (uFC0 * (a0 * a0) + uFC1 * (a1 * a1));
+  if (uHC0.r + uHC1.r > 0.0) { vec3 nn = normalize(cross(dFdx(vFlashW), dFdy(vFlashW))); if (uHC0.r > 0.0) diffuseColor.rgb += _alb * headCone(uHP0, uHD0, uHC0, nn); if (uHC1.r > 0.0) diffuseColor.rgb += _alb * headCone(uHP1, uHD1, uHC1, nn); } }`);
   };
-  mat.customProgramCacheKey = () => 'flash2';
+  mat.customProgramCacheKey = () => mat.userData.alb ? 'flash3a' : 'flash3';
   mat.needsUpdate = true;
   return mat;
 }
@@ -39,34 +46,41 @@ export function patchFlashTree(root) { root.traverse(o => { if (o.isMesh) { if (
 // recs: { b: [x0,y0,z0,x1,y1,z1], geo, key } – ha két különböző anyagú doboz egy-egy lapja ugyanabban a síkban
 // van és átfedik egymást, a kisebbiket 1.5 mm-rel összehúzzuk (így a nagyobbik látszik, nem villog)
 export function fixCoplanar(recs, eps = 0.0006, onShrink = null) {
-  const list = recs.filter(r => r.geo || onShrink).sort((a, b) => a.b[0] - b.b[0]);
-  const shrink = new Set();
-  const area = (r, ax) => { const s = [r.b[3] - r.b[0], r.b[4] - r.b[1], r.b[5] - r.b[2]]; return ax === 0 ? s[1] * s[2] : ax === 1 ? s[0] * s[2] : s[0] * s[1]; };
-  for (let i = 0; i < list.length; i++) {
+  // (v67) szintek: ha több doboz oldala is ugyanabba a síkba esik, mind más mélységbe kerül (eddig a két kisebb megint egy síkban maradt)
+  const E = 0.0015, MAXK = 6, list = recs.filter(r => r.geo || onShrink).sort((a, b) => a.b[0] - b.b[0]), N = list.length;
+  const dim = r => [r.b[3] - r.b[0], r.b[4] - r.b[1], r.b[5] - r.b[2]];
+  const eff = (r, ax, k) => { const h = (r.b[ax + 3] - r.b[ax]) / 2; return h > 0.006 ? Math.min(k * E, h * 0.6) : 0; };
+  const nb = new Array(N);
+  for (let i = 0; i < N; i++) {
     const A = list[i];
-    for (let j = i + 1; j < list.length; j++) {
+    for (let j = i + 1; j < N; j++) {
       const B = list[j];
       if (B.b[0] > A.b[3] + eps) break;
-      if (A.key === B.key) continue;
+      if (A.key === B.key && A.sk !== false) continue;             // ugyanaz az anyag, összefüggő mintával: nem látszik
       for (let ax = 0; ax < 3; ax++) {
-        // a másik két tengelyen átfednek?
         let ok = true;
         for (let c = 0; c < 3 && ok; c++) if (c !== ax && Math.min(A.b[c + 3], B.b[c + 3]) - Math.max(A.b[c], B.b[c]) <= 0.005) ok = false;
         if (!ok) continue;
-        if (Math.abs(A.b[ax] - B.b[ax]) < eps || Math.abs(A.b[ax + 3] - B.b[ax + 3]) < eps) shrink.add(area(A, ax) <= area(B, ax) ? A : B);
+        for (const sd of [0, 3]) if (Math.abs(A.b[ax + sd] - B.b[ax + sd]) < MAXK * E) { (nb[i] || (nb[i] = [])).push([j, ax, sd]); (nb[j] || (nb[j] = [])).push([i, ax, sd]); }
       }
     }
   }
-  if (onShrink) { for (const r of shrink) onShrink(r); return shrink.size; }
-  for (const r of shrink) {
-    const p = r.geo.attributes.position, c = [(r.b[0] + r.b[3]) / 2, (r.b[1] + r.b[4]) / 2, (r.b[2] + r.b[5]) / 2];
-    const s = [0, 1, 2].map(a => { const h = (r.b[a + 3] - r.b[a]) / 2; return h > 0.006 ? (h - 0.0015) / h : 1; });
-    for (let i = 0; i < p.count; i++) p.setXYZ(i, c[0] + (p.getX(i) - c[0]) * s[0], c[1] + (p.getY(i) - c[1]) * s[1], c[2] + (p.getZ(i) - c[2]) * s[2]);
+  const lev = new Int8Array(N).fill(-1), ord = [], big = r => { const s = dim(r); return Math.max(s[0] * s[1], s[1] * s[2], s[0] * s[2]); };
+  for (let i = 0; i < N; i++) if (nb[i]) ord.push([i, big(list[i])]); else lev[i] = 0;
+  ord.sort((a, b) => b[1] - a[1]);
+  const at = (r, ax, sd, k) => r.b[ax + sd] + (sd ? -1 : 1) * eff(r, ax, k);
+  let n = 0;
+  for (const [i] of ord) {
+    const A = list[i]; let best = 0, bc = 1e9;
+    for (let k = 0; k <= MAXK; k++) { let c = 0; for (const [j, ax, sd] of nb[i]) if (lev[j] >= 0 && Math.abs(at(A, ax, sd, k) - at(list[j], ax, sd, lev[j])) < eps) c++; if (c < bc) { bc = c; best = k; } if (!c) break; }
+    lev[i] = best; if (!best) continue; n++;
+    if (onShrink) { onShrink(A, best); continue; }
+    const p = A.geo.attributes.position, c = [0, 1, 2].map(a => (A.b[a] + A.b[a + 3]) / 2), s = [0, 1, 2].map(a => { const h = (A.b[a + 3] - A.b[a]) / 2; return h > 0 ? (h - eff(A, a, best)) / h : 1; });
+    for (let q = 0; q < p.count; q++) p.setXYZ(q, c[0] + (p.getX(q) - c[0]) * s[0], c[1] + (p.getY(q) - c[1]) * s[1], c[2] + (p.getZ(q) - c[2]) * s[2]);
     p.needsUpdate = true;
   }
-  return shrink.size;
+  return n;
 }
-
 // ---------------- textúra segédek ----------------
 export function ctex(w, h, draw, rep = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -132,7 +146,7 @@ export function createKit({ origin, X, Y, Z, amb = [0.1, 0.105, 0.11], seed = 1,
       if (o.uvY0) { g.translate((x0 + x1) / 2, h / 2, (z0 + z1) / 2); if (mat.userData.tile) boxUV(g, mat.userData.tile); g.translate(0, y0, 0); }
       else { g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); if (mat.userData.tile) boxUV(g, mat.userData.tile); }
       const r = put(g, mat, o.ro || 0);
-      if (!mat.transparent && !o.ro) recs.push({ b: [x0, y0, z0, x1, y1, z1], geo: r.g, key: r.key });
+      if (!mat.transparent && !o.ro) recs.push({ b: [x0, y0, z0, x1, y1, z1], geo: r.g, key: r.key, sk: !!mat.userData.tile || !mat.map });
     }
     if (collide) col(x0, y0, z0, x1, y1, z1, !!o.step);
     if (o.occ) markOcc(x0, y0, z0, x1, y1, z1);
@@ -302,7 +316,8 @@ export function createKit({ origin, X, Y, Z, amb = [0.1, 0.105, 0.11], seed = 1,
   const addSeek = (x, y, z) => seekSpawns.push(new THREE.Vector3(x + O.x, y + O.y, z + O.z));
 
   // ================= ÖSSZEVONÁS + FÉNY SÜTÉS =================
-  function finish({ name, fog, update: extraUpdate, doorTex }) {
+  // chunk: [méretX, méretZ] = a hálók ekkora darabokra vágva (nagy pálya: csak a közeli darabokat rajzoljuk)
+  function finish({ name, fog, update: extraUpdate, doorTex, chunk = null }) {
     const fixed = fixCoplanar(recs);
     const cache = new Map();
     function occAt(x, y, z) { const i = Math.floor(x / GC), j = Math.floor(y / GC), k = Math.floor(z / GC); if (i < 0 || j < 0 || k < 0 || i >= GX || j >= GY || k >= GZ) return false; return occ[i + GX * (k + GZ * j)] === 1; }
@@ -343,43 +358,74 @@ export function createKit({ origin, X, Y, Z, amb = [0.1, 0.105, 0.11], seed = 1,
     }
     const animMats = { flick: [], alarm: [], pulse: [] };
     let triCount = 0;
-    const addMesh = (mg, mat, ro) => { mg.computeBoundingSphere(); const m = new THREE.Mesh(mg, patchFlash(mat)); m.renderOrder = ro; m.matrixAutoUpdate = false; m.updateMatrix(); group.add(m); triCount += mg.attributes.position.count / 3; };
+    const chunks = []; let host = group, chunkBox = null;
+    const addMesh = (mg, mat, ro) => { mg.computeBoundingSphere(); const m = new THREE.Mesh(mg, patchFlash(mat)); m.renderOrder = ro; m.matrixAutoUpdate = false; m.updateMatrix(); host.add(m); triCount += mg.attributes.position.count / 3; if (chunkBox) { mg.computeBoundingBox(); chunkBox.union(mg.boundingBox); } };
     const tint = (mg, c) => { const a = mg.attributes.color.array; for (let i = 0; i < a.length; i += 3) { a[i] *= c.r; a[i + 1] *= c.g; a[i + 2] *= c.b; } };
+    const isAtlas = bk => !!(bk.mat.userData.atlas && bk.mat.map && bk.mat.map.image && !bk.ro);
+    // a feliratok közös képe (atlasz)
+    let atlasAt = null, AW = 2048, AH = 256, atlasMat = null;
+    {
+      const al = [...buckets.values()].filter(isAtlas);
+      if (al.length) {
+        const PAD = 3; atlasAt = new Map();
+        const its = al.map(bk => { const img = bk.mat.map.image, sc = Math.min(1, 384 / img.width, 256 / img.height); return { mat: bk.mat, img, w: Math.round(img.width * sc), h: Math.round(img.height * sc) }; }).sort((a, b) => b.h - a.h);
+        let x = 0, y = 0, rowH = 0;
+        for (const it of its) { if (x + it.w + PAD * 2 > AW) { x = 0; y += rowH; rowH = 0; } it.x = x + PAD; it.y = y + PAD; x += it.w + PAD * 2; rowH = Math.max(rowH, it.h + PAD * 2); atlasAt.set(it.mat, it); }
+        AH = Math.min(4096, 2 ** Math.ceil(Math.log2(Math.max(256, y + rowH))));
+        const cv = document.createElement('canvas'); cv.width = AW; cv.height = AH; const g = cv.getContext('2d');
+        for (const it of its) { g.drawImage(it.img, it.x - PAD, it.y - PAD, it.w + PAD * 2, it.h + PAD * 2); g.drawImage(it.img, it.x, it.y, it.w, it.h); }
+        const at = new THREE.CanvasTexture(cv); at.colorSpace = THREE.SRGBColorSpace; at.anisotropy = 4;
+        atlasMat = new THREE.MeshBasicMaterial({ map: at, vertexColors: true });
+      }
+    }
+    const solidMat = new THREE.MeshBasicMaterial({ vertexColors: true }); solidMat.userData.alb = true; const conv = new Map(), animSeen = new Set();
+    // a vödrök darabokra osztva
+    let parts0 = [[...buckets.values()]];
+    if (chunk) {
+      const by = new Map(), c = new THREE.Vector3();
+      for (const bk of buckets.values()) for (const g of bk.geos) {
+        g.computeBoundingBox(); g.boundingBox.getCenter(c);
+        const key = Math.max(0, Math.min(Math.ceil(X / chunk[0]) - 1, Math.floor(c.x / chunk[0]))) + ',' + Math.max(0, Math.min(Math.ceil(Z / chunk[1]) - 1, Math.floor(c.z / chunk[1])));
+        let ch = by.get(key); if (!ch) by.set(key, ch = new Map());
+        let b2 = ch.get(bk); if (!b2) ch.set(bk, b2 = { mat: bk.mat, ro: bk.ro, geos: [], src: bk }); b2.geos.push(g);
+      }
+      parts0 = [...by.values()].map(m => [...m.values()]);
+    }
+    for (const part of parts0) {
+    if (chunk) { host = new THREE.Group(); host.matrixAutoUpdate = false; group.add(host); chunkBox = new THREE.Box3(); chunks.push({ g: host, box: chunkBox }); }
     const solid = [], atlasList = [];
-    for (const bk of buckets.values()) {
+    for (const bk of part) {
       const m0 = bk.mat;
       if (m0.isMeshLambertMaterial && !m0.map && !m0.alphaMap && !m0.transparent && !m0.alphaTest && m0.side === THREE.FrontSide && !bk.ro) { solid.push(bk); continue; }
-      if (m0.userData.atlas && m0.map && m0.map.image && !bk.ro) { atlasList.push(bk); continue; }
+      if (isAtlas(bk)) { atlasList.push(bk); continue; }
       const mg = mergeGeometries(bk.geos, false); if (!mg) continue;
       let mat = m0;
-      if (!mat.isMeshBasicMaterial) {
+      if (!mat.isMeshBasicMaterial && conv.has(m0)) { mat = conv.get(m0); bake(mg); }
+      else if (!mat.isMeshBasicMaterial) {
         mat = new THREE.MeshBasicMaterial({ map: m0.map || null, alphaMap: m0.alphaMap || null, color: m0.color ? m0.color.clone() : new THREE.Color(1, 1, 1), transparent: m0.transparent, opacity: m0.opacity, alphaTest: m0.alphaTest, side: m0.side, depthWrite: m0.depthWrite, polygonOffset: m0.polygonOffset, polygonOffsetFactor: m0.polygonOffsetFactor, polygonOffsetUnits: m0.polygonOffsetUnits, vertexColors: true });
         if (m0.isMeshPhongMaterial && m0.transparent && !m0.map && !m0.alphaMap) mat.opacity = Math.max(0.15, m0.opacity);
-        bake(mg);
-      } else if (mat.userData.k && animMats[mat.userData.k]) animMats[mat.userData.k].push(mat);
+        bake(mg); conv.set(m0, mat);
+      } else if (mat.userData.k && animMats[mat.userData.k] && !animSeen.has(mat)) { animSeen.add(mat); animMats[mat.userData.k].push(mat); }
       addMesh(mg, mat, bk.ro);
     }
     if (solid.length) {
-      const parts = solid.map(bk => { const mg = mergeGeometries(bk.geos, false); bake(mg); tint(mg, bk.mat.color); return mg; });
-      addMesh(mergeGeometries(parts, false), new THREE.MeshBasicMaterial({ vertexColors: true }), 0);
+      const parts = solid.map(bk => { const mg = mergeGeometries(bk.geos, false); bake(mg); tint(mg, bk.mat.color);
+        const c = bk.mat.color, N = mg.attributes.position.count, al = new Uint8Array(N * 3); for (let i = 0; i < N; i++) { al[i * 3] = c.r * 255; al[i * 3 + 1] = c.g * 255; al[i * 3 + 2] = c.b * 255; }
+        mg.setAttribute('alb', new THREE.BufferAttribute(al, 3, true)); return mg; });
+      addMesh(mergeGeometries(parts, false), solidMat, 0);
     }
     if (atlasList.length) {
-      const AW = 2048, PAD = 3;
-      const its = atlasList.map(bk => { const img = bk.mat.map.image, sc = Math.min(1, 384 / img.width, 256 / img.height); return { bk, img, w: Math.round(img.width * sc), h: Math.round(img.height * sc) }; }).sort((a, b) => b.h - a.h);
-      let x = 0, y = 0, rowH = 0;
-      for (const it of its) { if (x + it.w + PAD * 2 > AW) { x = 0; y += rowH; rowH = 0; } it.x = x + PAD; it.y = y + PAD; x += it.w + PAD * 2; rowH = Math.max(rowH, it.h + PAD * 2); }
-      const AH = Math.min(4096, 2 ** Math.ceil(Math.log2(Math.max(256, y + rowH))));
-      const cv = document.createElement('canvas'); cv.width = AW; cv.height = AH; const g = cv.getContext('2d');
-      for (const it of its) { g.drawImage(it.img, it.x - PAD, it.y - PAD, it.w + PAD * 2, it.h + PAD * 2); g.drawImage(it.img, it.x, it.y, it.w, it.h); }
-      const at = new THREE.CanvasTexture(cv); at.colorSpace = THREE.SRGBColorSpace; at.anisotropy = 4;
-      const parts = its.map(it => {
-        const mg = mergeGeometries(it.bk.geos, false); bake(mg); tint(mg, it.bk.mat.color);
+      const parts = atlasList.map(bk => {
+        const it = atlasAt.get(bk.mat), mg = mergeGeometries(bk.geos, false); bake(mg); tint(mg, bk.mat.color);
         const uv = mg.attributes.uv.array;
         for (let i = 0; i < uv.length; i += 2) { const u = Math.min(1, Math.max(0, uv[i])), v = Math.min(1, Math.max(0, uv[i + 1])); uv[i] = (it.x + u * it.w) / AW; uv[i + 1] = 1 - (it.y + (1 - v) * it.h) / AH; }
         return mg;
       });
-      addMesh(mergeGeometries(parts, false), new THREE.MeshBasicMaterial({ map: at, vertexColors: true }), 0);
+      addMesh(mergeGeometries(parts, false), atlasMat, 0);
     }
+    }
+    host = group; chunkBox = null;
+    for (const c of chunks) c.box.translate(O);
     // ---- ajtók (külön hálók, forognak) ----
     const yawOf = (dx, dz) => Math.atan2(-dz, dx);
     const dObjs = doors.map((d, i) => {
@@ -428,7 +474,7 @@ export function createKit({ origin, X, Y, Z, amb = [0.1, 0.105, 0.11], seed = 1,
       if (extraUpdate) extraUpdate(dt, ft);
     }
     return {
-      name, group, colliders, spawns: okSpawns.length ? okSpawns : spawns, seekSpawns, bounds, update, fog, doors: dObjs,
+      name, group, chunks, colliders, spawns: okSpawns.length ? okSpawns : spawns, seekSpawns, bounds, update, fog, doors: dObjs,
       stats: { tris: triCount | 0, colliders: colliders.length, meshes: group.children.length, spawns: okSpawns.length, allSpawns: spawns.length, lamps: lamps.length, coplanarFixed: fixed, doors: dObjs.length },
     };
   }

@@ -7,9 +7,9 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import * as TX from './textures.js?v=66';
-import { getMat, boxUV, MAP_BY_ID, decalMaterial, DECAL_BY_ID } from './editor_parts.js?v=66';
-import { fixCoplanar } from './mapkit.js?v=66';
+import * as TX from './textures.js?v=67';
+import { getMat, boxUV, MAP_BY_ID, decalMaterial, DECAL_BY_ID } from './editor_parts.js?v=67';
+import { fixCoplanar } from './mapkit.js?v=67';
 
 const rng = TX.rng;
 
@@ -534,7 +534,7 @@ export function buildSchoolMap({ origin = new THREE.Vector3() } = {}) {
       if (o.uvY0) { g.translate((x0 + x1) / 2, h / 2, (z0 + z1) / 2); if (mat.userData.tile) boxUV(g, mat.userData.tile); g.translate(0, y0, 0); }
       else { g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); if (mat.userData.tile) boxUV(g, mat.userData.tile); }
       const r = put(g, mat, o.ro || 0);
-      if (!mat.transparent && !o.ro) recs.push({ b: [x0, y0, z0, x1, y1, z1], geo: r.g, key: r.key });
+      if (!mat.transparent && !o.ro) recs.push({ b: [x0, y0, z0, x1, y1, z1], geo: r.g, key: r.key, sk: !!mat.userData.tile || !mat.map });
     }
     if (collide) col(x0, y0, z0, x1, y1, z1, !!o.step);
     if (o.occ) markOcc(x0, y0, z0, x1, y1, z1);
