@@ -211,6 +211,15 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v69-BEN
+------------
+- ERŐSEBB VÉDELEM A CSALÁS ELLEN (a host gépe ellenőrzi):
+  * égő dinamitot csak az dobhat, akinek tényleg égett egy a kezében, és nem tucatszámra
+  * fegyvert, kardot, robbanót a semmiből nem lehet sorozatban elővarázsolni
+  * az ajtókat nem lehet folyton csapkodni
+  * a safe zone-ba csak az kerül át egyből, aki a laborban meghalt; a trade szobába csak az, akit a host beenged
+  * ha valaki teleszórja a földet, az ő tárgyai tűnnek el, nem a tieid
+
 ÚJ A v68-BAN
 ------------
 - RAKTÁR a lobby mellett: 45 helyes tábla, lézer pointer, IMPORT gép (fent be, lent kiadja), sárga PRÉS (tárgyból pénz).

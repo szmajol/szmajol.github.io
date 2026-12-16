@@ -4,17 +4,17 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=68';
-import * as TX from './textures.js?v=68';
-import { buildLabMap } from './labmap.js?v=68';
-import { FLASH, patchFlashTree, fixCoplanar } from './mapkit.js?v=68';
-import { buildSchoolMap } from './schoolmap.js?v=68';
-import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=68';
-import * as E8 from './items.js?v=68';
+import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=69';
+import * as TX from './textures.js?v=69';
+import { buildLabMap } from './labmap.js?v=69';
+import { FLASH, patchFlashTree, fixCoplanar } from './mapkit.js?v=69';
+import { buildSchoolMap } from './schoolmap.js?v=69';
+import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=69';
+import * as E8 from './items.js?v=69';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v68 – VR + PC';
-const BUILD = 68;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
+const GAME_VERSION = 'v69 – VR + PC';
+const BUILD = 69;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -2379,6 +2379,16 @@ function acMayHurt(a, A, b, B) {
 // a kereső a bújási idő alatt nem támadhat
 const acHideOn = id => game.ph === 'play' && game.mode === 'hs' && game.seekers.includes(id) && acNow() - ac.startT < HIDE_T - 1.5;
 const acHeld = (id, to, t = 1.3) => acNow() - (acS(id).held[to] || -99) < t;
+// (v69) értékes tárgyak (fegyver, robbanó) könyvelése: amit felvettél vagy cserében kaptál, azt leteheted; a "semmiből" (a saját tábládról) csak lassan jöhet elő
+const AC_HOT = new Set(['dynamite', 'firework', 'revolver', 'shotgun', 'rifle', 'sword']);
+const acHotList = (k, ct) => [...(AC_HOT.has(k) ? [[k, 1]] : []), ...(Array.isArray(ct) ? ct : []).filter(r => r && AC_HOT.has(r.k)).map(r => [r.k, Math.max(1, r.n | 0)])];
+function acCredit(s, k, ct) { const c = s.cr || (s.cr = {}); for (const [q, n] of acHotList(k, ct)) c[q] = Math.min(99, (c[q] || 0) + n); }
+function acSpend(s, k, ct) {
+  const c = s.cr || (s.cr = {}), L = acHotList(k, ct), use = {}; let free = 0; if (!L.length) return true;
+  for (const [q, n] of L) { const have = Math.max(0, (c[q] || 0) - (use[q] || 0)), u = Math.min(have, n); use[q] = (use[q] || 0) + u; free += n - u; }
+  if (free) { const n = acNow(), b = s.b.hot || (s.b.hot = { v: 6, t: n }); b.v = Math.min(6, b.v + (n - b.t) / 8); b.t = n; if (b.v < free) return false; b.v -= free; }
+  for (const q in use) c[q] -= use[q]; return true;
+}
 const acHas = (s, k, t = 1.2) => acNow() - (s.w[k] || -99) < t;
 // (v67) a lövés csak azt találhatja el, aki a lövés vonalában áll: T = a célpont, p = a találat helye
 const _acR = new THREE.Vector3(), _acQ = new THREE.Vector3();
@@ -2477,8 +2487,10 @@ function acEvent(ev, full) {
   if (!full) return true;
   const near = (x, y, z, d) => Math.hypot(A.h.x - x, A.h.y - y, A.h.z - z) < d;
   switch (ev.e) {
-    case 'door': { const d = doors[ev.i]; if (!d) return acDrop('rossz-adat', id); const c = d.box.getCenter(_v5ac); return near(c.x, c.y, c.z, 6) || acDrop('messze', id); }
-    case 'mdoor': { const d = GMS[ev.m] && GMS[ev.m].doors && GMS[ev.m].doors[ev.i]; if (!d) return acDrop('rossz-adat', id); return near(d.center.x, d.center.y, d.center.z, 4.5) || acDrop('messze', id); }
+    case 'door': { const d = doors[ev.i]; if (!d) return acDrop('rossz-adat', id); const c = d.box.getCenter(_v5ac); if (!near(c.x, c.y, c.z, 6)) return acDrop('messze', id);
+      if (!acRate(s, 'ajto', 0.5, 3)) { acSend(id, { e: 'door', i: ev.i, o: d.open ? 1 : 0 }); return acDrop('ajto-csapkodas', id); } return true; }      // (v69) nem lehet folyton nyitogatni; a vendég gépe is visszaáll
+    case 'mdoor': { const d = GMS[ev.m] && GMS[ev.m].doors && GMS[ev.m].doors[ev.i]; if (!d) return acDrop('rossz-adat', id); if (!near(d.center.x, d.center.y, d.center.z, 4.5)) return acDrop('messze', id);
+      if (!acRate(s, 'ajto' + ev.i, 0.6, 4)) { acSend(id, { e: 'mdoor', m: ev.m, i: ev.i, o: d.open ? 1 : 0 }); return acDrop('ajto-csapkodas', id); } return true; }
     case 'lid': case 'pill': case 'pillBack': {
       const c = chests[ev.ci]; if (!c || !c.g) return acDrop('rossz-adat', id);
       if (ev.e === 'pillBack') return (ev.ci === 0 && acNow() - (s.p0 || -99) < 900 && !(s.p0 = 0)) || acDrop('rossz-adat', id);
@@ -2498,13 +2510,16 @@ function acEvent(ev, full) {
       if (!acItemOK(id, s, A, ev.k)) return acDrop('nincs-targy', id);
       ev.at = (ev.at | 0) & 65535; if (!ev.r) { ev.at = 0; delete ev.ct; } ev.gl = 0; if (ev.ct !== undefined && !Array.isArray(ev.ct)) delete ev.ct;
       if (!ev.r && inDL(A.h)) return acDrop('sandbox-targy', id);          // (v68) a SAND BOX tárgyai nem jöhetnek át
+      // (v69) égő dinamitot csak az dobhat, akinek a kezében tényleg égett egy; és nem tucatszámra
+      if (+ev.fz >= 0 && (ev.k !== 'dynamite' || acNow() - (s.lit || -99) > 1.5 || !acRate(s, 'ego', 0.6, 3))) return acDrop('nincs-dinamit', id);
+      if (ev.r && !acSpend(s, ev.k, ECO && ev.ct ? ECO.unwire(ev.ct) : null)) return acDrop('semmibol-targy', id);
       acClampV(ev.v, 15.5); ev.fz = +ev.fz >= 0 ? Math.min(FUSE_T, +ev.fz) : -1; ev.am = Math.max(0, Math.min(isGunK(ev.k) ? magCap(ev.k, ev.at) + 1 : 0, ev.am | 0));
       return true;
     }
     case 'lch': { const c = ECO && ECO.chests[ev.i]; return (!!c && near(c.p.x, c.p.y, c.p.z, 4.5)) || acDrop('messze', id); }
     case 'craft': { const b = ECO && ECO.benches[ev.b]; return (!!b && near(b.p.x, b.p.y, b.p.z, 6)) || acDrop('messze', id); }
     case 'tr': return (ECO && ECO.trOK(id, ev, A)) || acDrop('trade', id);
-    case 'itPick': { const L = looseItems.find(x => x.id === ev.id); if (!L) return acDrop('nincs-targy', id); if (L.ln && L.owner !== id) return acDrop('mase', id); const p = L.m.position; if (!near(p.x, p.y, p.z, 7)) return acDrop('messze', id); if (acPlaying(id)) s.kinds.add(L.k); return true; }
+    case 'itPick': { const L = looseItems.find(x => x.id === ev.id); if (!L) return acDrop('nincs-targy', id); if (L.ln && L.owner !== id) return acDrop('mase', id); const p = L.m.position; if (!near(p.x, p.y, p.z, 7)) return acDrop('messze', id); if (acPlaying(id)) s.kinds.add(L.k); if (L.real) acCredit(s, L.k, L.ct); return true; }
     case 'boom': {
       if (ev.id !== undefined && ev.id !== null) {
         const L = looseItems.find(x => x.id === ev.id);
@@ -2568,7 +2583,7 @@ function acFromHost(ev) {
 const _acH = new THREE.Vector3(), _acL = new THREE.Vector3(), _acO = new THREE.Vector3();
 const acNearP = (p, q, r) => Math.hypot(p.x - q.x, p.z - q.z) < r && Math.abs(p.y - q.y) < 3.5;
 function acTeleOK(id, p) {       // hová kerülhet valaki egy pillanat alatt
-  if (ECO && ECO.teleOK(p)) return true;
+  if (ECO && ECO.teleOK(p, id, acS(id))) return true;
   if (acNearP(p, SPAWN, 3) || acNearP(p, SANDBOX_SPAWN, 3) || acNearP(p, ANTE_SPAWN, 3) || (Math.abs(p.x - GL_SPAWN.x) < 4.5 && Math.abs(p.z - GL_SPAWN.z) < 5)) return true;
   if (game.ph !== 'play' || !game.players.includes(id)) return false;
   if (game.mode === 'rr') return inRRArea(p);
@@ -2587,7 +2602,9 @@ function acState(d) {
   s.bud = Math.min(10, s.bud + dt * 12);       // (v67) szigorúbb: ennél gyorsabban tartósan senki sem tud mozogni
   if (!s.pos) s.pos = _acH.clone();
   else {
-    const dist = s.pos.distanceTo(_acH), tele = dist > 2 && acTeleOK(id, _acH) && (!arena || !mapAt(s.pos) || (n - (s.teleT || -99) > 10 && Math.hypot(_acH.x - curGM().spawns[0].x, _acH.z - curGM().spawns[0].z) < 1.2 && Math.abs(_acH.y - curGM().spawns[0].y) < 1.8));
+    const dist = s.pos.distanceTo(_acH); let tele = dist > 2 && acTeleOK(id, _acH) && (!arena || !mapAt(s.pos) || (n - (s.teleT || -99) > 10 && Math.hypot(_acH.x - curGM().spawns[0].x, _acH.z - curGM().spawns[0].z) < 1.2 && Math.abs(_acH.y - curGM().spawns[0].y) < 1.8));
+    // (v69) a lobbyban / laborban a teleport (halál, trade szoba) ritka: ami sima mozgásnak is jó, az nem teleport, és nem tölti újra a keretet
+    if (tele && !arena && !inMap && ((dist <= s.bud && !acSeg(s.pos, _acH, collidersAt(_acH), 0.12, true)) || !acRate(s, 'tele', 0.3, 4))) tele = false;
     let ok = true, why = '';
     if (inMap && game.ph === 'play' && game.mode !== 'rr' && !game.players.includes(id)) { ok = false; why = 'palya'; }
     else if (tele) { s.bud = 10; s.teleT = n; s.bad = 0; s.gPos = null; s.air = 0; if (inMap) s.home = _acH.clone(); }
@@ -2643,7 +2660,7 @@ function acState(d) {
   if (Array.isArray(d.it)) {
     d.it = [code(d.it[0]), code(d.it[1])]; if (!d.it[0] && !d.it[1]) d.it = 0;
     else {
-      let lit = false; d.it.forEach((c, i) => { if (!c) return; const k = itKey(c); s.w[k] = n; (s.at || (s.at = {}))[k] = Array.isArray(d.ia) ? d.ia[i] | 0 : 0; if (itLit(c)) { if (k === 'dynamite') lit = true; else if (k === 'firework') s.fw = n; } });
+      let lit = false; d.it.forEach((c, i) => { if (!c) return; const k = itKey(c); s.w[k] = n; (s.at || (s.at = {}))[k] = Array.isArray(d.ia) ? d.ia[i] | 0 : 0; if (itLit(c)) { if (k === 'dynamite') lit = true; else if (k === 'firework') { if (n - (s.fwS || -99) > 0.6) { s.fw0 = n; s.fwOk = acRate(s, 'fwk', 0.15, 4); } s.fwS = n; if (s.fwOk && n - s.fw0 < 5) s.fw = n; } } });      // (v69) egy tűzijáték legfeljebb 5 mp-ig visz
       if (lit) { if (n - (s.lit || -99) > 0.6) s.lit0 = n; s.lit = n; }
     }
   } else d.it = 0;
@@ -5105,7 +5122,8 @@ function spawnLoose(ev) {
   L.map = inMapArea(m.position);   // (v56) a játék pályáján: nem tűnik el magától
   looseItems.push(L);
   if (L.map) { let n = 0; for (const x of looseItems) if (x.map) n++; while (n > MAP_ITEM_MAX) { const i = looseItems.findIndex(x => x.map); killLoose(looseItems[i]); looseItems.splice(i, 1); n--; } }
-  else if (L.real) { if (!L.gl) { let n = 0; for (const x of looseItems) if (x.real && !x.gl) n++; while (n > 90) { const i = looseItems.findIndex(x => x.real && !x.gl); killLoose(looseItems[i]); looseItems.splice(i, 1); n--; } } }
+  else if (L.real) { if (!L.gl) { let n = 0; for (const x of looseItems) if (x.real && !x.gl) n++; while (n > 90) { const cn = {}; let top = null; for (const x of looseItems) if (x.real && !x.gl) { cn[x.owner] = (cn[x.owner] || 0) + 1; if (top === null || cn[x.owner] > cn[top]) top = x.owner; }      // (v69) annak a tárgya tűnik el, aki a legtöbbet szórta szét
+    const i = looseItems.findIndex(x => x.real && !x.gl && x.owner === top); killLoose(looseItems[i]); looseItems.splice(i, 1); n--; } } }
   else { let n = 0; for (const x of looseItems) if (!x.map && !x.real) n++; while (n > 30) { const i = looseItems.findIndex(x => !x.map && !x.real); killLoose(looseItems[i]); looseItems.splice(i, 1); n--; } }
 }
 function placeHeldItem(h, it) {
@@ -10986,7 +11004,7 @@ ECO = (() => {
     const R = TR.rooms[ev.r]; if (!R || typeof ev.a !== 'string') return false; if (ev.a === 'in') return inRect(A.h, ANN, 2); if (trSide(R, id) < 0) return false;
     if (ev.a === 'put') { ev.it = wire(unwire([ev.it])); if (!ev.it.length) return false; ev.it = ev.it[0]; } return ['out', 'rdy', 'put', 'take', 'bag'].includes(ev.a);
   }
-  const trPush = (r, g) => emit({ e: 'trs', r, s: TR.rooms[r].s, ...(g ? { g } : {}) });
+  const trPush = (r, g) => { if (g && g.to !== myIdOr()) acCredit(acS(g.to), 'bag', unwire(g.c)); emit({ e: 'trs', r, s: TR.rooms[r].s, ...(g ? { g } : {}) }); };
   function trHost(id, ev) {
     const r = ev.r | 0, R = TR.rooms[r]; if (!R) return; const s = R.s; let i = s.p.indexOf(id);
     if (ev.a === 'in') { if (i >= 0) return; for (let q = 0; q < TR.rooms.length; q++) if (TR.rooms[q].s.p.includes(id)) return; if (s.o) { if (s.p.some(Boolean)) return; R.s = newS(); } i = R.s.p.indexOf(''); if (i < 0) return; R.s.p[i] = id; R.s.y = [0, 0]; trPush(r); return; }
@@ -11223,7 +11241,13 @@ ECO = (() => {
     if (ev.e === 'lch') onChest(ev.i | 0); else if (ev.e === 'lcs') { const o = new Set(Array.isArray(ev.o) ? ev.o : []); chests8.forEach((c, i) => { c.open = o.has(i); if (c.open && !c.re) c.re = gameT + REFILL; }); }
     else if (ev.e === 'craft') startCraft(ev); else if (ev.e === 'tr') { if (isAuth()) trHost(ev.from, ev); } else if (ev.e === 'trs') onTrs(ev);
   }
-  function teleOK(p) { if (acNearP(p, ANN_SP, 3) || acNearP(p, SAFE_SP, 3)) return true; for (const R of TR.rooms) for (const s of R.sp) if (acNearP(p, s, 3)) return true; return false; }
+  // (v69) safe zone: csak aki a laborban tényleg meghalt; trade szoba: csak akit a host beengedett; vissza a raktárba: csak a trade szobából
+  function teleOK(p, id, s) {
+    const q = s.pos; if (!q) return true;
+    if (acNearP(p, SAFE_SP, 3)) return inDL(q) && ((s.fd || 0) > 1.5 || s.deadTil > acNow() - 3);
+    if (acNearP(p, ANN_SP, 3)) return q.x < -32 && q.x > -70 && q.z < -14 && q.z > -34;
+    for (const R of TR.rooms) { const i = R.s.p.indexOf(id); if (i >= 0 && acNearP(p, R.sp[i], 3)) return true; } return false;
+  }
   const nearEj = p => stations.some(s => Math.hypot(s.ej.x - p[0], s.ej.z - p[2]) < 1.5);
 
   buildTrade(); buildAnnex(); buildExit(); buildSafe(); buildLabThings(); loadAll(); let annZ = scene.getObjectByName('zone_ann');
