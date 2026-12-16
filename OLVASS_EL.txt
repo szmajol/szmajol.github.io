@@ -15,7 +15,8 @@ FÁJLOK
   items.js           – az új tárgyak, árak, receptek
   mapkit.js          – pálya építő (ajtók, lépcsők, fény sütés)
   schoolmap.js       – az ISKOLA pálya (2. pálya)
-  sounds/            – hangok (a sörétes puska hangjai: sg_shot*, sg_pump*)
+  kozvetito.json     – saját közvetítő szerver helye (üresen is jó)
+  sounds.js          – az összes hang (a játék számolja ki, nincs hangfájl)
   models/player.dae  – a te játékos modelled
 
 A KARAKTER
@@ -210,6 +211,25 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - 3-as szörny: a keze már nem fordítva áll.
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
+
+ÚJ A v71-BEN
+------------
+- TITKOS LABOR: mindig vannak ellenfelek a közeledben. Eddig eltűntek, ha a szobát vivő gépen háttérbe került a játék lapja.
+- PC: a labor, a SAND BOX és a pályák sokkal sötétebbek, a lobby kicsit világosabb. VR-ban nem változott.
+- TŰZIJÁTÉK: nem halsz meg, ha falnak repülsz vele, és nem ragadsz bele a falba.
+- TARTÁLYOK: semmilyen vér vagy folt nem látszik át rajtuk.
+- GYORSABB: PC-n magától csökkenti a felbontást, ha akadozik; szól, ha a böngésző nem használja a videokártyát.
+- KÖZÖS JÁTÉK: a szoba nem esik szét, ha a host lapja háttérben van, és nem jön létre véletlenül két külön szoba.
+- kozvetito.json: ide írható saját közvetítő (TURN) szerver azoknak, akiknek a nete nem enged közvetlen kapcsolatot.
+ÚJ A v70-BEN
+------------
+- FÉNYLŐ RÚD (200 érme a boltban): ha eldobod, falon át is látod, hol van. Csak TE látod, más nem látja és nem viheti el.
+  Elsütő gomb (PC: BAL KLIKK) = színváltás, 6 szín van. Nem tűnik el magától, kilépéskor visszakerül a táblára.
+- HÁTI TÁSKA: ami a tetejébe esik, az belekerül (a kezedben és a földön is). A letett táska most áll, nem dől el.
+  A hátadról sem kell levenni: nyúlj hátra egy tárggyal, és ha rezeg a kontroller, engedd el. PC: Y = a táskába teszi.
+- HUNTING RIFLE: réz hüvelyt dob ki, és saját lövés hangja van.
+- MINDEN HANG ÚJ ÉS SAJÁT: a sounds.js számolja ki őket, nincs letöltött hangfájl. A régi sounds mappa már nem kell.
+- JAVÍTVA: a vér, a véres felirat és a kosz nem üt át a tartályokon.
 
 ÚJ A v69-BEN
 ------------

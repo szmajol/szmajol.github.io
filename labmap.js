@@ -8,11 +8,11 @@
 //  Lépcsők: előtér, csarnok (2), raktár. Nyitható ajtók mindenhol.
 // ============================================================
 import * as THREE from 'three';
-import * as TX from './textures.js?v=69';
-import { getMat } from './editor_parts.js?v=69';
-import { bloodWriting } from './gamemap.js?v=69';
-import { createKit, ctex, speckle, blot, blotW } from './mapkit.js?v=69';
-import { buildBigLab, BIG } from './biglab.js?v=69';
+import * as TX from './textures.js?v=71';
+import { getMat } from './editor_parts.js?v=71';
+import { bloodWriting } from './gamemap.js?v=71';
+import { createKit, ctex, speckle, blot, blotW } from './mapkit.js?v=71';
+import { buildBigLab, BIG } from './biglab.js?v=71';
 export { BIG };
 
 const rng = TX.rng;
@@ -252,14 +252,16 @@ export function buildLabMap({ origin = new THREE.Vector3(), big = false } = {}) 
     mattress: L({ color: 0x6f7c78 }), sheet: L({ map: sheetTex(431, false) }), sheetB: L({ map: sheetTex(432, true) }), bag: L({ color: 0x191b18 }), flesh: L({ color: 0x3a2a26 }),
     boxes: L({ map: boxesTex() }, 2.0), bone: L({ color: 0xd8ccb0 }),
     glass: new THREE.MeshPhongMaterial({ color: 0xbfe0e8, transparent: true, opacity: 0.16, depthWrite: false, shininess: 100, specular: 0xffffff, side: THREE.DoubleSide }),
-    glassT: new THREE.MeshPhongMaterial({ color: 0x9ff0c8, transparent: true, opacity: 0.2, depthWrite: false, shininess: 100, specular: 0xffffff, side: THREE.DoubleSide }),
-    liquid: BM({ color: 0x3aff6a, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }, 'pulse'),
+    glassT: new THREE.MeshPhongMaterial({ color: 0x9ff0c8, transparent: true, opacity: 0.2, depthWrite: true, shininess: 100, specular: 0xffffff, side: THREE.DoubleSide }),
+    liquid: BM({ color: 0x3aff6a, transparent: true, opacity: 0.42, depthWrite: true, side: THREE.DoubleSide }, 'pulse'),
+    bubble: BM({ color: 0x3aff6a, transparent: true, opacity: 0.42, depthWrite: false }, 'pulse'),
     chemG: BM({ color: 0x3cd860 }), chemB: BM({ color: 0x2a8cff }), chemP: BM({ color: 0xb03ce0 }), chemA: BM({ color: 0xe0a020 }),
     led: BM({ color: 0x40ff70 }), ledR: BM({ color: 0xff3020 }), ledB: BM({ color: 0x3a9aff }),
     scr1: BM({ map: screenTex(1) }), scr2: BM({ map: screenTex(2, true) }), scr3: BM({ map: screenTex(3) }),
     night: BM({ map: nightTex() }),
     specimen: L({ color: 0x1d2a22 }),
   };
+  M.bubble.userData.tank = -7; M.liquid.userData.tank = -6; M.glassT.userData.tank = -5;      // (v71) buborék, folyadék, üveg: ebben a sorrendben, minden vér előtt
   _labMats = M;
   K.setTrim(M.trim); K.setRail(M.yellow, M.steelD);
   K.setLampMats({ body: M.steelD, on: BM({ color: 0xe8fff0 }), off: BM({ color: 0x262825 }), flick: BM({ color: 0xe8fff0 }, 'flick'), alarm: BM({ color: 0xff2a2a }, 'alarm'), warm: BM({ color: 0xfff0d0 }), green: BM({ color: 0x7aff9a }) });
@@ -514,7 +516,7 @@ export function buildLabMap({ origin = new THREE.Vector3(), big = false } = {}) 
       mesh(new THREE.CapsuleGeometry(0.17, 0.55, 4, 10), M.specimen, x, y + 1.35, z, R() * 3, 0.3, 0.5);
       mesh(new THREE.SphereGeometry(0.14, 10, 8), M.specimen, x + 0.08, y + 1.85, z + 0.05);
       mesh(new THREE.CapsuleGeometry(0.05, 0.4, 3, 6), M.specimen, x - 0.15, y + 1.5, z + 0.12, 0, 1.0, 0.4);
-      for (let i = 0; i < 6; i++) mesh(new THREE.SphereGeometry(0.02 + R() * 0.02, 6, 4), M.liquid, x + (R() - 0.5) * r, y + 0.6 + R() * 1.8, z + (R() - 0.5) * r);
+      for (let i = 0; i < 6; i++) mesh(new THREE.SphereGeometry(0.02 + R() * 0.02, 6, 4), M.bubble, x + (R() - 0.5) * r, y + 0.6 + R() * 1.8, z + (R() - 0.5) * r);
       glow(x, y + 1.6, z, 3.6, 0.85, [0.3, 1, 0.45]);
       col(x - r * 0.85, y, z - r * 0.85, x + r * 0.85, y + 3.6, z + r * 0.85);
     } else {

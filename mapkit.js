@@ -8,7 +8,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { boxUV, MAP_BY_ID, decalMaterial, DECAL_BY_ID } from './editor_parts.js?v=69';
+import { boxUV, MAP_BY_ID, decalMaterial, DECAL_BY_ID } from './editor_parts.js?v=71';
 
 // ---------------- villanás (torkolattűz, robbanás) ----------------
 // 2 villanás egyszerre (pl. két lövés / lövés + robbanás)
@@ -114,6 +114,8 @@ export function createKit({ origin, X, Y, Z, amb = [0.1, 0.105, 0.11], seed = 1,
 
   function matKey(m) { return [m.type, m.color ? m.color.getHexString() : '', m.map ? m.map.uuid : '', m.alphaMap ? m.alphaMap.uuid : '', m.transparent, m.opacity, m.side, m.alphaTest, m.depthWrite, m.polygonOffset, m.userData.k || ''].join('|'); }
   function put(geo, mat, ro = 0) {
+    if (mat.userData.tank) ro = mat.userData.tank;      // (v71) tartály: előbb rajzolódik, és eltakar minden foltot, ami mögötte van
+    else if (mat.transparent && mat.polygonOffset) ro = ro ? -3 : -4;      // (v70) vér, felirat, kosz: az üveg és a folyadék ELŐTT rajzolódik, így nem üt át a tartályokon
     const g = geo.index ? geo.toNonIndexed() : geo;
     for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a);
     if (!g.attributes.normal) g.computeVertexNormals();

@@ -83,16 +83,17 @@ F = pirula a ládából / (orosz rulett) revolver a fejedhez
 RULETT: NYILAK = item / lap / pohár választás   BAL KLIKK = használat / jelölés / dárda felvétele az asztalról, majd dobás   ENTER = lapok bedobása   X = piros gomb   F = puska / revolver
 ALT a gépnél = gépelés a monitoron (SETTINGS: NYILAK = hangerő)   ESC = ki
 RAKTÁR ÉS SAFE ZONE: X = gépbe / présbe / asztalra / ládába teszed, ami a kezedben van   BAL KLIKK vagy X = választás a táblán
-N = háti táska   T = betárazás lőszer dobozból   Y = tapasz, táska fel / le, fegyver magadra
+N = háti táska   T = betárazás lőszer dobozból   Y = tapasz, táska fel / le, fegyver magadra, tárgy a hátadon lévő táskába
+FÉNYLŐ RÚD: G = eldobod (falon át is látod, más nem látja)   BAL KLIKK = színváltás
 K = súgó elrejtése</div>
 <script>
   // (v53) mindig a legfrissebb verzió: ha a böngésző egy régi index.html-t mutat, a version.json alapján újratölt
-  window.LAB_BUILD = 69;
+  window.LAB_BUILD = 71;
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => {
     const v = j && +j.v;
     if (v > window.LAB_BUILD && sessionStorage.getItem('lab_reload') !== String(v)) { sessionStorage.setItem('lab_reload', String(v)); location.replace(location.pathname + '?v=' + v); }
   }).catch(() => {});
 </script>
-<script type="module" src="main.js?v=69"></script>
+<script type="module" src="main.js?v=71"></script>
 </body>
 </html>

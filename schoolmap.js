@@ -7,9 +7,9 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import * as TX from './textures.js?v=69';
-import { getMat, boxUV, MAP_BY_ID, decalMaterial, DECAL_BY_ID } from './editor_parts.js?v=69';
-import { fixCoplanar } from './mapkit.js?v=69';
+import * as TX from './textures.js?v=71';
+import { getMat, boxUV, MAP_BY_ID, decalMaterial, DECAL_BY_ID } from './editor_parts.js?v=71';
+import { fixCoplanar } from './mapkit.js?v=71';
 
 const rng = TX.rng;
 
@@ -501,6 +501,7 @@ export function buildSchoolMap({ origin = new THREE.Vector3() } = {}) {
   // ---- geometria gyűjtés (anyagonként összevonva) ----
   function matKey(m) { return [m.type, m.color ? m.color.getHexString() : '', m.map ? m.map.uuid : '', m.alphaMap ? m.alphaMap.uuid : '', m.transparent, m.opacity, m.side, m.alphaTest, m.depthWrite, m.polygonOffset, m.userData.k || ''].join('|'); }
   function put(geo, mat, ro = 0) {
+    if (mat.transparent && mat.polygonOffset) ro = ro ? -3 : -4;      // (v70) matricák az üveg előtt rajzolódnak
     let g = geo.index ? geo.toNonIndexed() : geo;
     for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a);
     if (!g.attributes.normal) g.computeVertexNormals();

@@ -46,8 +46,9 @@ export const IT = {
   ammorev:   { n: 'PISZTOLY TÖLTÉNY', buy: 200, s: [80, 4], sl: 1, gun: ['revolver'] },
   laser:     { n: 'LÉZER POINTER', s: [0, 0], sl: 99 },
   bag:       { n: 'CSERE ZSÁK', s: [0, 0], sl: 99 },
+  glow:      { n: 'FÉNYLŐ RÚD', buy: 200, s: [80, 4], sl: 1, st: 1 },      // (v70) csak a gazdája látja, falon át is
 };
-export const SHOP = ['sword', 'patch', 'shotgun', 'dynamite', 'revolver', 'greenpill', 'ammosg', 'ammorif', 'ammorev', 'backpack', 'headlamp', 'branch'];
+export const SHOP = ['sword', 'patch', 'shotgun', 'dynamite', 'revolver', 'greenpill', 'ammosg', 'ammorif', 'ammorev', 'backpack', 'headlamp', 'branch', 'glow'];
 export const RECIPES = [
   { out: 'shotgun', need: [['stock', 1], ['barrel', 1], ['wood', 1], ['spring', 1], ['iron', 3], ['rifmag', 1]] },
   { out: 'rifle', need: [['stock', 1], ['branch', 3], ['wood', 5], ['spring', 2], ['iron', 5], ['barrel', 1], ['rifmag', 1]] },
@@ -89,6 +90,20 @@ export function rollLoot(chest) {
 const PI = Math.PI, H = PI / 2;
 let D = null;                       // { canvasTex, sgMats }
 export function initItems(dep) { D = dep; }
+// (v70) fénylő rúd színei (at = 0-5), a rúd és a falon átlátszó jelölése
+export const GLOW_HEX = [0x4dff5a, 0xffd92e, 0xff4a3d, 0xb45cff, 0x3fa4ff, 0xff8c26];
+let glT = null;
+const glowTex = () => glT || (glT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), r = x.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.16, 'rgba(255,255,255,0.75)'); r.addColorStop(0.4, 'rgba(255,255,255,0.22)'); r.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = r; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })());
+export function glowHalo(at, through) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: GLOW_HEX[at % 6], transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: !through, fog: false, toneMapped: false })); if (through) s.renderOrder = 990; return s; }
+export function glowMark(at) {
+  const g = new THREE.Group(), m = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.17, 4, 10).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: GLOW_HEX[at % 6], transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, fog: false, toneMapped: false })); m.renderOrder = 991;
+  const h = glowHalo(at, true); g.add(m, h); g.userData = { rod: m, halo: h }; return g;
+}
+// puska hüvely: sárgaréz, palack alakú (a sörétesé piros műanyag)
+export function makeCase() {
+  const g = new THREE.Group(), b = ph(0xc8a24a, 110, 0xffe6a0), pts = [[0.0001, 0], [0.0064, 0], [0.0064, 0.0016], [0.0054, 0.0022], [0.0054, 0.0034], [0.0062, 0.0042], [0.006, 0.037], [0.0046, 0.043], [0.0045, 0.051], [0.0037, 0.051], [0.0037, 0.03]].map(([r, y]) => new THREE.Vector2(r, y - 0.025));
+  g.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 16), b)); const p = new THREE.Mesh(new THREE.CircleGeometry(0.0022, 10), ph(0x8a6a2a, 60)); p.rotation.x = Math.PI / 2; p.position.y = -0.0252; g.add(p); return g;
+}
 const _c = {};
 const mat = (k, f) => _c[k] || (_c[k] = f());
 const ph = (color, shininess = 60, specular = 0x444444) => mat('p' + color + ',' + shininess + ',' + specular, () => new THREE.MeshPhongMaterial({ color, shininess, specular }));
@@ -221,6 +236,11 @@ export function buildPart(k, at = 0) {
       const body = mat('fwk', () => new THREE.MeshLambertMaterial({ map: D.canvasTex(128, 128, (x, w, h) => { x.fillStyle = '#7c1f2a'; x.fillRect(0, 0, w, h); x.strokeStyle = '#d8b24a'; x.lineWidth = 12; for (let i = -2; i < 6; i++) { x.beginPath(); x.moveTo(i * 36, 0); x.lineTo(i * 36 + 60, h); x.stroke(); } x.fillStyle = '#f0e2b0'; for (let i = 0; i < 12; i++) { x.beginPath(); x.arc(Math.random() * w, Math.random() * h, 3, 0, 7); x.fill(); } }) }));
       add(cyl(0.022, 0.022, 0.17, 18), body, 0, 0, -0.1, -H); add(new THREE.ConeGeometry(0.027, 0.06, 18), ph(0x24426f, 50), 0, 0, -0.215, -H); add(cyl(0.004, 0.004, 0.42, 8), lam(0xb08a52), 0.024, -0.004, 0.03, -H); for (const z of [-0.14, -0.06]) add(cyl(0.0235, 0.0235, 0.01, 18), lam(0x1c1c1c), 0, 0, z, -H);
       for (let i = 0; i < 3; i++) { const a = i / 3 * PI * 2 + 0.5; add(box(0.003, 0.035, 0.045), lam(0xd8b24a), Math.cos(a) * 0.034, Math.sin(a) * 0.034, -0.035, 0, 0, a - H); } add(cyl(0.009, 0.014, 0.014, 14), Mt.matte, 0, 0, -0.01, -H); const fz = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, -0.004), new THREE.Vector3(0.006, -0.01, 0.02), new THREE.Vector3(-0.004, -0.02, 0.035)]); add(new THREE.TubeGeometry(fz, 10, 0.0022, 5), lam(0x8a7a5a)); break;
+    }
+    case 'glow': {        // átlátszó műanyag cső, benne világító rúd, akasztó füllel
+      const hx = GLOW_HEX[at % 6], core = mat('glc' + (at % 6), () => new THREE.MeshBasicMaterial({ color: hx, fog: false })), hot = mat('glh' + (at % 6), () => new THREE.MeshBasicMaterial({ color: new THREE.Color(hx).lerp(new THREE.Color(0xffffff), 0.6), fog: false })), tube = mat('glt' + (at % 6), () => new THREE.MeshPhongMaterial({ color: hx, transparent: true, opacity: 0.4, shininess: 140, specular: 0xffffff, emissive: hx, emissiveIntensity: 0.5, depthWrite: false }));
+      add(cyl(0.0075, 0.0075, 0.165, 16), core, 0, 0, -0.04, -H); add(cyl(0.0035, 0.0035, 0.15, 10), hot, 0, 0.0052, -0.04, -H); add(cyl(0.0118, 0.0118, 0.18, 20), tube, 0, 0, -0.04, -H); add(sph(0.0118, 16, 10), tube, 0, 0, -0.13);
+      add(cyl(0.0135, 0.0135, 0.018, 20), ph(0x17191d, 70, 0x777777), 0, 0, 0.054, -H); add(new THREE.TorusGeometry(0.0095, 0.0024, 8, 18), ph(0x17191d, 70, 0x777777), 0, 0, 0.0705, 0, H); break;
     }
     case 'patch': cuff(add); break;
     case 'backpack': pack(add, g); break;
