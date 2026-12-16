@@ -4,18 +4,18 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=71';
-import * as TX from './textures.js?v=71';
-import { buildLabMap } from './labmap.js?v=71';
-import { FLASH, patchFlashTree, fixCoplanar } from './mapkit.js?v=71';
-import { buildSchoolMap } from './schoolmap.js?v=71';
-import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=71';
-import * as E8 from './items.js?v=71';
-import { makeSounds, pickTone } from './sounds.js?v=71';
+import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=72';
+import * as TX from './textures.js?v=72';
+import { buildLabMap } from './labmap.js?v=72';
+import { FLASH, patchFlashTree, fixCoplanar } from './mapkit.js?v=72';
+import { buildSchoolMap } from './schoolmap.js?v=72';
+import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=72';
+import * as E8 from './items.js?v=72';
+import { makeSounds, pickTone } from './sounds.js?v=72';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v71 – VR + PC';
-const BUILD = 71;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
+const GAME_VERSION = 'v72 – VR + PC';
+const BUILD = 72;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -120,12 +120,14 @@ const NAME_TAG_UP = 0.34; // ennyivel a szem fölött
 // (v71) PC: sötétebb kép. A falak, sarkok elsötétülnek, a lámpák és kijelzők fényesek maradnak. VR-ban ki van kapcsolva.
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(/vec3 CustomToneMapping\(\s*vec3 color\s*\)\s*\{[^}]*\}/, 'vec3 CustomToneMapping( vec3 color ) { float m = max( color.r, max( color.g, color.b ) ); return saturate( color * mix( toneMappingExposure, 0.95, smoothstep( 0.02, 0.75, m ) ) ); }');
 let pcLum = 1.2;                 // PC: mennyire világosak a sötét részek (lobby: világos, labor és pályák: nagyon sötét)
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });      // két videokártyás laptopon az erősebbet kéri
+// (v72) a gép megjegyzi, milyen minőség ment rajta jól: legközelebb rögtön azzal indul (gyenge gépen élsimítás nélkül)
+let gfxSaved = 0; try { gfxSaved = Math.max(0, Math.min(3, parseInt(localStorage.getItem('labGfx')) || 0)); } catch (e) {}
+const renderer = new THREE.WebGLRenderer({ antialias: gfxSaved < 2, powerPreference: 'high-performance' });      // két videokártyás laptopon az erősebbet kéri
 // (v71) MAGÁTÓL ÁLLÓ MINŐSÉG (PC): ha akadozik a kép, lépésenként kisebb felbontással rajzol
-const GFX = { lv: 0, K: [1, 0.85, 0.7, 0.55], sum: 0, n: 0, t: -6, good: 0, bad: [], soft: false, tex: null };
+const GFX = { lv: gfxSaved, K: [1, 0.85, 0.7, 0.55], sum: 0, n: 0, t: -6, good: 0, bad: [], soft: false, tex: null };
 try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); GFX.soft = /swiftshader|llvmpipe|basic render|software/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch (e) {}
 const gfxRatio = () => Math.min(window.devicePixelRatio || 1, 1.5) * GFX.K[GFX.lv];
-function gfxSet(lv) { GFX.lv = lv; GFX.good = 0; renderer.setPixelRatio(gfxRatio()); document.body.classList.toggle('lowfx', lv >= 2); }
+function gfxSet(lv) { GFX.lv = lv; GFX.good = 0; try { localStorage.setItem('labGfx', lv); } catch (e) {} renderer.setPixelRatio(gfxRatio()); document.body.classList.toggle('lowfx', lv >= 2); }
 function gfxTick(raw) {
   if (raw > 0.4 || document.hidden) { GFX.sum = GFX.n = 0; return; }       // háttérben volt: nem számít
   GFX.t += raw; if (GFX.t < 0) return; GFX.sum += raw; GFX.n++; if (GFX.sum < 2.5) return;
@@ -138,6 +140,7 @@ function gfxWarm() {
   if (GFX.tex === null) { const S = new Set(); scene.traverse(o => { for (const m of o.material ? [].concat(o.material) : []) for (const k of ['map', 'alphaMap', 'emissiveMap', 'normalMap']) if (m[k] && m[k].image && !m[k].isRenderTargetTexture) S.add(m[k]); }); GFX.tex = [...S]; }
   for (let i = 0; i < 2 && GFX.tex.length; i++) { try { renderer.initTexture(GFX.tex.pop()); } catch (e) {} }
 }
+if (GFX.lv >= 2) document.body.classList.add('lowfx');
 if (GFX.soft) {
   GFX.lv = 3; document.body.classList.add('lowfx'); const d = document.createElement('div'); d.style.cssText = 'max-width:520px;margin:10px;padding:10px 14px;border:2px solid #ffb43d;border-radius:8px;color:#ffd890;font-size:15px;line-height:1.4';
   d.textContent = 'A böngésző most nem használja a videokártyát, ezért laggolhat a játék. Chrome: Beállítások → Rendszer → kapcsold be a grafikus gyorsítást, majd indítsd újra a böngészőt.'; const s = document.getElementById('startMsg'); if (s) s.after(d);
@@ -173,7 +176,7 @@ window.addEventListener('resize', () => {
 //  (a Questen minden fény minden képpontnál számol: 7 fény helyett 3 = sokkal gyorsabb). A villogás stb. a virtuális fényt állítja.
 const vLights = [];
 function addLight(l) { if (l.isPointLight) { vLights.push(l); return l; } l.layers.enable(MIRROR_LAYER); scene.add(l); return l; }
-const LIGHT_POOL = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffffff, 0, 1, 2); l.layers.enable(MIRROR_LAYER); scene.add(l); return l; });
+const LIGHT_POOL = (gfxSaved >= 2 ? [0, 1] : [0, 1, 2]).map(() => { const l = new THREE.PointLight(0xffffff, 0, 1, 2); l.layers.enable(MIRROR_LAYER); scene.add(l); return l; });
 const _lpS = [];
 function updateLightPool(p) {
   _lpS.length = 0;
@@ -1856,10 +1859,42 @@ const PEER_OPTS = { debug: 0, config: { sdpSemantics: 'unified-plan', iceServers
   { urls: 'stun:stun.cloudflare.com:3478' },
   { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
 ] } };
-// (v71) saját közvetítő (TURN) szerver megadható a kozvetito.json fájlban; ezen át azok is össze tudnak kapcsolódni, akiknek a netje / routere nem enged közvetlen kapcsolatot
-fetch('kozvetito.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => { if (j && Array.isArray(j.iceServers)) for (const s of j.iceServers) if (s && s.urls) PEER_OPTS.config.iceServers.push(s); }).catch(() => {});
 let _micHint = false;
-function micHint() { if (_micHint || voice.mic) return; _micHint = true; showPts('NEM MEGY A KAPCSOLAT? ENGEDÉLYEZD A MIKROFONT!'); }      // mikrofon engedély nélkül a böngésző elrejti a gép helyi címét, így két PC nehezebben talál egymásra
+function micHint() { if (_micHint || voice.mic || RELAY.on) return; _micHint = true; showPts('NEM MEGY A KAPCSOLAT? ENGEDÉLYEZD A MIKROFONT!'); }      // mikrofon engedély nélkül a böngésző elrejti a gép helyi címét, így két PC nehezebben talál egymásra
+// (v72) IP VÉDELEM. A WebRTC közvetlen kapcsolatnál a két gép megtudja egymás IP-címét, ezért:
+//  1) vendég CSAK a szoba hostjával beszél: minden más gép kapcsolat-kérését eldobjuk, mielőtt a böngésző válaszolna rá (a válaszban lenne az IP)
+//  2) a hang is a hoston át megy, a vendégek egymással nem kapcsolódnak
+//  3) ha a kozvetito.json-ban van közvetítő (TURN) szerver: MINDEN kapcsolat csak azon át mehet, így a host sem látja senki IP-jét (és a hostét sem látja senki)
+const RELAY = { ready: false, on: false, msg: '', p: null };
+function showRelay() { let d = document.getElementById('ipMsg'); if (!d) { const a = document.getElementById('startMsg'); if (!a) return; d = document.createElement('div'); d.id = 'ipMsg'; d.style.cssText = 'font-size:14px;margin:6px;opacity:.9'; a.after(d); } d.style.color = RELAY.on ? '#7dffb0' : '#ffd890'; d.textContent = RELAY.msg ? 'IP védelem: ' + RELAY.msg : RELAY.on ? 'IP védelem: TELJES – senki sem láthatja az IP-címed' : 'IP védelem: RÉSZLEGES – csak a szoba hostja láthatja az IP-címed (a teljeshez közvetítő szerver kell)'; }
+async function relayLoad() {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  for (;;) {
+    try {
+      const r = await fetch('kozvetito.json?t=' + Date.now(), { cache: 'no-store' });
+      if (r.status === 404) break;
+      if (!r.ok) throw new Error('NINCS NET');
+      let j; try { j = await r.json(); } catch (e) { throw new Error('HIBÁS A kozvetito.json FÁJL'); }
+      let L = j && j.iceServers;
+      if (j && typeof j.cim === 'string' && j.cim) { const q = await fetch(j.cim, { cache: 'no-store' }); if (!q.ok) throw new Error('NEM VÁLASZOL A KÖZVETÍTŐ'); const k = await q.json(); L = k && k.iceServers || k; }
+      L = (L ? [].concat(L) : []).filter(s => s && s.urls);
+      if (!L.length && !(j && j.cim)) break;
+      const T = L.map(s => ({ ...s, urls: [].concat(s.urls).filter(u => /^turns?:/i.test(u)) })).filter(s => s.urls.length);
+      if (!T.length) throw new Error('NINCS BENNE TURN SZERVER');
+      PEER_OPTS.config.iceServers = T; PEER_OPTS.config.iceTransportPolicy = 'relay'; RELAY.on = true; break;
+    } catch (e) { RELAY.msg = String(e && e.message || 'HIBA'); if (/fetch|network/i.test(RELAY.msg)) RELAY.msg = 'NEM ELÉRHETŐ A KÖZVETÍTŐ'; showRelay(); await wait(4000); }      // hibánál NEM kapcsolódunk védelem nélkül
+  }
+  RELAY.ready = true; RELAY.msg = ''; showRelay();
+}
+RELAY.p = relayLoad();
+function guardPeer(peer) {
+  const orig = peer._handleMessage; if (typeof orig !== 'function') return peer;
+  peer._handleMessage = function (m) {
+    if (m && m.type === 'OFFER') { if (peer !== net.peer || !net.isHost) return; if (m.payload && m.payload.type === 'media' && !net.conns.has(m.src)) return; }
+    return orig.call(peer, m);
+  };
+  return peer;
+}
 const CONN_TIMEOUT = 12000, CONN_TRIES = 3;
 function sanitizeCode(c) { return c.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10); }
 
@@ -1907,13 +1942,14 @@ function joinRoom(rawCode, isRetry, keepMM) {
   const code = sanitizeCode(rawCode);
   if (!code) return;
   if (typeof Peer === 'undefined') { setStatus('NINCS NET (PEERJS)'); return; }
+  if (!RELAY.ready) { const s = ++net.session; setStatus(RELAY.msg || 'CSATLAKOZÁS...'); RELAY.p.then(() => { if (s === net.session) joinRoom(rawCode, isRetry, keepMM); }); return; }      // (v72) előbb tudni kell, van-e közvetítő
   if (!isRetry && !keepMM) net.mm = null;      // saját kód: csak abba a szobába megy
   if (!isRetry) { net.retries = 0; net.connFails = 0; net.netFails = 0; }
   leaveRoom(true);
   const session = net.session;
   net.room = code; net.synced = false;
   setStatus('CSATLAKOZÁS...');
-  const peer = new Peer(undefined, PEER_OPTS);
+  const peer = guardPeer(new Peer(undefined, PEER_OPTS));
   net.peer = peer; setupVoice(peer, session);
   let decided = false;
   const becomeHostOnce = () => { if (decided || session !== net.session) return; decided = true; becomeHost(code); };
@@ -1954,7 +1990,7 @@ function becomeHost(code) {
   const session = net.session;
   net.room = code;
   setStatus('SZERVER INDÍTÁSA...');
-  const peer = new Peer(NET_PREFIX + code, PEER_OPTS);
+  const peer = guardPeer(new Peer(NET_PREFIX + code, PEER_OPTS));
   net.peer = peer; setupVoice(peer, session);
   peer.on('open', id => {
     if (session !== net.session) return;
@@ -2005,6 +2041,7 @@ function onClientData(d) {
   }
   if (d.t === 'ev') { if (d.from !== net.myId && acFromHost(d)) handleEv(d); return; }
   if (d.t === 'all') {
+    voLv = d.vl && typeof d.vl === 'object' ? d.vl : {};
     if (!net.synced && d.w) { net.synced = true; applyWorld(d.w); }
     const seen = new Set();
     for (const p of d.p) { if (p.id === net.myId) continue; seen.add(p.id); applyRemote(p); }
@@ -2035,7 +2072,7 @@ function myState() {
     k: me.downT > 0 ? 1 : 0,
     fl: me.flungT > 0 ? 1 : 0,
     rv: rr.hold ? (rr.hold.side === 'left' ? 1 : 2) : 0, lp: me.lamp ? 1 : 0,
-    g: 0, vi: viEnc(),
+    g: 0, vi: viEnc(), ve: spec.on ? A3(spec.cam.position) : 0,
     rvq: rr.hold && rr.mesh ? (q => [r3(q.x), r3(q.y), r3(q.z), r3(q.w)])((game.sub === 'sg' && sg.gun ? sg.gun : game.sub === 'lb' && lb.revs[lbMyI()] ? lb.revs[lbMyI()] : rr.mesh).quaternion) : 0,
   };
 }
@@ -2053,7 +2090,7 @@ function netTick() {
   acTick();
   const st = myState();
   if (net.isHost) {
-    const all = { t: 'all', p: [st, ...net.states.values()], w: worldState() };
+    const all = { t: 'all', p: [st, ...net.states.values()], w: worldState(), vl: voLv };
     for (const c of net.conns.values()) { try { c.send(all); } catch (e) {} }
   } else if (net.hostConn && net.hostConn.open) {
     try { net.hostConn.send(st); } catch (e) {}
@@ -2096,6 +2133,7 @@ function applyRemote(p) {
     attachRemoteAvatar(r);
     screenDirty = true;
   }
+  r.ve = acVec(p.ve) ? p.ve : null;
   const nn = cleanName(p.n) || 'MAJOM';
   if (nn !== r.n) { r.n = nn; r.tag.userData.setText(nn); screenDirty = true; }
   // forma (majom / szörny), halott-e, kit fog, van-e pirula a kezében
@@ -2182,10 +2220,10 @@ async function initMic() {
     voice.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     const ac = ensureAudio();
     voice.myAn = ac.createAnalyser(); voice.myAn.fftSize = 512; voice.myBuf = new Uint8Array(voice.myAn.fftSize);
-    ac.createMediaStreamSource(voice.mic).connect(voice.myAn);
+    voice.micSrc = ac.createMediaStreamSource(voice.mic); voice.micSrc.connect(voice.myAn);
     // a már futó hívásokban a néma hangot lecseréljük a mikrofonra
     const tr = voice.mic.getAudioTracks()[0];
-    for (const c of voice.calls.values()) {
+    if (!net.isHost) for (const c of voice.calls.values()) {      // (v72) a host a kevert hangot küldi, abba a mikrofonja külön csatlakozik
       try { const s = c.call.peerConnection && c.call.peerConnection.getSenders().find(x => x.track && x.track.kind === 'audio'); if (s) s.replaceTrack(tr); } catch (e) {}
     }
     voice.err = null;
@@ -2201,15 +2239,38 @@ function outStream() {
 }
 function setupVoice(peer, session) {
   peer.on('call', call => {
-    if (session !== net.session) { try { call.close(); } catch (e) {} return; }
-    try { call.answer(outStream()); } catch (e) { return; }
+    if (session !== net.session || !net.isHost || !net.conns.has(call.peer)) { try { call.close(); } catch (e) {} return; }
+    closeCall(call.peer);
+    try { call.answer(mixFor(call.peer).dest.stream, { sdpTransform: sdpStereo }); } catch (e) { return; }
     attachCall(call.peer, call);
   });
+}
+// (v72) A HANG IS A HOSTON ÁT: minden vendégnek külön keveri össze a többiek hangját (távolság és irány szerint), így a vendégek nem látják egymás IP-jét
+const sdpStereo = s => { const m = /a=rtpmap:(\d+) opus/i.exec(s); return m ? s.replace('a=fmtp:' + m[1] + ' ', 'a=fmtp:' + m[1] + ' stereo=1;sprop-stereo=1;') : s; };
+const voMix = new Map(); let voLv = {};      // voMix: vendég -> { dest, parts: ki -> { src, g, p } }
+function mixFor(id) { let M = voMix.get(id); if (!M) { M = { dest: ensureAudio().createMediaStreamDestination(), parts: new Map() }; voMix.set(id, M); } return M; }
+function mixCut(M, id) { const P = M.parts.get(id); if (!P) return; M.parts.delete(id); try { P.src.disconnect(P.g); P.g.disconnect(); P.p.disconnect(); } catch (e) {} }
+function mixDrop(id) { const M = voMix.get(id); if (M) { for (const k of [...M.parts.keys()]) mixCut(M, k); voMix.delete(id); } for (const X of voMix.values()) mixCut(X, id); }
+const _mxP = new THREE.Vector3(), _mxE = new THREE.Vector3(), _mxR = new THREE.Vector3();
+function mixUpdate() {
+  getHead(_mxP); const ac = audioCtx;
+  for (const [id, M] of voMix) {
+    const L = net.remotes.get(id); if (!L) continue; _mxR.set(1, 0, 0).applyQuaternion(L.q);
+    const one = (k, src, pos, dead) => {
+      let P = M.parts.get(k); if (P && P.src !== src) { mixCut(M, k); P = null; }
+      if (!src) return; if (!P) { P = { src, g: ac.createGain(), p: ac.createStereoPanner() }; P.g.gain.value = 0; src.connect(P.g).connect(P.p).connect(M.dest); M.parts.set(k, P); }
+      const d = pos.distanceTo(L.h); let v = Math.max(0, Math.min(1, 1 - (d - 1) / (VOICE_MAX_DIST - 1))), pan = d > 0.2 ? _mxE.subVectors(pos, L.h).normalize().dot(_mxR) * 0.8 : 0;
+      if (L.ve && d > 7 && game.players.includes(k)) { const e = Math.max(0, 1 - _mxE.set(L.ve[0], L.ve[1], L.ve[2]).distanceTo(pos) / VOICE_MAX_DIST); if (e > v) { v = e; pan = 0; } }      // spectator: a nézett játék hangja
+      P.g.gain.setTargetAtTime(dead ? 0 : v, ac.currentTime, 0.05); P.p.pan.setTargetAtTime(pan, ac.currentTime, 0.05);
+    };
+    one(net.myId, voice.micSrc, _mxP, me.dead);
+    for (const [k, c] of voice.calls) { const r = net.remotes.get(k); if (k !== id && c.src && r) one(k, c.src, r.h, r.d); }
+  }
 }
 function attachCall(id, call) {
   const old = voice.calls.get(id);
   if (old && old.call !== call) closeCall(id);
-  const c = { call, stream: null, el: null, src: null, an: null, buf: null, panner: null, gain: null, level: 0 };
+  const c = { call, stream: null, el: null, src: null, an: null, buf: null, panner: null, gain: null, level: 0, mix: !net.isHost };
   voice.calls.set(id, c);
   call.on('stream', s => {
     if (voice.calls.get(id) !== c || c.stream) return;
@@ -2219,6 +2280,7 @@ function attachCall(id, call) {
       c.el = new Audio(); c.el.srcObject = s; c.el.muted = true; c.el.play().catch(() => {});
       const ac = ensureAudio();
       c.src = ac.createMediaStreamSource(s);
+      if (c.mix) { c.gain = ac.createGain(); c.gain.gain.value = 1.6; toOut(c.src.connect(c.gain), 0.4); return; }      // vendég: a host már összekeverte
       c.an = ac.createAnalyser(); c.an.fftSize = 512; c.buf = new Uint8Array(c.an.fftSize);
       c.panner = ac.createPanner();
       c.panner.panningModel = 'HRTF'; c.panner.distanceModel = 'linear';
@@ -2232,11 +2294,11 @@ function attachCall(id, call) {
 }
 function closeCall(id) {
   const c = voice.calls.get(id); if (!c) return;
-  voice.calls.delete(id);
+  voice.calls.delete(id); mixDrop(id);
   try { c.call.close(); } catch (e) {}
-  try { if (c.src) c.src.disconnect(); if (c.panner) c.panner.disconnect(); if (c.el) { c.el.srcObject = null; } } catch (e) {}
+  try { if (c.src) c.src.disconnect(); if (c.gain) c.gain.disconnect(); if (c.panner) c.panner.disconnect(); if (c.el) { c.el.srcObject = null; } } catch (e) {}
 }
-function closeAllCalls() { for (const id of [...voice.calls.keys()]) closeCall(id); voice.tried.clear(); }
+function closeAllCalls() { for (const id of [...voice.calls.keys()]) closeCall(id); for (const id of [...voMix.keys()]) mixDrop(id); voLv = {}; voice.tried.clear(); }
 function levelOf(an, buf) {
   an.getByteTimeDomainData(buf);
   let s = 0; for (let i = 0; i < buf.length; i++) { const x = (buf[i] - 128) / 128; s += x * x; }
@@ -2244,14 +2306,14 @@ function levelOf(an, buf) {
 }
 const _lf = new THREE.Vector3(), _lu = new THREE.Vector3(), _lq = new THREE.Quaternion();
 function updateVoice(dt) {
-  // hívások: a kisebb azonosítójú hív, a másik felveszi
-  if (net.connected && net.peer && net.myId && !net.peer.disconnected) {
-    for (const id of net.remotes.keys()) {
-      if (voice.calls.has(id) || !(net.myId < id)) continue;
+  // (v72) hívás: csak a vendég hívja a hostot
+  if (net.connected && !net.isHost && net.hostConn && net.peer && net.myId && !net.peer.disconnected) {
+    for (const id of [net.hostConn.peer]) {
+      if (voice.calls.has(id) || !net.remotes.has(id)) continue;
       const last = voice.tried.get(id) || -99;
       if (gameT - last < 6) continue;
       voice.tried.set(id, gameT);
-      try { const call = net.peer.call(id, outStream()); if (call) attachCall(id, call); } catch (e) {}
+      try { const call = net.peer.call(id, outStream(), { sdpTransform: sdpStereo }); if (call) attachCall(id, call); } catch (e) {}
     }
   }
   for (const id of [...voice.calls.keys()]) if (!net.remotes.has(id)) closeCall(id);
@@ -2266,7 +2328,10 @@ function updateVoice(dt) {
     L.upX.value = _lu.x; L.upY.value = _lu.y; L.upZ.value = _lu.z;
   } else if (L.setPosition) { L.setPosition(_head.x, _head.y, _head.z); L.setOrientation(_lf.x, _lf.y, _lf.z, _lu.x, _lu.y, _lu.z); }
   // a többiek: hang a fejükből, száj mozgás a hangerő szerint
+  if (net.isHost) { mixUpdate(); voLv = {}; if (voice.myLevel > 0.08) voLv[net.myId] = Math.round(voice.myLevel * 100) / 100; }
+  else for (const [id, r] of net.remotes) if (r.avatar) { const v = +voLv[id] || 0; r.mo = (r.mo || 0) + (Math.min(1, v) - (r.mo || 0)) * Math.min(1, dt * 18); r.avatar.setMouth(r.mo > 0.08 ? r.mo : 0); }
   for (const [id, c] of voice.calls) {
+    if (c.mix) continue;
     const r = net.remotes.get(id); if (!r) continue;
     // spectator: a játékban lévők hangja a monitorból jön
     const sf = spec.on && game.players.includes(id) ? specEar(r.h, VOICE_MAX_DIST) : -1;
@@ -2274,6 +2339,7 @@ function updateVoice(dt) {
     if (c.gain) c.gain.gain.value = r.d ? 0 : 1.6 * (sf >= 0 ? sf : 1);      // halott nem beszél
     const lv = c.an ? levelOf(c.an, c.buf) : 0;
     c.level += (Math.min(1, lv * 9) - c.level) * Math.min(1, dt * 18);
+    if (c.level > 0.08 && !r.d) voLv[id] = Math.round(c.level * 100) / 100;
     if (r.avatar) r.avatar.setMouth(c.level > 0.08 ? c.level : 0);
   }
   // a saját szád (a tükörben látod)
@@ -5940,7 +6006,7 @@ const BS = { on: false, auth: true, idle: 0, want: 0, sendT: 0, rx: -99, seq: 0,
 let botPl = [];                                  // élő játékosok a laborban: { id, h, mon, lamp }
 const _zb1 = new THREE.Vector3(), _zb2 = new THREE.Vector3(), _zb3 = new THREE.Vector3(), _zbF = new THREE.Vector3(), _zbR = new THREE.Vector3(), _zbq = new THREE.Quaternion(), _zbe = new THREE.Euler(0, 0, 0, 'YXZ');
 function botRandCfg() {
-  const kind = Math.random() < 0.43 ? 1 + ((Math.random() * 3) | 0) : 0, und = (Math.random() * 6) | 0;
+  const kind = Math.random() < 0.3 ? 1 + ((Math.random() * 3) | 0) : 0, und = (Math.random() * 6) | 0;
   const hat = !kind && Math.random() < 0.6 ? 1 + ((Math.random() * HATS.length) | 0) : 0, r = Math.random();
   const w = kind ? 0 : r < 0.3 ? 0 : r < 0.55 ? 1 : r < 0.7 ? 2 : r < 0.85 ? 3 : 4, col = 1 + ((Math.random() * (COLORS.length - 1)) | 0);
   return kind + 4 * (und + 8 * (hat + 16 * (w + 8 * col)));
@@ -5955,14 +6021,14 @@ function botBorn(n, cfg, gen, x, z) {
 }
 function botHandSt() { return { p: new THREE.Vector3(), a: new THREE.Vector3(), sw: false }; }
 function botDied(n, silent) {
-  n.dieT = gameT; n.respT = gameT + 12 + Math.random() * 16;
+  n.dieT = gameT; n.respT = gameT + 45 + Math.random() * 45;      // (v72) jóval később, a pálya egy véletlen helyén jön újra
   if (n.wm) n.wm.visible = false;
   if (!silent && BS.auth) { botDropW(n); if (ECO) ECO.botLoot(n); }
 }
-// a fegyvere leesik (fel lehet venni); (v68) ritkábban, mert már igazi (eladható) fegyver, helyette inkább alkatrészt ejt
+const BOT_DROP = 0.15;      // (v72) ekkora eséllyel ejti el halálakor azt, ami a kezében volt
 function botDropW(n) {
   if (!n.w) return; if (!n.alive && !n.b) { n.w = ''; return; }
-  if (Math.random() > (n.w === 'shotgun' ? 0.12 : n.w === 'sword' ? 0.03 : n.w === 'revolver' ? 0.25 : 0.6)) { n.w = ''; n.cfg = botNoW(n.cfg); if (n.wm) n.wm.visible = false; return; } const k = n.w, p = n.b && !n.b.re ? n.b.r : n.head; n.w = ''; n.cfg = botNoW(n.cfg);
+  if (Math.random() >= BOT_DROP) { n.w = ''; n.cfg = botNoW(n.cfg); if (n.wm) n.wm.visible = false; return; } const k = n.w, p = n.b && !n.b.re ? n.b.r : n.head; n.w = ''; n.cfg = botNoW(n.cfg);
   if (n.wm) n.wm.visible = false;
   _zbq.setFromEuler(_zbe.set(0.2, n.b ? n.b.yaw : 0, 1.2));
   emit({ e: 'itDrop', id: myIdOr() + ':b' + (++BS.seq), k, p: A3(p), q: [r3(_zbq.x), r3(_zbq.y), r3(_zbq.z), r3(_zbq.w)], v: [r3((Math.random() - 0.5) * 2), 1.5, r3((Math.random() - 0.5) * 2)], fz: -1, r: 1, at: 0, am: k === 'revolver' ? 2 + ((Math.random() * 6) | 0) : k === 'shotgun' ? 1 + ((Math.random() * 3) | 0) : 0, c: 0 });
@@ -6013,7 +6079,8 @@ function navPath(x0, z0, x1, z1, max = 14000) {
 }
 // ---- érzékelés ----
 const botSee = (p, q) => !acSeg(p, q, dl.colliders, 0.02, false);
-function botNoise(p, r) { if (!BS.auth || !BS.on || !dl || !inDL(p)) return; for (const n of bots) if (n.alive && n.b && !n.b.tgt && n.head.distanceTo(p) < r) { n.b.path = navPath(n.head.x, n.head.z, p.x, p.z, 9000); n.b.pi = 0; n.b.wait = Math.random() * 0.6; n.b.hunt = gameT + 9; } }
+function botNoise(p, r) { if (!BS.auth || !BS.on || !dl || !inDL(p)) return; let hn = 0; for (const n of bots) if (n.alive && n.b && (n.b.tgt || n.b.hunt > gameT)) hn++;      // (v72) egy zajra legfeljebb ketten indulnak el, a legközelebbiek
+  for (const n of bots.filter(n => n.alive && n.b && !n.b.tgt && !(n.b.hunt > gameT) && n.head.distanceTo(p) < r).sort((a, b) => a.head.distanceTo(p) - b.head.distanceTo(p)).slice(0, Math.max(0, 2 - hn))) { n.b.path = navPath(n.head.x, n.head.z, p.x, p.z, 9000); n.b.pi = 0; n.b.wait = Math.random() * 0.6; n.b.hunt = gameT + 9; } }
 function botAngry(n, from) { if (!BS.auth || !n.b) return; const p = botPl.find(x => x.id === from); if (p) { n.b.tgt = from; n.b.seeT = gameT; n.b.last.copy(p.h); } }
 function botGrowl(pos, mon) {
   playSound(mon ? 'growlM' : 'growlP', pos, mon ? 0.8 : 0.6);
@@ -6026,7 +6093,7 @@ function botThink(n, dt) {
   for (const p of botPl) {
     const d = n.head.distanceTo(p.h); if (d > 24) continue;
     const vis = d < (p.lamp ? 20 : 14) && botSee(n.head, p.h); if (!vis && d > 4.5 && b.tgt !== p.id) continue;
-    if (b.tgt !== p.id && d > 5) { let c = 0; for (const o of bots) if (o.alive && o.b && o.b.tgt === p.id) c++; if (c >= 5) continue; }   // egyszerre legfeljebb öten üldöznek valakit
+    if (b.tgt !== p.id) { let c = 0; for (const o of bots) if (o.alive && o.b && o.b.tgt === p.id) c++; if (c >= (d > 2.5 ? 2 : 3)) continue; }   // (v72) egyszerre legfeljebb ketten üldöznek valakit (a harmadik csak ha nekimész)
     const s = d + (vis ? 0 : 8) - (b.tgt === p.id ? 3 : 0); if (vis || d <= 4.5) { if (s < bs) { bs = s; best = p; seen = vis; } }
   }
   if (best) {
@@ -6210,10 +6277,10 @@ function botDraw(n, dt) {
   else if (n.wm) n.wm.visible = false;
 }
 function botsClear() { for (const n of bots) { if (n.alive) { const a = BS.auth; BS.auth = false; killNPC(n, 'c', null, true); BS.auth = a; } n.dieT = -99; n.shown = false; n.sp = false; n.net = null; if (n.avatar) n.avatar.root.visible = false; if (n.wm) n.wm.visible = false; } BS.on = false; BS.want = 0; }
-function botSpawnAt(min, near = false) {
-  // (v71) egy játékos közelében, de látótávon kívül: mindig legyen kivel találkozni
-  if (near && botPl.length) for (let k = 0; k < 60; k++) { const P = botPl[(Math.random() * botPl.length) | 0], s = dl.spawns[(Math.random() * dl.spawns.length) | 0], d = Math.hypot(P.h.x - s.x, P.h.z - s.z); if (d > 36 || d < min || s.x > BOT_XMAX - 1 || inSafe8(s, 1.5) || botPl.some(p => Math.hypot(p.h.x - s.x, p.h.z - s.z) < min) || bots.some(o => o.alive && Math.hypot(o.head.x - s.x, o.head.z - s.z) < 3)) continue; return s; }
-  for (let k = 0; k < 30; k++) { const s = dl.spawns[(Math.random() * dl.spawns.length) | 0]; if (s.x > BOT_XMAX - 1 || inSafe8(s, 1.5)) continue; if (botPl.some(p => Math.hypot(p.h.x - s.x, p.h.z - s.z) < min) || bots.some(o => o.alive && Math.hypot(o.head.x - s.x, o.head.z - s.z) < 3)) continue; return s; }
+const botWant = () => 7 + Math.min(3, Math.max(0, botPl.length - 1));      // (v72) egyedül 7 az egész pályán, több játékosnál legfeljebb 10
+function botSpawnAt(min) {
+  // (v72) véletlen hely az EGÉSZ pályán: messze a játékosoktól és egymástól is (ha nincs olyan hely, lassan enged a távolságból)
+  for (let k = 0; k < 60; k++) { const gap = k < 25 ? 22 : k < 45 ? 12 : 4, s = dl.spawns[(Math.random() * dl.spawns.length) | 0]; if (s.x > BOT_XMAX - 1 || inSafe8(s, 1.5)) continue; if (botPl.some(p => Math.hypot(p.h.x - s.x, p.h.z - s.z) < min) || bots.some(o => o.alive && Math.hypot(o.head.x - s.x, o.head.z - s.z) < gap)) continue; return s; }
   return null;
 }
 function updateBots(dt) {
@@ -6225,14 +6292,9 @@ function updateBots(dt) {
     BS.idle = botPl.length ? 0 : BS.idle + dt;
     if (!botPl.length && (!BS.on || BS.idle > 8)) { if (BS.on) botsClear(); return; }
     if (!NAV.a) navBuild();
-    if (!BS.on) { BS.on = true; BS.want = 10 + ((Math.random() * 5) | 0); for (const n of bots) n.respT = 0; for (let k = 0; k < BS.want; k++) { const s = botSpawnAt(15, k < 5); if (s) botBorn(bots[k], botRandCfg(), (bots[k].gen + 1) % 9999, s.x, s.z); } }
-    let al = 0; for (const n of bots) if (n.alive) al++;
-    if (al < BS.want && botPl.length) { const n = bots.find(x => !x.alive && gameT > x.respT); if (n) { const s = botSpawnAt(20, true); if (s) botBorn(n, botRandCfg(), (n.gen + 1) % 9999, s.x, s.z); else n.respT = gameT + 2; } }
-    // (v71) akihez 5-nél kevesebb ellenfél van közel, ahhoz átkerül egy olyan, amelyik mindenkitől messze kóborol
-    if ((BS.recT = (BS.recT || 0) - dt) <= 0) {
-      BS.recT = 2; const far = (p, n) => Math.hypot(p.h.x - n.head.x, p.h.z - n.head.z);
-      if (botPl.some(p => bots.filter(n => n.alive && far(p, n) < 36).length < 5)) { const n = bots.find(n => n.alive && n.b && !n.shown && !n.flying && !(n.downUntil > gameT) && !holderOf(n.id, true) && botPl.every(p => far(p, n) > 45)), s = n && botSpawnAt(20, true); if (s) botBorn(n, n.cfg, (n.gen + 1) % 9999, s.x, s.z); }
-    }
+    if (!BS.on) { BS.on = true; BS.want = botWant(); for (const n of bots) n.respT = 0; for (let k = 0; k < BS.want; k++) { const s = botSpawnAt(22); if (s) botBorn(bots[k], botRandCfg(), (bots[k].gen + 1) % 9999, s.x, s.z); } }
+    if (botPl.length) { BS.want = Math.max(BS.want, botWant()); const n = bots.find((x, i) => i < BS.want && !x.alive && gameT > x.respT); if (n) { const s = botSpawnAt(24); if (s) botBorn(n, botRandCfg(), (n.gen + 1) % 9999, s.x, s.z); else n.respT = gameT + 2; } }
+
   } else if (gameT - BS.rx > 3) { if (BS.on) botsClear(); return; } else BS.on = true;
   const keep = colliders;
   for (const n of bots) {
@@ -6242,7 +6304,7 @@ function updateBots(dt) {
     // az ajtón át senki sem viheti / dobhatja ki
     if (n.head.x > BOT_XMAX || inSafe8(n.head, 0.3)) { n.head.x = Math.min(BOT_XMAX, n.head.x); botOut(n.head, n.vel); if (n.vel.x > 0) n.vel.x = 0; if (hold && hold.key.startsWith('me-') && hold.p.distanceTo(n.head) > 2) for (const h of hands) if (h.grab && h.grab.id === n.id) releaseGrab(h, false); }
     const sp = !!(hold || n.flying || n.downUntil > gameT || (n.flop && n.flop.tilt > 0.02));
-    if (sp && n.avatar) { if (auth && n.w) botDropW(n); n.sp = true; n.b.re = true; n.b.atk = 0; n.b.path = null; n.b.cd = Math.max(n.b.cd, 0.8); if (n.wm) n.wm.visible = false; continue; }
+    if (sp && n.avatar) { n.sp = true; n.b.re = true; n.b.atk = 0; n.b.path = null; n.b.cd = Math.max(n.b.cd, 0.8); if (n.wm) n.wm.visible = false; continue; }
     if (n.sp) { n.sp = false; n.flop = null; n.b.re = true; if (n.avatar) n.avatar.root.visible = n.shown; }
     if (n.flying) n.flying = false;
     if (n.bleedT > 0) { n.bleedT -= dt; if (n.bleedT <= 0) { killNPC(n, 'bleed', null); continue; } }
@@ -7435,6 +7497,27 @@ const MAP_ORIGIN = new THREE.Vector3(100, 0, -30);
 const gm = buildLabMap({ origin: MAP_ORIGIN });   // (v59) teljesen új labor pálya
 scene.add(gm.group);
 const mapColliders = gm.colliders;
+// (v72) OPTIMALIZÁLÁS: a titkos laborban, csukott ajtónál a lobby és a SAND BOX dolgait egyáltalán nem rajzoljuk (eddig a falak mögött is rajzolta);
+//  ami nem látszik, annak a helyét sem számoljuk ki képkockánként
+const _cuH = new THREE.Vector3(), cuOff = [], cuHid = [], DL_BOX = new THREE.Box3(new THREE.Vector3(-105, -4, 21.5), new THREE.Vector3(8.2, 9, 118.5)), DL_FAR = new THREE.Box3(new THREE.Vector3(-108, -7, 18.5), new THREE.Vector3(11, 12, 121.5));
+function cullKind(c) {      // 0: mindig marad, 1: álló tárgy a laboron kívül, 2: a helye szerint
+  if (c === rig || c === dl.group || c.userData.noCull) return 0;
+  let bad = false; c.traverse(o => { if (o.isLight || o.isCamera || o.isPoints || o.isInstancedMesh || o.isLine) bad = true; }); if (bad) return 0;
+  if ((c.isMesh && !c.matrixAutoUpdate) || (c.name || '').startsWith('zone_')) return new THREE.Box3().setFromObject(c).intersectsBox(DL_BOX) ? 0 : 1;
+  return 2;
+}
+function cullPre() {
+  getHead(_cuH); const deep = dl && inDL(_cuH) && !(doors[2].t > 0.001) && !mapAt(_cuH);
+  for (const c of scene.children) {
+    if (deep && c.visible && !c.isLight) {
+      const u = c.userData; if (u.cuK === undefined) u.cuK = cullKind(c);
+      if (u.cuK === 1 || (u.cuK === 2 && (c.position.x || c.position.z) && !DL_FAR.containsPoint(c.position))) { c.visible = false; cuHid.push(c); }
+    }
+    if (!c.visible && c.matrixWorldAutoUpdate) { c.matrixWorldAutoUpdate = false; cuOff.push(c); }
+  }
+  if (dl && dl.group.visible) for (const c of dl.chunks) if (!c.g.visible && c.g.matrixWorldAutoUpdate) { c.g.matrixWorldAutoUpdate = false; cuOff.push(c.g); }
+}
+function cullPost() { for (const c of cuHid) c.visible = true; for (const c of cuOff) c.matrixWorldAutoUpdate = true; cuHid.length = cuOff.length = 0; }
 const _pcFog = new THREE.Color(), LOBBY_FOG = { c: new THREE.Color(0x0e110e), n: 8, f: 23 }, MAP_FOG = { c: new THREE.Color(0x030403), n: 3, f: 17 };   // (v59) sötétebb, sűrűbb köd
 gm.fog = MAP_FOG;
 // --- 2. pálya: ISKOLA (a LABOR pályától délre, messze a lobbytól) ---
@@ -10928,14 +11011,15 @@ ECO = (() => {
   const placePack8F = () => { myBackFrame(); placePack8(me.pack.m); };
   // fénylő rúd: csak én látom; a jelölése falon át is látszik, távolról sem lesz túl kicsi
   function glowInit(L) {
-    const mk = E8.glowMark(L.at), l = addLight(new THREE.PointLight(E8.GLOW_HEX[L.at % 6], 3.2, 5.5, 1.6)); scene.add(mk); L.mk = mk; L.li = l;
+    const mk = E8.glowMark(L.at), l = addLight(new THREE.PointLight(E8.GLOW_HEX[L.at % 6], 3.2, 5.5, 1.6)); mk.userData.noCull = true; scene.add(mk); L.mk = mk; L.li = l;
     L.gw = () => { scene.remove(mk); mk.userData.rod.geometry.dispose(); mk.userData.rod.material.dispose(); mk.userData.halo.material.dispose(); const i = vLights.indexOf(l); if (i >= 0) vLights.splice(i, 1); };
     const own = looseItems.filter(x => x.k === 'glow'); if (own.length >= 40) { const o = own[0]; keep(rec('glow', o.at)); removeLoose(o.id); say('A LEGRÉGEBBI RÚD VISSZAKERÜLT A TÁBLÁRA'); }      // legfeljebb 40 jelölés
   }
   let glowL = null; const glowH = new Map();
   function updateGlow() {
     for (const L of looseItems) { if (!L.mk) continue; const p = L.m.position, d = p.distanceTo(hv), on = d < 160 && !game.mine && !mapAt(hv); L.mk.visible = on; L.li.position.copy(p); L.li.position.y += 0.08; if (!on) continue;
-      L.mk.position.copy(p); L.mk.quaternion.copy(L.m.quaternion); L.mk.userData.rod.position.set(0, 0, -0.04); const far = Math.max(1, d * 0.14), fat = Math.max(1, d * 0.34); L.mk.userData.rod.scale.set(fat, fat, far); L.mk.userData.halo.scale.setScalar(Math.max(0.3, d * 0.15)); L.mk.userData.halo.material.opacity = 0.85 + Math.sin(gameT * 2.4 + p.x) * 0.15; }
+      // (v72) a sötét laborban a kamera csak kb. 21 m-ig rajzol, a távolabbi rúd jele ezért eltűnt: a jelet ugyanabban az irányban közelebb rajzoljuk, ugyanakkorának látszik
+      const D = Math.min(d, camera.far * 0.8), K = D / Math.max(d, 0.001); L.mk.position.copy(hv).addScaledVector(t3.subVectors(p, hv), K); L.mk.quaternion.copy(L.m.quaternion); L.mk.userData.rod.position.set(0, 0, -0.04 * K); const far = Math.max(1, d * 0.14) * K, fat = Math.max(1, d * 0.34) * K; L.mk.userData.rod.scale.set(fat, fat, far); L.mk.userData.halo.scale.setScalar(Math.max(0.3, d * 0.15) * K); L.mk.userData.halo.material.opacity = 0.85 + Math.sin(gameT * 2.4 + p.x) * 0.15; }
     const h = hands.find(x => x.item && x.item.k === 'glow'); if (h && !glowL) glowL = addLight(new THREE.PointLight(0xffffff, 3.2, 5.5, 1.6)); if (glowL) { glowL.intensity = h ? 3.2 : 0; if (h) { glowL.color.setHex(E8.GLOW_HEX[h.item.at % 6]); glowL.position.copy(h.item.m.position); } }
     for (const x of hands) { const on = x.item && x.item.k === 'glow'; let s = glowH.get(x); if (s && (!on || s.at !== x.item.at)) { scene.remove(s.o); s.o.material.dispose(); glowH.delete(x); s = null; } if (on) { if (!s) { s = { at: x.item.at, o: E8.glowHalo(x.item.at, false) }; s.o.scale.setScalar(0.34); scene.add(s.o); glowH.set(x, s); } s.o.position.copy(x.item.m.position); } }
   }
@@ -11348,7 +11432,7 @@ renderer.setAnimationLoop(() => {
 
   stepGame(dt, true);
   renderSpec(); if (ECO) ECO.renderScope();
-  renderer.render(scene, camera);
+  cullPre(); try { renderer.render(scene, camera); } finally { cullPost(); }
 });
 
 function stepGame(dt, inXR) {
@@ -11456,7 +11540,7 @@ function stepGame(dt, inXR) {
 }
 
 // teszteléshez, CSAK a fejlesztő gépén (v66: az interneten nincs ilyen, ezen át lehetett csalni)
-if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') window.__lab = { getECO: () => ECO, E8, spawnLoose, dropItem, makeItemMesh, ITEM_KEYS, holsterButton, deskStoredDraw, deskItemPick, updateLooseItems, acStateFn: acState, inSafe8, dlGridAddF: dlGridAdd, bots, BS, NAV, navPath, navLine, navBuild, updateBots, applyBots, botBorn, botRandCfg, botDraw, botAvatar, botsClear, getPl: () => botPl, getDL: () => dl, inDL, me_lamp: () => me.lamp, lobbyC: lobbyColliders, hemi, sun, doorsA: doors, setDoorOpen, collidersAt, nearColliders, makeNameTag, createAvatar, ac, acEvent, acState, acTick, acFromHost, acP, acS, acSig, sendEv, handleEv, releaseGrab, deskSlam, masterOut, vol: () => volPct, lbState, vkState, looseItems, surfFix: () => [_surf1, _surf2], flopAvatar, flopState, koOf, getGameT: () => gameT,
+if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') window.__lab = { cullPre, cullPost, RELAY, PEER_OPTS, voMix, getLv: () => voLv, botDropW, botSpawnAt, botNoise, getECO: () => ECO, E8, spawnLoose, dropItem, makeItemMesh, ITEM_KEYS, holsterButton, deskStoredDraw, deskItemPick, updateLooseItems, acStateFn: acState, inSafe8, dlGridAddF: dlGridAdd, bots, BS, NAV, navPath, navLine, navBuild, updateBots, applyBots, botBorn, botRandCfg, botDraw, botAvatar, botsClear, getPl: () => botPl, getDL: () => dl, inDL, me_lamp: () => me.lamp, lobbyC: lobbyColliders, hemi, sun, doorsA: doors, setDoorOpen, collidersAt, nearColliders, makeNameTag, createAvatar, ac, acEvent, acState, acTick, acFromHost, acP, acS, acSig, sendEv, handleEv, releaseGrab, deskSlam, masterOut, vol: () => volPct, lbState, vkState, looseItems, surfFix: () => [_surf1, _surf2], flopAvatar, flopState, koOf, getGameT: () => gameT,
   net, rig, vel, pressKey, hands, camera, mirror, scene, physicsStep, checkKeyTouches, pc, joinRoom, drawScreen, netTick, updateRemotes,
   avatar: () => myMirrorAvatar, fpAvatar: () => myFPAvatar, stepGame, me, npcs, chest, doors, emit, setForm, dieMe, bodyOff, gore, blood, buttons,
   killNPC, spawnGore, renderer, horror, doBoom, colliders, projectiles, onHit, splats, pools, holderOf, applyRemote, voice,

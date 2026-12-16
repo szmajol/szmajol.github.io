@@ -212,6 +212,19 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v72-BEN
+------------
+- IP VÉDELEM: a játékosok gépei csak a szoba hostjával beszélnek, egymással nem (a hang is a hoston át megy). Idegen gép kérését a játék eldobja.
+  Így a vendégek egymás IP-címét nem láthatják. A host és a vendég közvetlenül kapcsolódik, ezért ők ketten láthatják egymásét.
+- TELJES IP VÉDELEM: ha a kozvetito.json fájlban van közvetítő (TURN) szerver, minden kapcsolat csak azon át megy, és senki sem látja senki IP-címét.
+  Vagy a "cim" mezőbe kell írni a szolgáltatótól kapott webcímet, vagy az "iceServers" listába a szervert:
+  { "iceServers": [ { "urls": "turn:SZERVER:PORT", "username": "NÉV", "credential": "KÓD" } ] }
+  A kezdőképernyő kiírja, hogy a védelem RÉSZLEGES vagy TELJES. Ha a közvetítő hibás, a játék nem kapcsolódik védelem nélkül.
+- TITKOS LABOR: kevesebb ellenfél (egyedül 7, többen legfeljebb 10), szétszórva az egész pályán, és egyszerre legfeljebb ketten üldöznek.
+  Akit megölsz, kb. 45-90 másodperc múlva jön újra, véletlen helyen. Kevesebb köztük a szörny.
+- 15% az esélye, hogy a megölt ellenfél elejti azt, ami a kezében volt.
+- FÉNYLŐ RÚD: a jele messziről is látszik falon át (eddig kb. 21 méternél eltűnt).
+- GYORSABB: a laborból nem rajzolja a falak mögötti lobbyt, és megjegyzi, milyen minőség megy jól a gépeden.
 ÚJ A v71-BEN
 ------------
 - TITKOS LABOR: mindig vannak ellenfelek a közeledben. Eddig eltűntek, ha a szobát vivő gépen háttérbe került a játék lapja.
