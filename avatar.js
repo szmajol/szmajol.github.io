@@ -218,13 +218,14 @@ function buildColorData(geo) {
     if (mw) { const dx = (x - mouthC.x) / (headR * 0.5), dz = (z - mouthC.z) / (headR * 0.36); s = Math.max(s, 1 - smooth(0.72, 1.0, Math.hypot(dx, dz))); }
     return s * smooth(0.25, -0.15, ny);
   };
-  const fixed = new Float32Array(n * 3), fur = new Float32Array(n), shade = new Float32Array(n);
+  const fixed = new Float32Array(n * 3), fur = new Float32Array(n), shade = new Float32Array(n), keep = new Uint8Array(n);      // keep: szem, fog, nyelv (a húson is a saját színe)
   const tmp = new THREE.Color();
   const mouthIdx = [];
   for (let i = 0; i < n; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     const t = type.get(compOf[i]) || 'body';
     if (t === 'teeth' || t === 'tongue') mouthIdx.push(i);
+    if (t === 'teeth' || t === 'tongue' || t === 'ball' || t === 'glint' || t === 'iris') keep[i] = 1;
     const nz = nor ? nor.getZ(i) : 0;
     shade[i] = 0.72 + 0.28 * (nz * 0.5 + 0.5);
     let f = 0; tmp.copy(C.skin);
@@ -255,7 +256,35 @@ function buildColorData(geo) {
     fur[i] = f;
     fixed[i * 3] = tmp.r; fixed[i * 3 + 1] = tmp.g; fixed[i * 3 + 2] = tmp.b;
   }
-  return { fixed, fur, shade, eyeCenter, n, mouthIdx };
+  return { fixed, fur, shade, eyeCenter, n, mouthIdx, keep };
+}
+
+// (v73) HÚS és BŐR réteg a visszanövéshez: a karakter SAJÁT formáján kúszik végig (nem gömbökből áll), szabálytalan, nedves széllel.
+//  aRest = a csúcs helye nyugalmi pózban (m), aGrow = (testrész 0-3, mikor kerül sorra 0-1, szem/fog); uG = a 4 testrész állása (0 = még semmi, 1 = kész, 2 = kész, szegély nélkül)
+const GROW_NOISE = `
+float gh(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float gn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(gh(i),gh(i+vec3(1,0,0)),f.x),mix(gh(i+vec3(0,1,0)),gh(i+vec3(1,1,0)),f.x),f.y),mix(mix(gh(i+vec3(0,0,1)),gh(i+vec3(1,0,1)),f.x),mix(gh(i+vec3(0,1,1)),gh(i+vec3(1,1,1)),f.x),f.y),f.z); }`;
+function growShader(m, U, flesh) {
+  m.customProgramCacheKey = () => flesh ? 'growF' : 'growS';
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U, { uG: flesh ? U.uF : U.uK });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRest, aGrow; uniform vec4 uG; uniform float uS, uT; uniform vec3 uArm; varying vec3 vRs, vFb, vGr;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+ { float pg = aGrow.x < .5 ? uG.x : aGrow.x < 1.5 ? uG.y : aGrow.x < 2.5 ? uG.z : uG.w; vGr = vec3(pg, aGrow.yz); vRs = aRest; float sx = aRest.x < 0. ? -1. : 1.;
+ vec3 fd = aGrow.x < .5 ? normalize(vec3(sx * .6, .8, 0.)) : aGrow.x < 1.5 ? normalize(vec3(sx * .45, .9, 0.)) : uArm * vec3(sx, 1., 1.); vFb = aRest - fd * dot(aRest, fd) * .9;
+ ${flesh ? 'float fr = clamp((pg * 1.6 - .3 - aGrow.y) * 2., 0., 1.); transformed -= normal * uS * (mix(.034, .005, fr) + .005 * sin(uT * 8. + aRest.y * 34.) * (1. - fr)) * (1. - aGrow.z);' : ''} }`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT; varying vec3 vRs, vFb, vGr; float gE;' + GROW_NOISE)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + (flesh ? `
+ { float n1 = gn(vRs * 38.), n2 = gn(vRs * 13. + 5.); gE = vGr.x * 1.6 - .3 - vGr.y - (n1 * .5 + n2 * .5 - .5) * .5; if (gE < 0.) discard;
+ float f1 = gn(vFb * 230.), f2 = gn(vFb * 62. + 3.), f3 = gn(vRs * 8. + 11.);
+ vec3 c = mix(vec3(.12, .005, .007), vec3(.44, .05, .04), .2 + .8 * f1); c *= .42 + .85 * smoothstep(.22, .5, f2);
+ c = mix(c, vec3(.58, .4, .33), smoothstep(.6, .8, f3) * (.25 + .6 * f1)); c = mix(c, vec3(.16, .01, .05), (1. - smoothstep(.0, .035, abs(gn(vRs * 17. + 31.) - .5))) * .55);
+ diffuseColor.rgb = mix(c, vColor, vGr.z); }` : `
+ { float n1 = gn(vRs * 44. + 9.), n2 = gn(vRs * 15. + 21.); gE = vGr.x * 1.6 - .3 - vGr.y - (n1 * .5 + n2 * .5 - .5) * .5; if (gE < 0.) discard;
+ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.15, .004, .006), (1. - smoothstep(.02, .15, gE)) * .95); }`))
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (flesh ? '{ float ed = 1. - smoothstep(0., .13, gE); totalEmissiveRadiance += vec3(.05, .8, .2) * ed * ed * (.55 + .45 * sin(uT * 12.)); }' : ''));
+  };
+  return m;
 }
 
 // szörny színezés: csontok alapján (alkar, karmok, tüskék/agancs, test)
@@ -1024,7 +1053,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     left.up.scale.setScalar(missing & 2 ? 1e-4 : 1);
     right.up.scale.setScalar(missing & 4 ? 1e-4 : 1);
     if (missing & 6) { left.up.updateMatrixWorld(true); right.up.updateMatrixWorld(true); }
-    applyRegrow(); applyFullRegrow();
+    applyRegrow(); applyFullRegrow(); applyGrow();
   }
 
   // ---- test ütköző gömbök (karmolás / lövés / megfogás) ----
@@ -1076,7 +1105,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     left.up.scale.setScalar(missing & 2 ? 1e-4 : 1);
     right.up.scale.setScalar(missing & 4 ? 1e-4 : 1);
     if (missing & 6) { left.up.updateMatrixWorld(true); right.up.updateMatrixWorld(true); }
-    applyRegrow(); applyFullRegrow();
+    applyRegrow(); applyFullRegrow(); applyGrow();
   }
 
   // ---- karmolás / lövés nyomok a testen ----
@@ -1185,7 +1214,51 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
   const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _rc = new THREE.Vector3(), _rd = new THREE.Vector3(), _rY = new THREE.Vector3(0, 1, 0);
   const easeO = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
   const easeB = x => { x = Math.min(1, Math.max(0, x)); const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
-  function regrow(mask) { const now = performance.now(); for (const p of ['head', 'armL', 'armR']) if (mask & PART_BIT[p]) regrowA[p] = now; }
+  function regrow(mask) { if (!(mask & 7)) return; growRes(); const now = performance.now(); for (const p of ['head', 'armL', 'armR']) if (mask & PART_BIT[p]) regrowA[p] = now; }
+  // ---- (v73) hús + bőr réteg ----
+  let growR = null, headHid = null;
+  const growOn = { f: [0, 0, 0, 0], k: [2, 2, 2, 2], on: false };
+  function growData() {
+    if (template.grow) return template.grow;
+    const p0 = root.position.clone(), q0 = root.quaternion.clone(), keepP = bones.map(b => [b.position.clone(), b.quaternion.clone(), b.scale.clone()]);
+    root.position.set(0, 0, 0); root.quaternion.identity(); resetPose();
+    const w = o => o.getWorldPosition(new THREE.Vector3()), pos = src.attributes.position, si = src.attributes.skinIndex, sw = src.attributes.skinWeight, n = pos.count, sb = mesh.skeleton.bones, gb = new Uint8Array(sb.length), v = new THREE.Vector3();
+    head.traverse(b => { if (b.isBone) gb[sb.indexOf(b)] = 1; }); left.up.traverse(b => { if (b.isBone) gb[sb.indexOf(b)] = 2; }); right.up.traverse(b => { if (b.isBone) gb[sb.indexOf(b)] = 3; });
+    const rest = new Float32Array(n * 3), gr = new Float32Array(n * 3), lo = [1e9, 1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9, -1e9], neck = w(head), arm = [left, right].map(a => [w(a.up), w(a.lo), w(a.wr)]), kp = template.colorData.keep;
+    const along = (p, A) => { let best = 1e9, s = 0, L = 0; for (let k = 0; k < 2; k++) { const d = _v1.subVectors(A[k + 1], A[k]), l = d.length(), t = Math.max(0, _v2.subVectors(p, A[k]).dot(d) / (l * l)), u = k ? t : Math.min(1, t), q = _v3.copy(A[k]).addScaledVector(d, u).distanceTo(p); if (q < best) { best = q; s = L + u * l; } L += l; } return s; };
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(pos, i); mesh.applyBoneTransform(i, v); v.applyMatrix4(mesh.matrixWorld); rest[i * 3] = v.x; rest[i * 3 + 1] = v.y; rest[i * 3 + 2] = v.z;
+      const acc = [0, 0, 0, 0]; for (let j = 0; j < 4; j++) acc[gb[si.getComponent(i, j)]] += sw.getComponent(i, j); let g = 0; for (let q = 1; q < 4; q++) if (acc[q] > acc[g]) g = q;
+      const f = g === 0 ? v.y * 0.6 - v.z * 0.4 : g === 1 ? (v.y - neck.y) * 0.5 - v.z * 0.5 : along(v, arm[g - 2]);      // törzs: alulról, hátulról előre; fej: a nyaktól, az arc a végén; kar: a válltól az ujjakig
+      gr[i * 3] = g; gr[i * 3 + 1] = f; gr[i * 3 + 2] = kp && kp[i] ? 1 : 0; lo[g] = Math.min(lo[g], f); hi[g] = Math.max(hi[g], f);
+    }
+    for (let i = 0; i < n; i++) { const g = gr[i * 3]; gr[i * 3 + 1] = (gr[i * 3 + 1] - lo[g]) / Math.max(1e-5, hi[g] - lo[g]); }
+    const bx = [0, 1].map(g => { const b = new THREE.Box3(); for (let i = 0; i < n; i++) if (gr[i * 3] === g) b.expandByPoint(v.set(rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2])); return { c: b.getCenter(new THREE.Vector3()), h: b.getSize(new THREE.Vector3()).multiplyScalar(0.5) }; }); bx[1].c.sub(neck);
+    const size = a => { const b = new THREE.Box3().setFromArray(a); return b.getSize(new THREE.Vector3()).length(); }, g0 = new Float32Array(n * 3); for (let i = 0; i < n; i++) { g0[i * 3] = pos.getX(i); g0[i * 3 + 1] = pos.getY(i); g0[i * 3 + 2] = pos.getZ(i); }
+    const ad = new THREE.Vector3().subVectors(arm[1][2], arm[1][0]).normalize();
+    root.position.copy(p0); root.quaternion.copy(q0); bones.forEach((b, i) => { b.position.copy(keepP[i][0]); b.quaternion.copy(keepP[i][1]); b.scale.copy(keepP[i][2]); }); root.updateMatrixWorld(true);
+    return (template.grow = { rest: new THREE.BufferAttribute(rest, 3), gr: new THREE.BufferAttribute(gr, 3), s: size(g0) / size(rest), arm: ad, tor: bx[0], hd: bx[1] });
+  }
+  function growRes() {
+    if (growR) return growR;
+    const D = growData(); geo.setAttribute('aRest', D.rest); geo.setAttribute('aGrow', D.gr);
+    const U = { uF: { value: new THREE.Vector4() }, uK: { value: new THREE.Vector4(2, 2, 2, 2) }, uS: { value: D.s }, uT: { value: 0 }, uArm: { value: D.arm } };
+    const base = mesh.material, skin = growShader(base.clone(), U, false), fm = growShader(new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x6a4a48, shininess: 70 }), U, true);
+    const fl = new THREE.SkinnedMesh(geo, fm); fl.position.copy(mesh.position); fl.quaternion.copy(mesh.quaternion); fl.scale.copy(mesh.scale); fl.bind(mesh.skeleton, mesh.bindMatrix); fl.bindMode = mesh.bindMode; fl.frustumCulled = false; fl.layers.mask = mesh.layers.mask;
+    if (mesh.morphTargetInfluences) fl.morphTargetInfluences = mesh.morphTargetInfluences; fl.boundingSphere = mesh.boundingSphere; fl.raycast = () => {}; fl.visible = false; mesh.parent.add(fl);
+    return (growR = { U, base, skin, fl });
+  }
+  // a testrészek állása (PARTS: 0 törzs, 1 fej, 2 bal kar, 3 jobb kar) -> anyag / láthatóság
+  const ramp = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+  const setGrow = (i, f, k) => { growOn.f[i] = f; growOn.k[i] = k >= 1 ? 2 : k; growOn.on = true; };
+  function applyGrow() {
+    const R = growR; if (!R) return;
+    if (!growOn.on) { if (R.fl.visible || mesh.material === R.skin) { R.fl.visible = false; if (mesh.material === R.skin) mesh.material = R.base; } return; }
+    const { f, k } = growOn; R.U.uF.value.set(f[0], f[1], f[2], f[3]); R.U.uK.value.set(k[0], k[1], k[2], k[3]); R.U.uT.value = (performance.now() / 1000) % 1000;
+    if (mesh.material !== R.skin) { R.base = mesh.material; mesh.material = R.skin; }
+    R.fl.visible = f.some((x, i) => x > 0.1 && k[i] < 2);
+    growOn.on = false; for (let i = 0; i < 4; i++) { f[i] = 0; k[i] = 2; }
+  }
   // (v63) közös csont / izom formák: hosszú csont (vastag ízületi végek, vékony szár), izomhas (orsó)
   let _bGeo = null;
   function boneGeos() {
@@ -1300,7 +1373,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     const D2 = d2.clone(), P2 = p2.clone(), P2b = new THREE.Vector3().crossVectors(D2, P2);
     for (let i = 0; i < 4; i++) { const a = i * 1.57, o = P2.clone().multiplyScalar(Math.cos(a) * mr * 0.5).addScaledVector(P2b, Math.sin(a) * mr * 0.5), a0 = pb.clone().add(o).addScaledVector(D2, l2 * 0.55); segTo(A.ten[i], a0, a0.clone().addScaledVector(D2, l2 * 0.45), l2 * 0.45 * m2, br * 0.28); }
     const D1 = new THREE.Vector3().subVectors(pb, pa).normalize(), P1 = perpOf(D1, upRef, new THREE.Vector3()), P1b = new THREE.Vector3().crossVectors(D1, P1);
-    for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.5, o = P1.clone().multiplyScalar(Math.cos(a) * mr * 0.72).addScaledVector(P1b, Math.sin(a) * mr * 0.72); segTo(A.vein[i], pa.clone().add(o), pc.clone().add(o), tot * Math.min(1, fm * 1.2), br * 0.17); }
+    for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.5, o = P1.clone().multiplyScalar(Math.cos(a) * mr * 0.62).addScaledVector(P1b, Math.sin(a) * mr * 0.62), q = Math.min(1, fm * 1.2); if (i) segTo(A.vein[i], pb.clone().addScaledVector(o, 0.6), pc.clone().addScaledVector(o, 0.5), l2 * Math.max(0, q * 2 - 1), br * 0.15); else segTo(A.vein[i], pa.clone().add(o), pb.clone().add(o), l1 * Math.min(1, q * 2), br * 0.15); }      // (v73) a könyöknél megtörik, nem feszül át rajta
   }
   function rgGroup(p) {
     if (rgVis[p]) return rgVis[p];
@@ -1311,8 +1384,8 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     v.auraM = new THREE.MeshBasicMaterial({ color: 0x3dff7a, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     v.aura = [mk(G.cyl, v.auraM), mk(G.cyl, v.auraM)];
     if (p === 'head') {
-      v.skull = makeSkull(W); g.add(v.skull); v.neck = [0, 1, 2, 3].map(() => mk(G.cyl, W.boneM)); v.meat = mk(G.sph, W.fleshM); v.meat2 = mk(G.spindle, W.fleshM);
-      v.all = [v.skull, ...v.neck, v.meat, v.meat2, ...v.aura];
+      v.skull = makeSkull(W); g.add(v.skull); v.neck = [0, 1, 2, 3].map(() => mk(G.cyl, W.boneM));
+      v.all = [v.skull, ...v.neck, ...v.aura];
     } else { v.arm = makeArmRig(W, v.glowM); g.add(v.arm.g); v.all = [...v.arm.all, ...v.aura]; }
     g.traverse(o => o.layers.set(layer)); root.add(g); rgVis[p] = v; return v;
   }
@@ -1327,14 +1400,18 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     for (const p of ['armL', 'armR', 'head']) {
       const st = regrowA[p], v = rgVis[p];
       const rs = () => { const sp = stumps[p]; if (sp.userData.s0 != null) sp.scale.setScalar(sp.userData.s0); };
-      if (st == null || (missing & PART_BIT[p])) { if (st != null) { delete regrowA[p]; rs(); } if (v) v.g.visible = false; continue; }
+      const showHat = () => { if (p === 'head' && headHid) { for (const o of headHid) o.visible = true; headHid = null; } };
+      if (st == null || (missing & PART_BIT[p])) { if (st != null) { delete regrowA[p]; rs(); showHat(); } if (v) v.g.visible = false; continue; }
       const t = (now - st) / REGROW_MS;
-      if (t >= 1) { delete regrowA[p]; if (v) v.g.visible = false; stumps[p].visible = false; rs(); continue; }
+      if (t >= 1) { delete regrowA[p]; if (v) v.g.visible = false; stumps[p].visible = false; rs(); showHat(); continue; }
+      // (v73) a hús és a bőr a testrész igazi formáján kúszik végig
+      setGrow(p === 'head' ? 1 : p === 'armL' ? 2 : 3, ramp(t, 0.46, 0.76), ramp(t, 0.72, 0.99));
+      if (p === 'head' && !firstPerson) { if (!headHid && t < 0.9) { headHid = []; const own = new Set([mesh]); head.traverse(o => { if (o.isMesh && o.visible && !own.has(o)) headHid.push(o); }); } if (headHid) { for (const o of headHid) o.visible = false; if (t > 0.9) showHat(); } }
       const V = rgGroup(p); V.g.visible = true;
       root.updateMatrixWorld(true); V.g.matrix.copy(root.matrixWorld).invert(); V.g.matrixWorldNeedsUpdate = true;
       // a csont rángatva, szakaszosan nő (reccsenések), a hús lüktet, az erek zölden villognak
       const jerk = x => { x = Math.min(1, Math.max(0, x)); const st = Math.floor(x * 6) / 6, fr = x * 6 - Math.floor(x * 6); return st + Math.min(1, fr * 2.2) / 6; };
-      const fb = easeO(jerk(t / 0.4)), fm = easeO((t - 0.38) / 0.32), fs = easeB((t - 0.66) / 0.34), fh = easeO((t - 0.3) / 0.15);
+      const fb = easeO(jerk(t / 0.4)), fm = easeO((t - 0.3) / 0.28), fh = easeO((t - 0.3) / 0.15);
       const pulse = 0.5 + 0.5 * Math.sin(now * 0.025), twitch = 1 + 0.12 * Math.sin(now * 0.05) * Math.sin(now * 0.013);
       V.glowM.emissiveIntensity = 0.4 + 1.6 * pulse * (1 - Math.max(0, t - 0.7) * 3); V.auraM.opacity = 0.13 * Math.sin(Math.min(1, t / 0.9) * Math.PI) * (0.7 + 0.3 * pulse);
       const stp = stumps[p]; if (stp.userData.s0 == null) stp.userData.s0 = stp.scale.x;
@@ -1345,15 +1422,14 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
         if (firstPerson) { head.scale.setScalar(0.001); head.updateMatrixWorld(true); continue; }
         head.getWorldPosition(_ra); anchor.getWorldPosition(_rc); const hl = Math.max(0.1, _ra.distanceTo(_rc));
         _rb.subVectors(_rc, _ra).normalize();
-        if (t < 0.85) {
+        if (t < 0.78) {
           // nyakcsigolyák egymás után, aztán a koponya kinő (az állkapocs vacog)
           V.neck.forEach((m, i) => { const k = Math.min(1, Math.max(0, fb * 4 - i)); const n0 = _ra.clone().addScaledVector(_rb, hl * 0.12 * i); segTo(m, n0, n0.clone().addScaledVector(_rb, 1), hl * 0.08 * k, hl * 0.1 * k); });
           const sk = Math.max(0, (fb - 0.3) / 0.7);
           V.skull.visible = sk > 0.02; V.skull.position.copy(_ra).addScaledVector(_rb, hl * (0.4 + 0.45 * sk)); V.skull.quaternion.copy(root.quaternion); V.skull.scale.setScalar(Math.max(1e-4, hl * 0.5 * sk));
+          const ft = ramp(t, 0.44, 0.62), HB = template.grow.hd; if (ft > 0) { V.skull.position.lerp(_rc.copy(HB.c).applyQuaternion(root.quaternion).add(_ra), ft); V.skull.scale.lerp(_rc.setScalar(Math.min(HB.h.x, HB.h.y, HB.h.z) * 0.8), ft); }      // a koponya belesimul a fej valódi méretébe, mielőtt ráfut a hús
           V.skull.userData.jaw.rotation.x = 0.15 + 0.15 * Math.sin(now * 0.03);
         }
-        if (fm > 0.01 && t < 0.9) { V.meat.visible = true; V.meat.position.copy(_ra).addScaledVector(_rb, hl * 0.85); V.meat.quaternion.copy(root.quaternion); V.meat.scale.set(hl * 0.68 * fm * twitch, hl * 0.75 * fm, hl * 0.7 * fm); segTo(V.meat2, _ra, _rc, hl * 0.6 * fm, hl * 0.3 * fm); }
-        head.scale.setScalar(Math.max(1e-4, fs)); head.updateMatrixWorld(true);
         continue;
       }
       const arm = p === 'armL' ? left : right;
@@ -1362,8 +1438,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
       poseArmRig(V.arm, _ra.clone(), _rb.clone(), _rc.clone(), fb, fm, fh, twitch, _upW);
       const L = tot * fb, l1 = _ra.distanceTo(_rb);
       segTo(V.aura[0], _ra, _rb, Math.min(L, l1), mr * 1.25 * (0.9 + 0.2 * pulse)); segTo(V.aura[1], _rb, _rc, Math.max(0, L - l1), mr * 1.1 * (0.9 + 0.2 * pulse));
-      if (t > 0.88) for (const m of V.all) m.visible = false;
-      arm.up.scale.setScalar(Math.max(1e-4, fs)); arm.up.updateMatrixWorld(true);
+      if (t > 0.78) for (const m of V.all) m.visible = false;
     }
   }
   // ---- TELJES TEST visszanövés (szétrobbanás után): részletes csontváz marad (a pózt követi), rá nő a hús, végül a bőr ----
@@ -1387,7 +1462,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     for (let j = 0; j < 64; j += 4) { cg.fillStyle = 'rgba(0,0,0,0.08)'; cg.fillRect(0, j, 128, 1); }
     const mtx = new THREE.CanvasTexture(mc); mtx.wrapS = mtx.wrapT = THREE.RepeatWrapping; mtx.repeat.set(3, 1); mtx.colorSpace = THREE.SRGBColorSpace;
     S.musM = new THREE.MeshPhongMaterial({ map: mtx, color: 0xffffff, specular: 0xffb0b0, shininess: 130 });
-    S.fasM = new THREE.MeshPhongMaterial({ color: 0xf0d4cc, specular: 0xffffff, shininess: 140, transparent: true, opacity: 0, depthWrite: false });
+
     const eyeM = new THREE.MeshPhongMaterial({ color: 0xf4efe6, specular: 0xffffff, shininess: 160 });
     const irisM = new THREE.MeshPhongMaterial({ color: 0x1a3a12, emissive: 0x2aff6a, emissiveIntensity: 0.6 });
     const MU = [];
@@ -1412,29 +1487,28 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     for (const s of [-1, 1]) {
       fadd(G.sph, eyeM, { k: 'b', a: [s * 0.26, -0.05, -0.7], s: [0.15, 0.15, 0.15], d: 0.15 });
       fadd(G.sph, irisM, { k: 'b', a: [s * 0.26, -0.05, -0.84], s: [0.065, 0.065, 0.03], d: 0.25 });
-      fadd(G.sph, S.musM, { k: 'b', a: [s * 0.64, 0.1, -0.05], s: [0.12, 0.34, 0.38], d: 0.3 });
+      for (let j = 0; j < 4; j++) fadd(G.spindle, S.musM, { a: [s * 0.6, -0.16, -0.16 + j * 0.05], b: [s * (0.66 - j * 0.02), 0.42 - j * 0.03, -0.3 + j * 0.22], r: 0.085, d: 0.3 + j * 0.04 });      // halántékizom: legyező alakú szálak
       fadd(G.spindle, S.musM, { a: [s * 0.48, -0.28, -0.42], b: [s * 0.42, -0.8, -0.1], r: 0.11, d: 0.38 });
       fadd(G.spindle, S.musM, { a: [s * 0.46, -0.28, -0.52], b: [s * 0.18, -0.56, -0.72], r: 0.05, d: 0.48 });
     }
-    fadd(G.sph, S.musM, { k: 'b', a: [0, 0.32, -0.56], s: [0.5, 0.28, 0.2], d: 0.55 });
+    for (const s of [-1, 1]) for (let j = 0; j < 3; j++) fadd(G.spindle, S.musM, { a: [s * (0.08 + j * 0.13), 0.16 + j * 0.01, -0.8 + j * 0.05], b: [s * (0.1 + j * 0.15), 0.62 - j * 0.04, -0.6 + j * 0.06], r: 0.06, d: 0.5 + j * 0.04 });      // homlokizom szálai
     fadd(G.sph, W.tendonM, { k: 'b', a: [0, -0.3, -0.9], s: [0.07, 0.13, 0.09], d: 0.6 });
-    fadd(new THREE.TorusGeometry(0.2, 0.06, 6, 14).rotateX(Math.PI / 2), S.musM, { k: 'b', a: [0, -0.6, -0.6], s: [1, 0.8, 1], d: 0.68 });
-    fadd(G.sph, S.musM, { k: 'b', a: [0, 0.18, 0.06], s: [0.86, 0.92, 1.0], d: 0.78 });
     for (const u of FU) u.mesh.layers.set(layer), u.tip && u.tip.layers.set(layer);
     S.fu = FU;
-    S.fas = mk(G.sph, S.fasM);
+
     S.tv = [0, 1, 2, 3, 4, 5].map(() => mk(G.cyl, glowM));
     g.traverse(o => o.layers.set(layer)); root.add(g);
     return S;
   }
   function fullRegrow(dur = 5200) {
     if (!fullRG) fullRG = { S: null };
-    fullRG.t0 = performance.now(); fullRG.dur = dur; fullRG.reg = false;
+    growRes(); if (!fullRG.S) fullRG.S = buildSkel();
+    fullRG.t0 = performance.now(); fullRG.dur = dur * 1.25; for (const k in regrowA) delete regrowA[k];
     clearMarks(); setMissing(0);
     mesh.visible = false;
     // minden kiegészítő (kalap, arc, stb.) eltűnik, amíg csak a csontváz van
     if (fullRG.hid) for (const o of fullRG.hid) o.visible = true;
-    const skip = new Set(); if (fullRG.S) skip.add(fullRG.S.g); for (const k in rgVis) skip.add(rgVis[k].g);
+    const skip = new Set([growR.fl]); if (fullRG.S) skip.add(fullRG.S.g); for (const k in rgVis) skip.add(rgVis[k].g);
     fullRG.hid = []; root.traverse(o => { if (o === root || o === mesh || !o.visible) return; for (let p = o; p; p = p.parent) if (skip.has(p)) return; if (o.isMesh || o.isGroup) { fullRG.hid.push(o); } });
     fullRG.hid = fullRG.hid.filter(o => o.isMesh); for (const o of fullRG.hid) o.visible = false;
   }
@@ -1442,30 +1516,30 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
   function applyFullRegrow() {
     if (!fullRG || fullRG.t0 == null) return;
     const t = (performance.now() - fullRG.t0) / fullRG.dur;
-    if (!fullRG.S) fullRG.S = buildSkel();
     const S = fullRG.S;
-    if (t >= 0.72) {
-      if (!fullRG.reg) { fullRG.reg = true; mesh.visible = true; if (fullRG.hid) { for (const o of fullRG.hid) o.visible = true; fullRG.hid = null; } regrow(7); }
-      S.g.visible = t < 0.8; if (t >= 0.8) { fullRG.t0 = null; S.g.visible = false; return; }
-    }
-    S.g.visible = true;
+    if (fullRG.hid && t < 0.92) for (const o of fullRG.hid) o.visible = false; else if (fullRG.hid) { for (const o of fullRG.hid) o.visible = true; fullRG.hid = null; }
+    if (t >= 1) { fullRG.t0 = null; S.g.visible = false; mesh.visible = true; return; }
+    // (v73) csontváz -> izomszálak -> hús a test igazi formáján -> bőr; a törzs kezdi, a karok és a fej követik
+    [0, 0.06, 0.03, 0.03].forEach((o, i) => setGrow(i, ramp(t, 0.42 + o, 0.68 + o), ramp(t, 0.68 + o, 0.93 + o)));
+    mesh.visible = t >= 0.68; S.g.visible = t < 0.76; if (!S.g.visible) return;
     root.updateMatrixWorld(true); S.g.matrix.copy(root.matrixWorld).invert(); S.g.matrixWorldNeedsUpdate = true;
     const now = performance.now(), pulse = 0.5 + 0.5 * Math.sin(now * 0.02);
-    const fm = Math.min(1, Math.max(0, (t - 0.3) / 0.4)), twitch = 1 + 0.15 * Math.sin(now * 0.045) * fm;
+    const fm = ramp(t, 0.18, 0.54), twitch = 1 + 0.15 * Math.sin(now * 0.045) * fm;
     S.glowM.emissiveIntensity = (0.4 + 1.6 * pulse) * Math.min(1, t * 3);
     const q = root.quaternion, fw = _skA.set(0, 0, -1).applyQuaternion(q), up = _skB.set(0, 1, 0).applyQuaternion(q);
     const P = { pel: bottomPos(new THREE.Vector3()).setY(bottomPos(_sk1).y + 0.06), chest: rig.chest.getWorldPosition(new THREE.Vector3()), neck: head.getWorldPosition(new THREE.Vector3()),
       shL: left.up.getWorldPosition(new THREE.Vector3()), elL: left.lo.getWorldPosition(new THREE.Vector3()), haL: left.wr.getWorldPosition(new THREE.Vector3()),
       shR: right.up.getWorldPosition(new THREE.Vector3()), elR: right.lo.getWorldPosition(new THREE.Vector3()), haR: right.wr.getWorldPosition(new THREE.Vector3()) };
-    const T = Math.max(0.15, P.pel.distanceTo(P.neck)), bR = (bodySpheres()[1] || { r: 0.2 }).r, sR = bR * 2.1;
+    const fit0 = ramp(t, 0.36, 0.6); if (fit0 > 0) { const B = template.grow.tor, f = fit0 * fit0 * (3 - 2 * fit0), W = (v, y) => v.lerp(_sk2.set(B.c.x, B.c.y + B.h.y * y, B.c.z).applyQuaternion(q).add(root.position), f); W(P.pel, -0.62); W(P.neck, 0.72); }
+    const T = Math.max(0.15, P.pel.distanceTo(P.neck)), bR = (bodySpheres()[1] || { r: 0.2 }).r, fit = ramp(t, 0.36, 0.6) ** 2 * (3 - 2 * ramp(t, 0.36, 0.6)), TB = template.grow.tor, sR = bR * 2.1 * (1 - fit) + Math.min(TB.h.x * 0.62 / 0.36, TB.h.z * 0.8 / 0.34) * fit;      // (v73) ahogy ránő a hús, a csontváz összehúzódik a test valódi méretére (különben kilógna belőle)
     // gerinc: csigolyák a medencétől a nyakig (enyhe S görbe hátrafelé)
     S.vert.forEach((v, i) => {
       const k = i / (S.vert.length - 1); v.position.lerpVectors(P.pel, P.neck, k).addScaledVector(fw, -Math.sin(k * Math.PI) * 0.05 * T);
-      v.quaternion.copy(q); v.scale.setScalar(sR * (1.05 - k * 0.4)); v.visible = fm < 0.8;
+      v.quaternion.copy(q); v.scale.setScalar(sR * (1.05 - k * 0.4));
     });
     // bordakosár, medence (a törzs méretéhez igazítva)
-    S.ribs.position.lerpVectors(P.pel, P.neck, 0.9).addScaledVector(fw, 0.01); S.ribs.quaternion.copy(q); S.ribs.scale.set(sR, Math.max(T * 1.1, sR * 0.8), sR); S.ribs.visible = fm < 0.9;
-    S.pelvis.position.copy(P.pel); S.pelvis.quaternion.copy(q); S.pelvis.scale.setScalar(sR * 0.95); S.pelvis.visible = fm < 0.75;
+    S.ribs.position.lerpVectors(P.pel, P.neck, 0.9).addScaledVector(fw, 0.01); S.ribs.quaternion.copy(q); S.ribs.scale.set(sR, Math.max(T * 1.1, sR * 0.8), sR);
+    S.pelvis.position.copy(P.pel); S.pelvis.quaternion.copy(q); S.pelvis.scale.setScalar(sR * 0.95 * (1 - 0.55 * fit)); if (fit >= 1) S.pelvis.visible = false; S.pelvis.position.y += 0.05 * fit;
     // kulcscsontok + karok
     const nb = new THREE.Vector3().lerpVectors(P.pel, P.neck, 0.88).addScaledVector(fw, 0.08 * T);
     segTo(S.clav[0], nb, P.shL, nb.distanceTo(P.shL), sR * 0.03); segTo(S.clav[1], nb, P.shR, nb.distanceTo(P.shR), sR * 0.03);
@@ -1490,14 +1564,12 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     for (const u of S.mu) grow(u, LP(u.a, u.ao, u.sd), u.b ? LP(u.b, u.bo, u.sd) : null, sR, q);
     const _fa = new THREE.Vector3(), _fb = new THREE.Vector3();
     for (const u of S.fu) grow(u, _fa.set(...u.a), u.b ? _fb.set(...u.b) : null, 1, null);
-    // vékony fénylő hártya a végén (átmenet a bőrbe)
-    S.fasM.opacity = Math.min(1, Math.max(0, (fm - 0.82) / 0.18)) * 0.28;
-    S.fas.visible = S.fasM.opacity > 0.01; S.fas.position.lerpVectors(P.pel, P.neck, 0.5); S.fas.quaternion.copy(q); S.fas.scale.set(0.42 * sR, 0.52 * T, 0.36 * sR);
+
     S.tv.forEach((m, i) => { const s = i % 2 ? 1 : -1, a = P.pel.clone().addScaledVector(rt, s * (0.05 + 0.04 * (i >> 1)) * T).addScaledVector(fw, 0.1 * T), b = (i < 4 ? (s < 0 ? P.shL : P.shR) : P.neck); segTo(m, a, b, a.distanceTo(b) * Math.min(1, t * 2.2), T * 0.008); m.visible = m.visible && fm < 0.95; });
     // koponya (az állkapocs vacog)
     head.getWorldPosition(_sk1); anchor.getWorldPosition(_sk2);
     const hl = Math.max(0.1, _sk1.distanceTo(_sk2));
-    S.skull.visible = !firstPerson; S.skull.position.copy(_sk2); S.skull.quaternion.copy(q); S.skull.scale.setScalar(hl * 0.48);
+    S.skull.visible = !firstPerson; const HB = template.grow.hd; S.skull.position.copy(_sk2).lerp(_sk1.add(_skB.copy(HB.c).applyQuaternion(q)), fit); S.skull.quaternion.copy(q); S.skull.scale.setScalar(hl * 0.48 * (1 - fit) + Math.min(HB.h.x, HB.h.y, HB.h.z) * 0.8 * fit);
     S.skull.userData.jaw.rotation.x = 0.12 + 0.12 * Math.max(0, Math.sin(now * 0.025));
   }
   // ---- (v67) ÉLŐHALOTT: a test egy része hiányzik, ott a csontváz látszik (a titkos labor botjai) ----
@@ -1736,7 +1808,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
   const fingerProbes = { left: left.probeLocal, right: right.probeLocal };
   return {
     root, setColor, setUndead, get undead() { return und ? und.v : -1; }, update, fingerProbes, hatAnchor: root.getObjectByName('hatAnchor'), layer, bodySpheres, bottomPos, ragRest, ragPose, addMark, clearMarks, explode, dispose, model, monster: template.monster, drop: template.drop, hasHand, gunTip,
-    jawInfo: () => ({ name: jaw && jaw.name, sign: jawSign, axis: jawAxis.toArray(), amt: mouthAmt, kids: jaw ? kidsOf(jaw).map(b => b.name) : [] }), grabTest, detachPart, setMissing, regrow, fullRegrow, addBloodMark, addBruise, stumpInfo, randomMark, setMouth, headPos: out => head.getWorldPosition(out),
+    jawInfo: () => ({ name: jaw && jaw.name, sign: jawSign, axis: jawAxis.toArray(), amt: mouthAmt, kids: jaw ? kidsOf(jaw).map(b => b.name) : [] }), grabTest, detachPart, setMissing, regrow, fullRegrow, growPrep(compile) { const R = growRes(), m = mesh.material, on = R.fl.visible; mesh.material = R.skin; R.fl.visible = true; try { compile(root); } catch (e) {} mesh.material = m; R.fl.visible = on; }, addBloodMark, addBruise, stumpInfo, randomMark, setMouth, headPos: out => head.getWorldPosition(out),
     armAt: (s, k, p, d) => { const a = s === 'left' ? left : right; a.lo.getWorldPosition(_v1); a.wr.getWorldPosition(d); p.lerpVectors(_v1, d, k); d.sub(_v1).normalize(); },      // (v68) pont az alkaron (0 = könyök, 1 = csukló) + irány
     get missing() { return missing; }, get markCount() { return marks.length; },
   };

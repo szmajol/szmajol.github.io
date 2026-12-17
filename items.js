@@ -40,7 +40,12 @@ export const IT = {
   silencer:  { n: 'HANGTOMPÍTÓ', s: [110, 7], sl: 1, st: 1 },
   firework:  { n: 'TŰZIJÁTÉK', s: [60, 4], sl: 1 },
   patch:     { n: 'HÁT/CSUKLÓ TAPASZ', buy: 5000, s: [2000, 80], sl: 1 },
-  backpack:  { n: 'HÁTI TÁSKA', buy: 100, s: [40, 2], sl: 99 },
+  backpack:  { n: 'HÁTI TÁSKA', buy: 100, s: [40, 2], sl: 99, cap: 15 },      // cap: ennyi hely van benne
+  bigpack:   { n: 'NAGY HÁTI TÁSKA', buy: 1500, s: [600, 30], sl: 99, cap: 60 },      // (v73)
+  plastic:   { n: 'MŰANYAG', s: [8, 1], sl: 1, st: 1, q: 3 },      // (v73) q: zsákmányként egyszerre több darab (2 .. q+1)
+  sulfur:    { n: 'SULFUR', s: [12, 1], sl: 1, st: 1, q: 3 },
+  coal:      { n: 'SZÉN', s: [10, 1], sl: 1, st: 1, q: 3 },
+  powder:    { n: 'PUSKAPOR', s: [14, 1], sl: 1, st: 1 },
   ammosg:    { n: 'SHOTGUN TÖLTÉNY', buy: 500, s: [200, 8], sl: 1, gun: ['shotgun'] },
   ammorif:   { n: 'RIFLE TÖLTÉNY', buy: 300, s: [120, 5], sl: 1, gun: ['rifle'] },
   ammorev:   { n: 'PISZTOLY TÖLTÉNY', buy: 200, s: [80, 4], sl: 1, gun: ['revolver'] },
@@ -48,12 +53,18 @@ export const IT = {
   bag:       { n: 'CSERE ZSÁK', s: [0, 0], sl: 99 },
   glow:      { n: 'FÉNYLŐ RÚD', buy: 200, s: [80, 4], sl: 1, st: 1 },      // (v70) csak a gazdája látja, falon át is
 };
-export const SHOP = ['sword', 'patch', 'shotgun', 'dynamite', 'revolver', 'greenpill', 'ammosg', 'ammorif', 'ammorev', 'backpack', 'headlamp', 'branch', 'glow'];
+export const SHOP = Object.keys(IT).filter(k => IT[k].buy != null).sort((a, b) => IT[a].buy - IT[b].buy);      // (v73) ár szerint növekvő sorban
 export const RECIPES = [
   { out: 'shotgun', need: [['stock', 1], ['barrel', 1], ['wood', 1], ['spring', 1], ['iron', 3], ['rifmag', 1]] },
   { out: 'rifle', need: [['stock', 1], ['branch', 3], ['wood', 5], ['spring', 2], ['iron', 5], ['barrel', 1], ['rifmag', 1]] },
   { out: 'revolver', need: [['iron', 7], ['barrel', 1], ['revcyl', 1], ['wood', 1], ['spring', 1]] },
   { out: 'sword', need: [['iron', 56], ['branch', 2]] },
+  // (v73) n: ennyi lesz belőle, batch: egyszerre legfeljebb ennyi adagot készít el (csak a gombra indul)
+  { out: 'powder', n: 2, batch: 16, need: [['coal', 1], ['sulfur', 1]] },
+  { out: 'ammorev', need: [['iron', 9], ['powder', 3]] },
+  { out: 'ammosg', need: [['plastic', 9], ['powder', 5]] },
+  { out: 'ammorif', need: [['iron', 9], ['powder', 5]] },
+  { out: 'dynamite', need: [['plastic', 19], ['powder', 32]] },
 ];
 // fejlesztések: melyik alkatrész melyik fegyverre jó
 export const UPG = [
@@ -75,8 +86,8 @@ export function upgradeAt(gun, at, part, c) {
   return r === at ? null : r;
 }
 // zsákmány: [kulcs, súly]; 'c' = véletlen színes alkatrész
-const GROUND = [['iron', 30], ['wood', 18], ['spring', 14], ['branch', 12], ['barrel', 5], ['stock', 5], ['c', 6], ['rifmag', 4], ['revcyl', 3], ['greenpill', 4], ['ammorev', 3], ['ammosg', 1.5], ['ammorif', 2], ['dynamite', 1.5], ['firework', 3], ['scope', 1.5], ['headlamp', 1]];
-const CHEST = [['iron', 22], ['spring', 11], ['wood', 10], ['barrel', 9], ['stock', 9], ['rifmag', 8], ['revcyl', 7], ['c', 11], ['scope', 5], ['magext', 3], ['boost', 3], ['silencer', 4], ['firework', 6], ['greenpill', 8], ['dynamite', 4], ['ammosg', 3], ['ammorif', 4], ['ammorev', 5], ['revolver', 1.6], ['shotgun', 0.7], ['rifle', 0.8], ['backpack', 1]];
+const GROUND = [['plastic', 13], ['coal', 11], ['sulfur', 11], ['iron', 30], ['wood', 18], ['spring', 14], ['branch', 12], ['barrel', 5], ['stock', 5], ['c', 6], ['rifmag', 4], ['revcyl', 3], ['greenpill', 4], ['ammorev', 3], ['ammosg', 1.5], ['ammorif', 2], ['dynamite', 1.5], ['firework', 3], ['scope', 1.5], ['headlamp', 1]];
+const CHEST = [['plastic', 13], ['coal', 11], ['sulfur', 11], ['powder', 4], ['iron', 22], ['spring', 11], ['wood', 10], ['barrel', 9], ['stock', 9], ['rifmag', 8], ['revcyl', 7], ['c', 11], ['scope', 5], ['magext', 3], ['boost', 3], ['silencer', 4], ['firework', 6], ['greenpill', 8], ['dynamite', 4], ['ammosg', 3], ['ammorif', 4], ['ammorev', 5], ['revolver', 1.6], ['shotgun', 0.7], ['rifle', 0.8], ['backpack', 1]];
 export function rollLoot(chest) {
   const T = chest ? CHEST : GROUND; let s = 0; for (const e of T) s += e[1];
   let r = Math.random() * s, k = 'iron'; for (const e of T) { r -= e[1]; if (r <= 0) { k = e[0]; break; } }
@@ -244,6 +255,33 @@ export function buildPart(k, at = 0) {
     }
     case 'patch': cuff(add); break;
     case 'backpack': pack(add, g); break;
+    case 'bigpack': {       // (v73) a 60 helyes: szélesebb, mélyebb, barna, hálózsákkal és plusz zsebekkel
+      const q = new THREE.Group(), a2 = adder(q); pack(a2, q); const cv = mat('canvas'), cb = mat('canvasB', () => { const m = cv.clone(); m.color.setRGB(1.75, 0.95, 0.55); return m; });
+      a2(box(0.1, 0.1, 0.03), cv, 0, -0.255, -0.19); a2(box(0.106, 0.03, 0.034), cv, 0, -0.205, -0.191); a2(box(0.02, 0.016, 0.006), brass(), 0, -0.215, -0.21);
+      for (const s of [-1, 1]) { a2(box(0.03, 0.09, 0.075), cv, s * 0.152, -0.15, -0.05); a2(box(0.033, 0.02, 0.08), ph(0x4a2c18, 40, 0x332211), s * 0.1525, -0.105, -0.05); }
+      q.traverse(o => { if (o.material === cv) o.material = cb; }); q.scale.set(1.22, 1, 1.26); g.add(q);
+      const rl = mat('broll', () => new THREE.MeshLambertMaterial({ color: 0x35513a })); add(cyl(0.048, 0.048, 0.3, 18), rl, 0, -0.345, -0.235, 0, 0, H); for (const s of [-1, 1]) { add(cyl(0.05, 0.05, 0.016, 18), ph(0x4a2c18, 40, 0x332211), s * 0.085, -0.345, -0.235, 0, 0, H); add(cyl(0.02, 0.02, 0.003, 14), lam(0x223326), s * 0.1505, -0.345, -0.235, 0, 0, H); }
+      break;
+    }
+    // (v73) nyersanyagok
+    case 'plastic': {       // gyűrött, áttetsző-kék műanyag lap + kanna darab
+      const m = mat('plst', () => new THREE.MeshPhongMaterial({ color: 0x3d7fb8, shininess: 120, specular: 0xcfe8ff, side: THREE.DoubleSide, flatShading: true })), w = mat('plsw', () => new THREE.MeshPhongMaterial({ color: 0xd9dfe2, shininess: 110, specular: 0xffffff }));
+      const s = new THREE.PlaneGeometry(0.11, 0.13, 6, 7), p = s.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(i * 12.9) * 0.008 + Math.cos(p.getX(i) * 40) * 0.006); s.computeVertexNormals(); add(s, m, 0, 0, -0.04, -H);
+      add(box(0.05, 0.018, 0.07), w, -0.012, 0.016, -0.05, 0.1, 0.5); add(cyl(0.015, 0.015, 0.018, 16), ph(0xa83226, 90, 0xffb0a0), 0.03, 0.016, -0.015); add(cyl(0.0165, 0.0165, 0.004, 16), w, 0.03, 0.0075, -0.015); break;
+    }
+    case 'sulfur': {        // sárga kristályok
+      const m = mat('sulf', () => new THREE.MeshPhongMaterial({ color: 0xd9c21c, shininess: 70, specular: 0xffffaa, flatShading: true })), d = mat('sulfd', () => new THREE.MeshPhongMaterial({ color: 0xa88f14, shininess: 40, specular: 0x887722, flatShading: true }));
+      add(new THREE.DodecahedronGeometry(0.032, 0), d, 0, -0.004, -0.04, 0.4, 0.3); for (const [x, y, z, r, a, b] of [[-0.018, 0.016, -0.05, 0.016, 0.5, 0.2], [0.016, 0.018, -0.034, 0.019, -0.4, 0.5], [0.004, 0.024, -0.062, 0.013, 0.2, -0.6], [0.026, -0.002, -0.056, 0.015, -0.9, 0.1], [-0.026, -0.002, -0.028, 0.016, 1.0, 0.4], [0, 0.01, -0.012, 0.014, 0.1, 0.9]]) { const g2 = new THREE.OctahedronGeometry(r, 0); g2.scale(0.8, 1.45, 0.8); add(g2, m, x, y, z, b, 0.3, a); } break;
+    }
+    case 'coal': {          // fekete, fénylő, szögletes darabok
+      const m = mat('coal', () => new THREE.MeshPhongMaterial({ color: 0x17181b, shininess: 90, specular: 0x7c828c, flatShading: true }));
+      for (const [x, y, z, r, s] of [[0, 0, -0.04, 0.036, 1], [-0.03, -0.006, -0.018, 0.02, 2], [0.03, -0.007, -0.056, 0.022, 3], [0.016, 0.02, -0.03, 0.018, 4]]) { const g2 = new THREE.IcosahedronGeometry(r, 1), p = g2.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.82 + 0.3 * Math.abs(Math.sin(Math.round(p.getX(i) * 900) * 1.7 + Math.round(p.getY(i) * 900) * 2.3 + Math.round(p.getZ(i) * 900) * 3.1 + s)); p.setXYZ(i, p.getX(i) * k * 1.1, p.getY(i) * k * 0.85, p.getZ(i) * k); } g2.computeVertexNormals(); add(g2, m, x, y, z); } break;
+    }
+    case 'powder': {        // kis szürke vászonzsák, a száján kilátszik a fekete por
+      const m = mat('pwd', () => new THREE.MeshLambertMaterial({ map: D.canvasTex(64, 64, (x, w, h) => { x.fillStyle = '#8d8775'; x.fillRect(0, 0, w, h); for (let i = 0; i < w; i += 3) { x.fillStyle = `rgba(40,34,22,${0.12 + Math.random() * 0.2})`; x.fillRect(i, 0, 1, h); x.fillRect(0, i, w, 1); } }, [2, 2]), side: THREE.DoubleSide }));
+      add(new THREE.LatheGeometry([[0, -0.034], [0.026, -0.033], [0.036, -0.022], [0.037, -0.004], [0.03, 0.012], [0.024, 0.018], [0.029, 0.026]].map(([r, y]) => new THREE.Vector2(r, y)), 20), m, 0, 0, -0.04); add(new THREE.TorusGeometry(0.0255, 0.0026, 6, 20), lam(0x5a3d20), 0, 0.017, -0.04, H);
+      add(sph(0.024, 14, 8), mat('pwdk', () => new THREE.MeshPhongMaterial({ color: 0x15161a, shininess: 25, specular: 0x444444, flatShading: true })), 0, 0.006, -0.04); add(new THREE.PlaneGeometry(0.04, 0.022), tagTex('POR', '#1b1c20', '#ffb43d'), 0, -0.012, -0.0025); break;
+    }
     case 'bag': {
       const m = mat('sack', () => new THREE.MeshLambertMaterial({ map: D.canvasTex(128, 128, (x, w, h) => { x.fillStyle = '#7d6a48'; x.fillRect(0, 0, w, h); for (let i = 0; i < w; i += 4) { x.fillStyle = `rgba(50,38,20,${0.15 + Math.random() * 0.2})`; x.fillRect(i, 0, 1.5, h); x.fillRect(0, i, w, 1.5); } }, [3, 3]), side: THREE.DoubleSide }));
       const pts = [[0.0, -0.36], [0.09, -0.355], [0.13, -0.32], [0.145, -0.25], [0.135, -0.16], [0.095, -0.08], [0.05, -0.045], [0.042, -0.03], [0.06, 0.0], [0.07, 0.018]].map(([r, y]) => new THREE.Vector2(r, y));

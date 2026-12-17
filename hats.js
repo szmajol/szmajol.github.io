@@ -4,7 +4,7 @@
 //  +y = fel, -z = előre (az arc felé). A fejre rakáskor a valódi fejmérettel skálázzuk.
 // ============================================================
 import * as THREE from 'three';
-import { ACC_DATA } from './kiegeszitok.js?v=72';
+import { ACC_DATA } from './kiegeszitok.js?v=73';
 
 export const HAT_R = 0.11;
 // slot: 'hat' = kalap (fejre), 'face' = arc kiegészítő (maszk) – egyszerre 1 kalap + 1 arc kiegészítő lehet rajtad
@@ -44,6 +44,7 @@ function accModel(k) {
   return g;
 }
 export const SLOTS = ['hat', 'face'];
+HATS.sort((a, b) => a.price - b.price);      // (v73) a boltban olcsótól a drágáig
 export const HAT_BY_KEY = Object.fromEntries(HATS.map(h => [h.k, h]));
 
 // ---------- textúrák (egyszer készülnek) ----------

@@ -212,6 +212,18 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v73-BEN
+------------
+- HANGOK: új halál hang (más az emberé, más a szörnyé, és más a saját halálod), az ütés és a dinamit hangja a régire hasonlít.
+- SHOTGUN MÓD: a hús a karakter igazi formáján nő vissza (nem gömbökből): csontváz -> izomszálak -> hús -> bőr. A kéz és a fej is így nő vissza.
+- NAGY HÁTI TÁSKA: 1500 pénzérme, 60 hely.
+- TÁSKA FELÜLETE: amíg nyitva van, lézer van a kezedben. VR: ravasz = kiveszed, a másik kéz ravasza átveszi a lézert. PC: kattintás.
+- TÁBLA: a teli táska egyben, egy helyen fér el. Ha rámutatsz a lézerrel (PC-n a célkereszttel is), felugrik, mi van benne, és onnan bármit kivehetsz.
+- ÚJ ANYAGOK a földön és a ládákban: műanyag, sulfur, szén (2-4 darab egy kupacban).
+- ÚJ RECEPTEK: 1 szén + 1 sulfur = 2 puskapor (egyszerre legfeljebb 32 készül); 19 műanyag + 32 puskapor = dinamit;
+  9 vas + 5 puskapor = rifle töltény; 9 műanyag + 5 puskapor = shotgun töltény; 9 vas + 3 puskapor = pisztoly töltény.
+- BOLTOK: minden ár szerint növekvő sorrendben van (a kalapok is).
+- GYORSABB: kb. feleannyi rajzolás a lobbyban és a SAFE ZONE-ban, ugyanazzal a képpel.
 ÚJ A v72-BEN
 ------------
 - IP VÉDELEM: a játékosok gépei csak a szoba hostjával beszélnek, egymással nem (a hang is a hoston át megy). Idegen gép kérését a játék eldobja.

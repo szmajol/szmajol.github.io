@@ -41,6 +41,8 @@ class Mix {
     for (const [f0, d, e] of list) { const f = f0 * rr(1 - det, 1 + det), ph = rnd() * PI2, n = Math.min(this.x.length - i0, (d * 7 * SR) | 0); for (let i = 0; i < n; i++) this.x[i0 + i] += Math.sin(i / SR * f * PI2 + ph) * Math.exp(-i / SR / d) * Math.min(1, i / 22) * e * g; }
     return this;
   }
+  // tiszta, kitartott hang rövid kicsengéssel (csipogó)
+  tn(t, f, hold, g = 1, ring = 0.045) { const i0 = (t * SR) | 0, n = Math.min(this.x.length - i0, ((hold + ring * 6) * SR) | 0); for (let i = 0; i < n; i++) { const s = i / SR, e = s < 0.004 ? s / 0.004 : s < hold ? 1 : 0.3 * Math.exp(-(s - hold) / ring) + 0.7 * Math.exp(-(s - hold) / 0.004); this.x[i0 + i] += (Math.sin(s * f * PI2) + 0.05 * Math.sin(s * f * 2 * PI2)) * e * g; } return this; }
   // apró szemcsék véletlen időben (recsegés, szikra, szövet)
   gr(t, dur, rate, fn) { let s = 0; while ((s += -Math.log(1 - rnd()) / rate) < dur) fn(t + s, s / dur); return this; }
   flt(m, f, q) { this.x = svf(this.x, m, f, q); return this; }
@@ -82,8 +84,22 @@ export const RECIPES = {
   // szétszakadás: szövet + nedves reccsenés
   tear: [3, () => { const x = mix(1.0), d = rr(0.32, 0.46); x.gr(0, d, 230, (t, k) => x.nz(t, rr(0.002, 0.008), { m: 'bp', f: rr(1500, 6800), q: 1.6, g: rr(0.2, 1) * (0.4 + Math.sin(k * 3.1)) })); x.nz(0, 0.12, { m: 'bp', f: 2600, f1: 900, q: 0.8, g: 0.28, a: 0.05 }); x.gr(0.06, d, 22, t => x.nz(t, 0.02, { f: rr(350, 800), g: 0.5 })); x.th(d * 0.8, 150, 60, 0.03, 0.05, 0.5); x.nz(d * 0.8, 0.03, { f: 1200, g: 0.55 }); return x.sat(1.4).out(0.5); }],
   // test a falnak / földnek
-  hit: [5, () => { const x = mix(0.9); x.nz(0, 0.012, { f: 6000, f1: 1500, g: 0.8, a: 0.0004 }).nz(0.002, rr(0.05, 0.085), { f: rr(1500, 2600), f1: 260, g: 0.9 }).th(0, rr(120, 160), rr(40, 52), 0.04, rr(0.1, 0.16), 1.5); x.gr(0.01, 0.16, 70, t => x.nz(t, 0.006, { m: 'bp', f: rr(700, 2800), q: 2, g: rr(0.1, 0.5) })); x.nz(0.09, 0.07, { f: 500, g: 0.22, a: 0.02 }); return x.sat(2.4).out(0.95); }],
-  punch: [3, () => mix(0.35).nz(0, 0.008, { m: 'bp', f: rr(1700, 2500), q: 0.7, g: 1 }).nz(0.001, 0.03, { f: 1300, f1: 300, g: 0.7 }).th(0, 170, 62, 0.02, 0.055, 1.2).sat(1.8).out(0.85)],
+  //  (v73) vastag, húsos ütés: rövid felfutás, kitartott mély nyomás, közben ropogó közép
+  hit: [7, v => blow(v, 1)],
+  punch: [5, v => blow([0, 2, 4, 5, 6][v], 0.62)],
+  // (v73) halál: becsapódás, reccsenő csontok, nedves szakadás, kifutó utolsó lélegzet, mély lecsengés. 0-2 ember, 3-5 szörny
+  death: [6, v => {
+    const mon = v > 2, x = mix(mon ? 2.7 : 2.3), b = blow(v % 3 * 2, 1.15); for (let i = 0; i < b.length; i++) x.x[i] += b[i] * 0.95;
+    for (let i = 0, t = 0.035; i < 5; i++) { const g = 1 - i * 0.13; x.md(t, [[rr(820, 1250), 0.011, 0.8], [rr(1900, 2700), 0.008, 0.7], [rr(3600, 4800), 0.005, 0.4]], 0.5 * g, 0.05).nz(t, 0.0035, { m: 'bp', f: rr(2200, 3600), q: 0.8, g: 0.95 * g }); t += rr(0.025, 0.075); }      // csontok
+    x.gr(0.12, 0.5, 58, (t, k) => x.nz(t, rr(0.008, 0.024), { m: 'bp', f: rr(320, 1250), f1: rr(220, 600), sw: 0.012, q: 2.6, g: rr(0.15, 0.5) * (1 - k * 0.8) }));      // nedves, cuppogó hús
+    x.nz(0.1, 0.12, { a: 0.05, m: 'bp', f: 1500, f1: 420, sw: 0.14, q: 0.9, g: 0.3, am: s => 0.6 + 0.4 * Math.sin(s * 150) });
+    const br = growl(mon ? rr(38, 46) : rr(82, 98), mon ? [[270, 4, 1], [620, 5, 0.7], [1500, 6, 0.2]] : [[560, 4, 1], [980, 6, 0.55], [2300, 7, 0.16]], mon ? 1.7 : 1.15, mon ? 0.35 : 0.42), k0 = (0.17 * SR) | 0;
+    for (let i = 0; i < br.length && i + k0 < x.x.length; i++) { const u = i / br.length; x.x[i + k0] += br[i] * 0.62 * (1 - u) ** 1.2 * (0.75 + 0.25 * Math.sin(u * 46)); }      // utolsó, elakadó lélegzet
+    x.th(0.02, 78, mon ? 26 : 31, 0.16, mon ? 0.42 : 0.32, 0.9, 0.01).nz(0.42, 0.028, { f: 800, f1: 240, g: 0.5 }).th(0.42, 120, 50, 0.03, 0.07, 0.8).nz(0.56, 0.02, { f: 600, g: 0.22 }).th(0.56, 100, 55, 0.02, 0.04, 0.35);      // a test a földre zuhan
+    x.sat(1.35); x.ech([[0.061, 0.2, 1600], [0.13, 0.15, 1000], [0.24, 0.1, 650]]); return x.out(0.97);
+  }],
+  // a saját halálod a fejedben: tompa dörej, lassuló szívverés, elcsukló mély zúgás
+  deathMe: [1, () => { const x = mix(3.2); x.th(0, 70, 29, 0.25, 0.5, 1.2, 0.006).nz(0, 0.35, { f: 340, f1: 70, sw: 0.4, g: 0.5, a: 0.01 }); for (const [t, g] of [[0.55, 1], [1.18, 0.75], [2.0, 0.5]]) x.th(t, 74, 43, 0.03, 0.06, 0.95 * g, 0.006).th(t + 0.19, 62, 40, 0.03, 0.05, 0.6 * g, 0.006).nz(t, 0.02, { f: 220, g: 0.3 * g }); x.nz(0.1, 0.5, { a: 0.5, hold: 1.1, m: 'bp', f: 190, f1: 90, sw: 1.2, q: 2, g: 0.12 }); return x.sat(1.3).out(0.9); }],
   // karmolás: három suhanó, reszelős húzás
   claw: [4, () => { const x = mix(0.7); for (let i = 0; i < 3; i++) { const t = i * rr(0.03, 0.055); x.nz(t, 0.045, { a: 0.05, m: 'bp', f: rr(1300, 1900), f1: rr(4200, 6200), sw: 0.07, q: 1.3, g: 0.5, am: s => 0.6 + 0.4 * Math.sin(s * rr(340, 420)) }); } x.gr(0.06, 0.16, 150, t => x.nz(t, 0.004, { m: 'bp', f: rr(2200, 6000), q: 1.5, g: rr(0.2, 0.7) })); x.th(0.09, 130, 70, 0.02, 0.035, 0.35); return x.out(0.36); }],
   // szörny fegyvere: éles, száraz csattanás levegő fújással
@@ -106,9 +122,14 @@ export const RECIPES = {
   caseB: [4, () => { const x = mix(0.7); let t = 0, g = 1, s = rr(0.12, 0.16); for (let i = 0; i < 5; i++) { x.md(t, BRASS, 0.4 * g, 0.05).nz(t, 0.0015, { m: 'hp', f: 5000, g: 0.4 * g }); t += s; s *= 0.62; g *= 0.6; } return x.out(0.55); }],
   caseP: [3, () => { const x = mix(0.5); let t = 0, g = 1, s = 0.12; for (let i = 0; i < 4; i++) { x.md(t, [[1350, 0.012, 0.7], [2900, 0.01, 0.6], [4700, 0.012, 0.35]], 0.5 * g, 0.08).nz(t, 0.002, { m: 'bp', f: 2600, g: 0.4 * g }); t += s; s *= 0.6; g *= 0.55; } return x.out(0.45); }],
   // dinamit: kézbe vétel (papír, kanóc), égő kanóc (sistergés + mp-enként kattanás), robbanás
-  dynTake: [2, () => { const x = mix(0.4); x.gr(0, 0.2, 160, t => x.nz(t, 0.003, { m: 'bp', f: rr(1800, 5500), q: 1.2, g: rr(0.1, 0.6) })); x.th(0.02, 190, 120, 0.02, 0.03, 0.8).nz(0.02, 0.02, { f: 900, g: 0.5 }); return x.out(0.5); }],
-  fuse: [1, () => { const x = mix(4.6); x.nz(0, 0.1, { a: 0.05, hold: 4.4, m: 'bp', f: 5600, q: 0.6, g: 0.1, am: s => 0.65 + 0.35 * Math.sin(s * 23) * Math.sin(s * 7.7 + 1) }); x.gr(0, 4.5, 60, t => x.nz(t, rr(0.001, 0.004), { m: 'hp', f: 3500, g: rr(0.1, 0.55) })); for (let i = 0; i < 4; i++) x.md(i, [[1150, 0.03, 0.8], [2780, 0.018, 0.5]], 0.5, 0.005).nz(i, 0.002, { m: 'bp', f: 3000, g: 0.5 }); return x.out(0.42); }],
-  dynBig: [2, () => { const x = mix(3.4); x.nz(0, 0.01, { m: 'hp', f: 1800, g: 1.4, a: 0.0003 }).nz(0.001, 0.16, { f: 3600, f1: 260, sw: 0.12, g: 1.2 }).th(0, 95, 27, 0.08, 0.4, 2.4, 0.003).th(0.03, 60, 33, 0.1, 0.3, 1.0); x.nz(0.05, 0.75, { f: 700, f1: 90, sw: 0.6, g: 0.4, a: 0.05 }); x.sat(3.2); x.gr(0.3, 1.9, 34, (t, k) => x.nz(t, rr(0.004, 0.02), { m: 'bp', f: rr(500, 3200), q: 1.4, g: rr(0.04, 0.2) * (1 - k) })); x.ech([[0.12, 0.28, 1200], [0.27, 0.2, 800], [0.5, 0.13, 500]]); return x.out(0.98); }],
+  //  (v73) a régi hang jellege: recsegő, zörgős kézbe vétel; másodpercenként két rövid csipogás; hosszan, hullámozva dübörgő robbanás
+  dynTake: [2, () => { const x = mix(1.15); for (const [t, g] of [[0, 1], [0.17, 0.85], [0.24, 1], [0.32, 0.85], [0.5, 0.95], [0.58, 0.6], [0.64, 0.65]]) { const s = t + rr(0, 0.02); x.nz(s, 0.045, { f: 7500, f1: 2600, sw: 0.05, g: 0.4 * g, a: 0.003, am: u => 0.5 + 0.5 * Math.abs(Math.sin(u * rr(300, 340))) }).nz(s, 0.02, { f: 130, g: 0.8 * g }); } x.gr(0, 0.85, 210, (t, k) => x.nz(t, rr(0.002, 0.007), { m: 'bp', f: rr(1100, 6800), q: 1, g: rr(0.15, 0.8) * (1 - k * 0.6) })); return x.sat(1.5).out(0.55); }],
+  fuse: [1, () => { const x = mix(4.4); for (let i = 0; i < 4; i++) x.tn(i + 0.16, 4600, 0.051, 1).tn(i + 0.31, 4600, 0.05, 1); x.nz(0, 0.1, { a: 0.1, hold: 4, m: 'bp', f: 5600, q: 0.6, g: 0.02 }); x.gr(0, 4.2, 26, t => x.nz(t, rr(0.001, 0.003), { m: 'hp', f: 3800, g: rr(0.02, 0.09) })); return x.out(0.2); }],
+  dynBig: [3, () => {
+    const x = mix(5.2), w1 = rr(8, 11), w2 = rr(17, 23), wob = s => 0.72 + 0.28 * Math.sin(s * w1 + 1) * Math.sin(s * w2); x.nz(0, 0.012, { f: 9000, f1: 2500, g: 1.1, a: 0.001 }).nz(0.002, 0.13, { f: 2600, f1: 900, sw: 0.1, g: 1.3 }).th(0, 110, 36, 0.06, 0.3, 1.6, 0.004);
+    x.nz(0.01, 1.15, { a: 0.02, f: 720, f1: 210, sw: 1.1, q: 0.7, g: 0.62, am: wob }).nz(0.01, 0.6, { a: 0.02, m: 'bp', f: 900, f1: 420, sw: 0.7, q: 0.5, g: 0.34, am: s => wob(s * 1.3 + 2) }).nz(0.02, 1.5, { a: 0.1, f: 85, f1: 48, sw: 1.5, g: 0.42 }); x.sat(1.9);
+    x.gr(0.05, 2.2, 46, (t, k) => x.nz(t, rr(0.006, 0.03), { m: 'bp', f: rr(350, 2600), q: 1.2, g: rr(0.04, 0.2) * (1 - k) })); x.ech([[0.19, 0.3, 1300], [0.41, 0.22, 800], [0.78, 0.14, 450]]); return x.out(0.98);
+  }],
 
   // ---- barkácsolás: kalapács az üllőn, csiszoló, hegesztés, racsni (3 mp) ----
   craft: [2, () => {
@@ -155,6 +176,17 @@ export const RECIPES = {
   iRumble: [3, () => mix(1.4).th(0, 88, 58, 0.15, 0.28, 0.9, 0.01).nz(0, 0.26, { a: 0.012, f: 420, f1: 120, sw: 0.2, g: 0.6, am: s => 0.7 + 0.3 * Math.sin(s * 88) }).out(0.85)],   // alap: 90
   iScrape: [3, () => mix(0.35).nz(0, 0.06, { a: 0.008, m: 'bp', f: 900, q: 1.5, g: 0.6, am: s => 0.55 + 0.45 * Math.sin(s * 520) }).md(0.004, [[640, 0.03, 0.4], [1370, 0.02, 0.3]], 0.35, 0.05).out(0.6)],    // alap: 600
 };
+// (v73) ütés: [felfutás, kitartás, lecsengés, mély Hz, mély erő, dörzs (250-1k) erő, ropogás (1-4k) erő, ropogás Hz, második lökés ideje]
+const BLOWS = [[0.045, 0.1, 0.045, 46, 1.2, 0.8, 0.8, 1500, 0.08], [0.04, 0.07, 0.055, 47, 1.0, 0.6, 1.4, 2900, 0.06], [0.035, 0.15, 0.12, 58, 1.0, 1.1, 1.2, 1700, 0.07], [0.06, 0.16, 0.1, 70, 0.95, 1.1, 1.25, 2100, 0.08], [0.012, 0.13, 0.05, 49, 1.1, 0.7, 1.5, 2600, 0.06], [0.03, 0.05, 0.026, 88, 1.0, 0.6, 1.1, 2300, 0.04], [0.02, 0.13, 0.045, 62, 0.55, 0.4, 2.4, 2000, 0.07]];
+function blow(v, L) {
+  const [a, h, d, f, lo, mid, cr, cf, t2] = BLOWS[v % BLOWS.length], H = h * L, x = mix((a + h + d * 5) * Math.max(0.8, L) + 0.12), e = s => s < a ? (s / a) ** 1.6 : 1, w = rr(0.95, 1.06);
+  x.nz(0, d * 1.1, { a, hold: H, f: 115, f1: 62, sw: 0.1, g: lo * 0.75, q: 1.1 });                                                              // mély nyomás (zajból: nem tiszta szinusz)
+  x.th(a * 0.4, f * 2.6 * w, f * w, 0.028, d + H * 0.75, lo, a * 0.7); x.th(a + t2 * L, f * 1.7 * w, f * 0.86 * w, 0.03, d + H * 0.2, lo * 0.4, 0.01);      // két lökés: test + utána a súlya
+  x.nz(0, d, { a: a * 0.8, hold: H * 0.7, m: 'bp', f: 900, f1: 260, sw: 0.07, q: 0.5, g: mid, am: s => 0.6 + 0.4 * Math.sin(s * 210 + v) });
+  x.nz(a * 0.5, d * 0.8, { a: 0.006, hold: H * 0.55, m: 'bp', f: cf * 1.15, f1: cf * 0.8, sw: 0.12, q: 0.6, g: cr * 0.5, am: s => 0.45 + 0.55 * Math.abs(Math.sin(s * 97 + v * 1.7)) });
+  x.gr(a * 0.5, a + H + d, 120, (t, k) => x.nz(t, rr(0.002, 0.007), { m: 'bp', f: cf * rr(0.55, 1.7), q: 1.3, g: cr * rr(0.15, 0.75) * e(t) * (1 - k) ** 0.8 }));      // ropogás
+  x.nz(a * 0.8, 0.005, { f: 7000, f1: 2500, g: cr * 0.7, a: 0.0006 }); return x.sat(2.1).out(0.96);
+}
 // nyikorgás: a pánt megtapad és megcsúszik (apró lökések), ezek rezgetik a fát / fémet
 function creak(x, t0, dur, r0, r1, g) { let t = 0; const M = [[690, 0.012, 0.8], [1240, 0.011, 1], [2280, 0.007, 0.5], [3400, 0.004, 0.25]], k = rr(0.85, 1.2); while (t < dur) { const u = t / dur, e = Math.sin(Math.min(1, u * 1.15) * Math.PI) ** 0.6 || 0, b = 0.9 + u * 0.35; x.md(t0 + t, M.map(([f, d, a]) => [f * k * b, d, a]), 0.3 * g * e * rr(0.5, 1), 0.01); t += 1 / ((r0 + (r1 - r0) * u) * rr(0.75, 1.3)); } }
 // hangszalag lökések + lélegzet, formáns szűrőkön át
