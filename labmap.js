@@ -8,11 +8,11 @@
 //  Lépcsők: előtér, csarnok (2), raktár. Nyitható ajtók mindenhol.
 // ============================================================
 import * as THREE from 'three';
-import * as TX from './textures.js?v=73';
-import { getMat } from './editor_parts.js?v=73';
-import { bloodWriting } from './gamemap.js?v=73';
-import { createKit, ctex, speckle, blot, blotW } from './mapkit.js?v=73';
-import { buildBigLab, BIG } from './biglab.js?v=73';
+import * as TX from './textures.js?v=74';
+import { getMat } from './editor_parts.js?v=74';
+import { bloodWriting } from './gamemap.js?v=74';
+import { createKit, ctex, speckle, blot, blotW } from './mapkit.js?v=74';
+import { buildBigLab, BIG } from './biglab.js?v=74';
 export { BIG };
 
 const rng = TX.rng;
@@ -232,7 +232,7 @@ function boxesTex() {   // archívum polc eleje: kartondobozok
 let _labMats = null;     // a két labor ugyanazokat a textúrákat használja
 // big: (v67) a SAND BOX titkos, óriás, sötét laborja (biglab.js) ugyanezekből az elemekből
 export function buildLabMap({ origin = new THREE.Vector3(), big = false } = {}) {
-  const K = big ? createKit({ origin, X: BIG.X, Y: 7.6, Z: BIG.Z, amb: [0.02, 0.022, 0.025], seed: 7067, rngf: rng, lampScale: 0.5 })
+  const K = big ? createKit({ origin, X: BIG.X, Y: 7.6, Z: BIG.Z, amb: [0.02, 0.022, 0.025], seed: 7067, rngf: rng, lampScale: 0.5, breakable: true })
     : createKit({ origin, X: 64, Y: 7.6, Z: 56, amb: [0.06, 0.065, 0.07], seed: 7001, rngf: rng, lampScale: 0.8 });
   const { L, BM, AT, box, col, mesh, cyl, lathe, item, frame, decal, wallPlane, wallSheet, wall, door, slab, stair, rail, stairRail, lamp, glow, addSpawn, addSeek, R } = K;
   const G = 0, U = 3.6, TOP = 7.4, X = 64, Z = 56;

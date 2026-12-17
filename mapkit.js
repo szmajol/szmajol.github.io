@@ -8,7 +8,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { boxUV, MAP_BY_ID, decalMaterial, DECAL_BY_ID } from './editor_parts.js?v=73';
+import { boxUV, MAP_BY_ID, decalMaterial, DECAL_BY_ID } from './editor_parts.js?v=74';
 
 // ---------------- villanás (torkolattűz, robbanás) ----------------
 // 2 villanás egyszerre (pl. két lövés / lövés + robbanás)
@@ -102,10 +102,10 @@ export function blotW(g, w, h, x, y, rad, col, a) { for (const ox of [-w, 0, w])
 //  A KÉSZLET
 //  origin: a pálya (0,0,0) sarka a világban; X,Y,Z: a pálya mérete (m) a fény-takarás rácshoz
 // ============================================================
-export function createKit({ origin, X, Y, Z, amb = [0.1, 0.105, 0.11], seed = 1, rngf, lampScale = 1 }) {
+export function createKit({ origin, X, Y, Z, amb = [0.1, 0.105, 0.11], seed = 1, rngf, lampScale = 1, breakable = false }) {
   const O = origin.clone();
   const group = new THREE.Group(); group.position.copy(O);
-  const colliders = [], buckets = new Map(), lamps = [], spawns = [], seekSpawns = [], recs = [], doors = [], dynMeshes = [];
+  const colliders = [], buckets = new Map(), lamps = [], spawns = [], seekSpawns = [], recs = [], doors = [], dynMeshes = [], openings = [];      // (v74) openings: ajtó- és ablaknyílások (deszkázható, az üveg betörhető)
   const R = rngf(seed);
 
   const L = (o, tile) => { const m = new THREE.MeshLambertMaterial(o); if (tile) m.userData.tile = tile; return m; };
@@ -219,9 +219,14 @@ export function createKit({ origin, X, Y, Z, amb = [0.1, 0.105, 0.11], seed = 1,
     for (const h of hs) {
       const p = h.c - h.w / 2, q = h.c + h.w / 2;
       S(cur, y0, p, y1);
+      let op = null;
+      if (breakable && h.w <= 3.6) {
+        op = openings.find(e => e.ax === ax && e.k === k && e.c === h.c && e.y === y0 + h.y); if (!op) openings.push(op = { ax, k, c: h.c, w: h.w, h: h.h, y: y0 + h.y, ht: 0, win: h.y > 0, glass: null });
+        op.ht = Math.max(op.ht, Math.abs(off) + t / 2 + (trim && h.trim !== false ? 0.04 : 0)); if (h.glass) op.glass = h.glass;
+      }
       if (h.y > 0) S(p, y0, q, y0 + h.y);
       S(p, y0 + h.y + h.h, q, y1);
-      if (h.glass) S(p, y0 + h.y, q, y0 + h.y + h.h, h.glass, true);
+      if (h.glass && !op) S(p, y0 + h.y, q, y0 + h.y + h.h, h.glass, true);
       if (trim && h.trim !== false) doorFrame(ax, k + off, h.c, y0 + h.y, h, t, tm);
       cur = q;
     }
@@ -428,6 +433,15 @@ export function createKit({ origin, X, Y, Z, amb = [0.1, 0.105, 0.11], seed = 1,
     }
     host = group; chunkBox = null;
     for (const c of chunks) c.box.translate(O);
+    // (v74) betörhető üvegek: külön hálók, külön ütközők
+    const gMat = new Map();
+    for (const o of openings) {
+      o.p = new THREE.Vector3(o.ax === 'x' ? o.c : o.k, o.y + o.h / 2, o.ax === 'x' ? o.k : o.c).add(O); if (!o.glass) continue;
+      const d = 0.04, g = new THREE.BoxGeometry(o.ax === 'x' ? o.w : d, o.h, o.ax === 'x' ? d : o.w); g.translate(o.p.x - O.x, o.p.y - O.y, o.p.z - O.z); bake(g);
+      let m = gMat.get(o.glass); if (!m) gMat.set(o.glass, m = patchFlash(new THREE.MeshBasicMaterial({ color: o.glass.color.clone(), transparent: true, opacity: Math.max(0.2, o.glass.opacity), depthWrite: false, vertexColors: true, side: THREE.DoubleSide })));
+      o.mesh = new THREE.Mesh(g, m); o.mesh.matrixAutoUpdate = false; group.add(o.mesh);
+      o.col = o.ax === 'x' ? col(o.c - o.w / 2, o.y, o.k - 0.06, o.c + o.w / 2, o.y + o.h, o.k + 0.06) : col(o.k - 0.06, o.y, o.c - o.w / 2, o.k + 0.06, o.y + o.h, o.c + o.w / 2);
+    }
     // ---- ajtók (külön hálók, forognak) ----
     const yawOf = (dx, dz) => Math.atan2(-dz, dx);
     const dObjs = doors.map((d, i) => {
@@ -476,7 +490,7 @@ export function createKit({ origin, X, Y, Z, amb = [0.1, 0.105, 0.11], seed = 1,
       if (extraUpdate) extraUpdate(dt, ft);
     }
     return {
-      name, group, chunks, colliders, spawns: okSpawns.length ? okSpawns : spawns, seekSpawns, bounds, update, fog, doors: dObjs,
+      name, group, chunks, openings, colliders, spawns: okSpawns.length ? okSpawns : spawns, seekSpawns, bounds, update, fog, doors: dObjs,
       stats: { tris: triCount | 0, colliders: colliders.length, meshes: group.children.length, spawns: okSpawns.length, allSpawns: spawns.length, lamps: lamps.length, coplanarFixed: fixed, doors: dObjs.length },
     };
   }

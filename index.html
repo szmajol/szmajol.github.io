@@ -40,6 +40,9 @@
     padding: 10px 26px; cursor: pointer;
   }
   #micMsg { font-size: 14px; color: #c8ffc0; min-height: 18px; }
+  #startLang { display: flex; gap: 10px; }
+  #startLang button { font: bold 16px monospace; color: #c8ffc0; background: #12251a; border: 2px solid #3d6b4a; border-radius: 10px; padding: 9px 22px; cursor: pointer; }
+  #startLang button.on { color: #0b120d; background: #3dff7a; border-color: #3dff7a; }
   #startDiag { font-size: 13px; color: #7fbf86; opacity: .85; }
 </style>
 <script type="importmap">
@@ -55,6 +58,7 @@
 <body>
 <div id="start">
   <h1>LAB LOBBY VR</h1>
+  <div id="startLang"><button data-lang="hu">MAGYAR</button><button data-lang="en">ENGLISH</button></div>
   <div id="startMsg">Betöltés...</div>
   <button id="startMic">MIKROFON ENGEDÉLYEZÉSE</button>
   <button id="startVR">VR INDÍTÁSA</button>
@@ -85,15 +89,17 @@ ALT a gépnél = gépelés a monitoron (SETTINGS: NYILAK = hangerő)   ESC = ki
 RAKTÁR ÉS SAFE ZONE: X = gépbe / présbe / asztalra / ládába teszed, ami a kezedben van   BAL KLIKK vagy X = választás a táblán
 N = háti táska (lézerrel)   T = betárazás lőszer dobozból   Y = tapasz, táska fel / le, fegyver magadra, tárgy a hátadon lévő táskába
 FÉNYLŐ RÚD: G = eldobod (falon át is látod, más nem látja)   BAL KLIKK = színváltás
+KALAPÁCS + FA DARAB: a kék deszka mutatja, hova kerül, BAL KLIKK = odaütöd   BALTA = kiszeded
 K = súgó elrejtése</div>
 <script>
   // (v53) mindig a legfrissebb verzió: ha a böngésző egy régi index.html-t mutat, a version.json alapján újratölt
-  window.LAB_BUILD = 73;
+  window.LAB_BUILD = 74;
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => {
     const v = j && +j.v;
     if (v > window.LAB_BUILD && sessionStorage.getItem('lab_reload') !== String(v)) { sessionStorage.setItem('lab_reload', String(v)); location.replace(location.pathname + '?v=' + v); }
   }).catch(() => {});
 </script>
-<script type="module" src="main.js?v=73"></script>
+<script src="lang.js?v=74"></script>
+<script type="module" src="main.js?v=74"></script>
 </body>
 </html>

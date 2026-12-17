@@ -212,6 +212,20 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v74-BEN
+------------
+- KALAPÁCS (16 vas + 1 bot) és BALTA (4 vas + 2 bot) a barkácsasztalon.
+- DESZKÁZÁS a titkos laborban: ha van fa darab a táskádban és kalapács a kezedben, kék hologram mutatja, hova kerül a deszka. Egy ütés = odaszögezed (1 fa darab).
+  Az ajtókat és az ablakokat be tudod deszkázni, a lények nem jönnek át rajta. Falra nézve rámpát raksz le. Baltával egy ütés = kiszeded, és visszakapod a fát. Más fegyverrel 6 ütés, a dinamit szétrobbantja.
+- BETÖRHETŐ ABLAKOK a titkos laborban: ütés, golyó vagy dinamit betöri az üveget.
+- PC KEY BOARD (ez az alap): W A S D = mozgás, SPACE = ugrás, SHIFT = gyorsabb, E vagy CTRL = felvétel (nyitott ládából is), Q = láda, E / X / JOBB KLIKK = gomb és barkácsasztal,
+  B = táska, BAL KLIKK = lövés / használat / jobb ujj, C = bal ujj, F = fegyver a karodra / hátadra (rulettben magad felé fordítod), G = eldobás, R = újratöltés a táskából. A puskák PC-n maguktól felhúznak.
+  Séta közben a karakter lépked: üres kézzel két kézzel, tárggyal a kezében egy kézzel.
+- BEÁLLÍTÁSOK (SETTINGS): hangerő, PC KEY BOARD / VR KEY BOARD (a régi irányítás), OPEN VOICE / PUSH TO TALK, és bármilyen gomb lehet a beszéd gombja (VR-ban is). Számokkal vagy egérrel.
+- ALT a gépnél / barkácsasztalnál: be, még egyszer ALT: ki. Bent egérrel kattintgathatsz.
+- A gép billentyűzete egy nyomásra egyszer ír.
+- NYELV: a kezdőképernyőn MAGYAR / ENGLISH. Angolul minden felirat angol (a szerkesztő is).
+- JAVÍTVA: ha előbb fejlámpát, utána táskát vettél fel, leállhatott a játék.
 ÚJ A v73-BEN
 ------------
 - HANGOK: új halál hang (más az emberé, más a szörnyé, és más a saját halálod), az ütés és a dinamit hangja a régire hasonlít.

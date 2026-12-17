@@ -5,7 +5,7 @@
 //  - vér, kosz, penész foltok
 // ============================================================
 import * as THREE from 'three';
-import { rng, wallTexture, floorTexture, ceilingTexture, warningSign } from './textures.js?v=73';
+import { rng, wallTexture, floorTexture, ceilingTexture, warningSign } from './textures.js?v=74';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const B36 = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -231,7 +231,7 @@ export function bloodWriting(text, seed) {
     const mk = document.createElement('canvas'); mk.width = w; mk.height = h; const m = mk.getContext('2d');
     m.font = 'bold 230px Impact, "Arial Black", sans-serif'; m.textAlign = 'center'; m.textBaseline = 'middle'; m.fillStyle = '#fff';
     // betűnként kicsit elforgatva / elcsúsztatva (kézzel írt hatás)
-    const chars = [...text], widths = chars.map(c => m.measureText(c).width), tw = widths.reduce((a, b) => a + b, 0) * 1.06;
+    const chars = [...(window.tr ? window.tr(text) : text)], widths = chars.map(c => m.measureText(c).width), tw = widths.reduce((a, b) => a + b, 0) * 1.06;
     let x = w / 2 - tw / 2;
     for (let i = 0; i < chars.length; i++) {
       m.save(); m.translate(x + widths[i] / 2, h * 0.36 + (r() - 0.5) * 22); m.rotate((r() - 0.5) * 0.16); m.scale(0.92 + r() * 0.16, 0.9 + r() * 0.2);
