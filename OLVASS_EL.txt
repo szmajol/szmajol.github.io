@@ -212,6 +212,14 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v77-BEN
+------------
+- VR: az óra egy helyen marad a jobb csuklódon, a számlap felfelé néz; a kezed forgatásával nézed meg.
+- PC: nincs óra a kezeden, a titkos laborban a jobb alsó sarokban látod a pénzed, az életed és az elvérzést.
+- Lézer pointer párna a barkácsasztalok mellett is (a táblára mutatsz vele, mint a raktárnál).
+- Minden barkácsasztal mellett 2-3 csákánnyal szétverhető vas bútor / roncs.
+- A baltával ütött deszka és a csákánnyal ütött vas tárgy nem lök el (azt éppen szétvered). Minden más ugyanúgy ellökhet.
+
 ÚJ A v76-BAN
 ------------
 - Egyszeri nullázás: mindenki 500 érmével és üres táblával (raktár) kezd.

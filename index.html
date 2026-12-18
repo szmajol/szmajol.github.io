@@ -91,17 +91,17 @@ N = háti táska (lézerrel)   T = betárazás lőszer dobozból   Y = tapasz, t
 FÉNYLŐ RÚD: G = eldobod (falon át is látod, más nem látja)   BAL KLIKK = színváltás
 KALAPÁCS + FA DARAB: a kék deszka mutatja, hova kerül, BAL KLIKK = odaütöd   BALTA = kiszeded
 CSÁKÁNY (3 vas + 2 bot): a kék körvonalas vas roncsokat ütöd szét vele = vas darabok
-Z = mindent leveszel magadról   O (tartsd) = ránézel az órádra (titkos labor)
+Z = mindent leveszel magadról   VR: az órád a jobb csuklódon van (titkos labor)
 K = súgó elrejtése</div>
 <script>
   // (v53) mindig a legfrissebb verzió: ha a böngésző egy régi index.html-t mutat, a version.json alapján újratölt
-  window.LAB_BUILD = 76;
+  window.LAB_BUILD = 77;
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(j => {
     const v = j && +j.v;
     if (v > window.LAB_BUILD && sessionStorage.getItem('lab_reload') !== String(v)) { sessionStorage.setItem('lab_reload', String(v)); location.replace(location.pathname + '?v=' + v); }
   }).catch(() => {});
 </script>
-<script src="lang.js?v=76"></script>
-<script type="module" src="main.js?v=76"></script>
+<script src="lang.js?v=77"></script>
+<script type="module" src="main.js?v=77"></script>
 </body>
 </html>

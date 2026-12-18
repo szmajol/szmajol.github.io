@@ -1028,7 +1028,7 @@ N = backpack (with laser)   T = load from an ammo box   Y = patch, pack on / off
 GLOW STICK: G = drop it (you see it through walls, others don't)   LEFT CLICK = change color
 HAMMER + WOOD PIECE: the blue board shows where it goes, LEFT CLICK = nail it   AXE = remove it
 PICKAXE (3 iron + 2 sticks): smash the blue-outlined iron scrap with it = iron pieces
-Z = take off everything you wear   O (hold) = look at your watch (secret lab)
+Z = take off everything you wear   VR: your watch is on your right wrist (secret lab)
 K = hide help`;
   const last = new WeakMap(), skip = /^(SCRIPT|STYLE|TEXTAREA)$/;
   const node = n => { if (n.nodeType === 3) { const p = n.parentNode; if (!p || skip.test(p.nodeName) || last.get(n) === n.data) return; const r = window.tr(n.data); last.set(n, r); if (r !== n.data) n.data = r; } else if (n.nodeType === 1 && !skip.test(n.nodeName)) { attrs(n); for (const c of [...n.childNodes]) node(c); } };
@@ -1049,7 +1049,7 @@ RIGHT CLICK = punch / scope / grab as monster
 HAMMER + WOOD PIECE: the blue board shows where it goes, LEFT CLICK = nail it   AXE = remove it
 PICKAXE (3 iron + 2 sticks): smash the blue-outlined iron scrap with it = iron pieces
 H = headlamp down / up   Z = take off everything you wear (into your hands, if full: onto the floor)
-O (hold) = look at your watch (secret lab: money, health, bleeding)
+SECRET LAB: bottom right corner shows your money, health and when you bleed out
 1 2 3 = paper, scissors, rock   ARROWS, ENTER = roulette
 K = hide help`;
 })();
