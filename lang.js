@@ -54,6 +54,15 @@ RÓZSASZÍN SAPKA¦PINK HAT
 VÖDÖR¦BUCKET
 +13 TÖLTÉNY FÉR A TÁRBA¦+13 ROUNDS IN THE MAGAZINE
 BALTA¦AXE
+CSÁKÁNY¦PICKAXE
+ELVÉRZEL¦BLEED OUT IN
+NEM VÉRZEL¦NOT BLEEDING
+ÖNTÖDE¦FOUNDRY
+SZELLŐZŐ CSARNOK¦VENTILATION HALL
+NE ÁLLJ MEG¦DON'T STOP
+FERTŐZÖTT¦INFECTED
+LÁTOD, HOL BUJKÁLNAK!¦YOU CAN SEE WHERE THEY HIDE!
+A SZÖRNY LÁT TÉGED! (PIROS)¦THE MONSTER CAN SEE YOU! (RED)
 KALAPÁCS¦HAMMER
 ERŐSEBBET LŐ¦SHOOTS HARDER
 FA DARAB¦WOOD PIECE
@@ -946,6 +955,7 @@ Zöld felirat (LAB LOBBY)¦Green sign (LAB LOBBY)
 igen¦yes
 hely¦slots
 nem¦no
+NINCS RAJTAD SEMMI¦YOU ARE NOT WEARING ANYTHING
 ÉS¦AND
 VAGY¦OR
 VAN¦IS
@@ -1017,6 +1027,8 @@ STORAGE AND SAFE ZONE: X = put what you hold into the machine / press / table / 
 N = backpack (with laser)   T = load from an ammo box   Y = patch, pack on / off, weapon on yourself, item into the pack on your back
 GLOW STICK: G = drop it (you see it through walls, others don't)   LEFT CLICK = change color
 HAMMER + WOOD PIECE: the blue board shows where it goes, LEFT CLICK = nail it   AXE = remove it
+PICKAXE (3 iron + 2 sticks): smash the blue-outlined iron scrap with it = iron pieces
+Z = take off everything you wear   O (hold) = look at your watch (secret lab)
 K = hide help`;
   const last = new WeakMap(), skip = /^(SCRIPT|STYLE|TEXTAREA)$/;
   const node = n => { if (n.nodeType === 3) { const p = n.parentNode; if (!p || skip.test(p.nodeName) || last.get(n) === n.data) return; const r = window.tr(n.data); last.set(n, r); if (r !== n.data) n.data = r; } else if (n.nodeType === 1 && !skip.test(n.nodeName)) { attrs(n); for (const c of [...n.childNodes]) node(c); } };
@@ -1035,6 +1047,9 @@ B = backpack   G = drop   R = reload the weapon
 ALT = machine, board or crafting table with the cursor (ALT again = exit)
 RIGHT CLICK = punch / scope / grab as monster
 HAMMER + WOOD PIECE: the blue board shows where it goes, LEFT CLICK = nail it   AXE = remove it
-H = headlamp down / up   1 2 3 = paper, scissors, rock   ARROWS, ENTER = roulette
+PICKAXE (3 iron + 2 sticks): smash the blue-outlined iron scrap with it = iron pieces
+H = headlamp down / up   Z = take off everything you wear (into your hands, if full: onto the floor)
+O (hold) = look at your watch (secret lab: money, health, bleeding)
+1 2 3 = paper, scissors, rock   ARROWS, ENTER = roulette
 K = hide help`;
 })();

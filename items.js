@@ -54,6 +54,7 @@ export const IT = {
   glow:      { n: 'FÉNYLŐ RÚD', buy: 200, s: [80, 4], sl: 1, st: 1 },      // (v70) csak a gazdája látja, falon át is
   hammer:    { n: 'KALAPÁCS', s: [110, 6], sl: 1 },      // (v74) fa darabbal deszkázol vele
   axe:       { n: 'BALTA', s: [40, 2], sl: 1 },          // (v74) kiszedi a deszkát
+  pickaxe:   { n: 'CSÁKÁNY', s: [36, 2], sl: 1 },        // (v75) vas roncsokból vasat üt ki
 };
 export const SHOP = Object.keys(IT).filter(k => IT[k].buy != null).sort((a, b) => IT[a].buy - IT[b].buy);      // (v73) ár szerint növekvő sorban
 export const RECIPES = [
@@ -69,6 +70,7 @@ export const RECIPES = [
   { out: 'dynamite', need: [['plastic', 19], ['powder', 32]] },
   { out: 'hammer', need: [['iron', 16], ['branch', 1]] },
   { out: 'axe', need: [['iron', 4], ['branch', 2]] },
+  { out: 'pickaxe', need: [['iron', 3], ['branch', 2]] },
 ];
 // fejlesztések: melyik alkatrész melyik fegyverre jó
 export const UPG = [
@@ -276,6 +278,15 @@ export function buildPart(k, at = 0) {
       const q = new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false, curveSegments: 14, steps: 1 }); q.translate(0, 0, -0.015); const p = q.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, p.getZ(i) * Math.max(0.05, Math.min(1, (x + 0.1) / 0.1))); } q.computeVertexNormals(); q.rotateY(-H); q.rotateZ(H * 2); q.rotateX(-H); add(q, st, 0, 0, -0.372);
       const ed = new THREE.CatmullRomCurve3([[0, -0.0625, -0.062], [0, -0.0915, -0.024], [0, -0.0985, 0.0], [0, -0.0945, 0.03], [0, -0.0875, 0.0605]].map(v => new THREE.Vector3(...v))); add(new THREE.TubeGeometry(ed, 20, 0.0032, 6), br, 0, 0, -0.372);
       add(box(0.014, 0.004, 0.03), br, 0, 0.004, -0.4015, H); break;
+    }
+    // (v75) csákány: egyenes fa nyél, kétvégű ívelt fej (hegyes csúcs + lapos véső)
+    case 'pickaxe': {
+      const st = mat('hmst', () => new THREE.MeshPhongMaterial({ color: 0x4a4e55, shininess: 110, specular: 0xb8c0cc })), br = mat('hmbr', () => new THREE.MeshPhongMaterial({ color: 0x8d949e, shininess: 140, specular: 0xffffff }));
+      add(cyl(0.0125, 0.0145, 0.42, 14), Mt.wood, 0, 0, -0.17, -H).scale.set(0.85, 1, 1); add(sph(0.016, 14, 10), Mt.wood, 0, 0, 0.042).scale.set(0.9, 0.9, 0.7);
+      for (const z of [0.02, 0.0, -0.02, -0.04]) add(new THREE.TorusGeometry(0.0142, 0.0018, 6, 16), mat('pkwr', () => new THREE.MeshLambertMaterial({ color: 0x2b3a52 })), 0, 0, z).scale.set(0.88, 1, 1);
+      add(box(0.03, 0.034, 0.04), st, 0, 0, -0.365);
+      for (const s of [-1, 1]) { const c2 = new THREE.CatmullRomCurve3([[0, 0, -0.365], [0, s * 0.05, -0.37], [0, s * 0.1, -0.355], [0, s * 0.145, -0.325]].map(q => new THREE.Vector3(...q))), q = new THREE.TubeGeometry(c2, 16, 0.0125, 8), p = q.attributes.position; for (let i = 0; i < p.count; i++) { const k = ((i / 9) | 0) / 16, cp = c2.getPoint(Math.min(1, k)), sx = s > 0 ? 1 - k * 0.92 : 1 - k * 0.1, sz = s > 0 ? 1 - k * 0.92 : 1 - k * 0.75; p.setXYZ(i, cp.x + (p.getX(i) - cp.x) * sx, cp.y + (p.getY(i) - cp.y) * (1 - k * 0.6), cp.z + (p.getZ(i) - cp.z) * sz); } q.computeVertexNormals(); add(q, st); }
+      add(sph(0.004, 8, 6), br, 0, 0.146, -0.324); add(box(0.026, 0.004, 0.006), br, 0, -0.147, -0.326); break;
     }
     case 'backpack': pack(add, g); break;
     case 'bigpack': {       // (v73) a 60 helyes: szélesebb, mélyebb, barna, hálózsákkal és plusz zsebekkel

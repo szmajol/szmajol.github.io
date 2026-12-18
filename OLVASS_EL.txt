@@ -212,6 +212,20 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v75-BEN
+------------
+- PC: Z = mindent leveszel magadról (fejlámpa, táska, tapasz, a hátadon / karodon lévő fegyver). A szabad kezedbe kerül, ha mindkét kezed tele van, a földre esik.
+- ÓRA a jobb kezeden (csak a titkos laborban): mutatja az érméidet, a papírpénzedet, az életedet, és hogy hány másodperc múlva vérzel el. PC: O (tartsd) = ránézel.
+- CSÁKÁNY (3 vas + 2 bot) a barkácsasztalon. A titkos laborban vas roncsok, vas szekrények és vas asztalok vannak; ha csákány van a kezedben, kék körvonal mutatja őket.
+  3-5 ütés = szétesik, és vas darabokat ad (a táskádba, ha van hely). Egy idő múlva újra megjelennek, a régi vagy egy új helyen.
+- A laborban véletlen helyeken be vannak deszkázva ajtók / ablakok. Ha leszeded, egy idő múlva egy MÁSIK helyen lesz új (a régire nem jön vissza).
+- A BALTA sokkal többet sebez (NPC: 2 ütés, szörny: 5 ütés). A csákány: 4 / 10 ütés.
+- Táska: ami egymásra rakható, csak 9 darabonként foglal új helyet (vagy ha új fajta anyagot raksz bele).
+- A titkos labor nagyobb: új folyosó és három új terem (ÖNTÖDE, SZELLŐZŐ CSARNOK, KARANTÉN).
+- A szörnyek nem a bejáratnál jelennek meg, hanem bent. Csak akkor jönnek utánad, ha látnak (vagy nagyon közel hallanak), falon át nem.
+- Új zombi fajták: olyan is, amiből csak egy kis hús cafat lóg ki, és olyan, amelyiknél csak kis helyen látszik ki a csontja.
+- BE THE MONSTER: 45 másodpercenként 5 másodpercig a szörny KÉK körvonallal falon át látja a túlélőket, a túlélők PIROS körvonallal a szörnyet. Ilyenkor jelző hang szól.
+- Hangok: valósághűbb puska zár, rugósabb sörétes töltés és pumpálás, nedvesebb, csöpögős tépés, új csákány hangok. Mind saját, kiszámolt hang.
 ÚJ A v74-BEN
 ------------
 - KALAPÁCS (16 vas + 1 bot) és BALTA (4 vas + 2 bot) a barkácsasztalon.

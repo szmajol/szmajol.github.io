@@ -1617,6 +1617,32 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
       const acc = [0, 0, 0, 0]; for (let j = 0; j < 4; j++) acc[gb[src.attributes.skinIndex.getComponent(i, j)]] += src.attributes.skinWeight.getComponent(i, j);
       let g = 0; for (let q = 1; q < 4; q++) if (acc[q] > acc[g]) g = q; grp[i] = g;
     }
+    // (v75) kis sebek: 6 = itt-ott kicsüngő hús cafatok (csont nem látszik), 7 = csak egy-két kis helyen látszik ki a csont
+    const V3 = (x, y, z) => new THREE.Vector3(x, y, z), hd0 = P.neck.clone().add(V3(0, 0.1, 0));
+    const surf = (g, c, dir) => { const t = c.clone().addScaledVector(dir.normalize(), 0.6); let bi = -1, bd = 1e9; for (let i = 0; i < n; i++) if (grp[i] === g) { const d = (wp[i * 3] - t.x) ** 2 + (wp[i * 3 + 1] - t.y) ** 2 + (wp[i * 3 + 2] - t.z) ** 2; if (d < bd) { bd = d; bi = i; } } return bi < 0 ? c.clone() : V3(wp[bi * 3], wp[bi * 3 + 1], wp[bi * 3 + 2]); };
+    const SPOTS = {
+      6: [[0, P.pel.clone().lerp(P.neck, 0.72), V3(0.45, 0.1, -1), 0.05, 'root'], [0, P.pel.clone().lerp(P.neck, 0.3), V3(-0.9, 0, -0.45), 0.045, 'root'], [3, P.elR.clone().lerp(P.haR, 0.45), V3(0.2, 0.3, -1), 0.034, 'armRl'], [1, hd0, V3(-0.8, -0.2, -0.6), 0.03, 'head'], [0, P.pel.clone().lerp(P.neck, 0.5), V3(0.3, 0, 1), 0.045, 'root']],
+      7: [[2, P.elL.clone().lerp(P.haL, 0.5), V3(-0.2, 0.3, -1), 0.045], [1, hd0, V3(0.85, 0, -0.5), 0.038], [0, P.pel.clone().lerp(P.neck, 0.58), V3(1, 0, -0.35), 0.055]],
+    };
+    for (const k in SPOTS) for (const s of SPOTS[k]) { s.c0 = s[1]; s[1] = surf(s[0], s[1], s[2].clone()); }
+    // a cafatok: kicsüngő izomszál + lebernyeg a seb szélén (a csontra rögzítve, mint a csontok)
+    const scrapM = new THREE.MeshPhongMaterial({ color: 0x8a1012 }), scrapD = new THREE.MeshPhongMaterial({ color: 0x4a0608 });
+    SPOTS[6].forEach((s, i) => {
+      const [g, c, , r, bn] = s, nrm = c.clone().sub(g === 0 ? V3(s.c0.x * 0.2, c.y, s.c0.z * 0.2) : s.c0).normalize(), grpO = new THREE.Group();
+      for (let k = 0; k < (i < 2 ? 3 : 2); k++) { const dir = nrm.clone().multiplyScalar(0.55).add(V3((k - 1) * 0.25, -1, 0.1)).normalize(), m = new THREE.Mesh(G.spindle, k ? scrapD : scrapM), len = r * (1.3 + k * 0.5); m.quaternion.setFromUnitVectors(V3(0, 1, 0), dir.clone().negate()); m.scale.set(r * 0.3, len, r * 0.24); m.position.copy(c).addScaledVector(nrm, -0.004).addScaledVector(V3((k - 1) * r * 0.5, 0, 0), 1).addScaledVector(dir, len); grpO.add(m); }
+      const f = new THREE.Mesh(W.flap, scrapD); f.scale.setScalar(r * 0.45); f.position.copy(c).addScaledVector(nrm, 0.004); f.lookAt(c.clone().add(nrm)); grpO.add(f);
+      parts.push({ n: 'scrap' + i, kind: g === 1 ? 'head' : g === 3 ? 'armR' : 'upper', bone: bn, g: bonesOf([grpO], undBone(bn)), only: 6, scrap: true });
+    });
+    // (v75) 7: csak a seb aljában látszik egy kis csont: alkar csont darab, koponya folt, 2-3 borda
+    SPOTS[7].forEach((s, i) => {
+      const [g, c, , r] = s, nrm = c.clone().sub(g === 0 ? V3(s.c0.x * 0.2, c.y, s.c0.z * 0.2) : s.c0).normalize(), grpO = new THREE.Group(), base = c.clone().addScaledVector(nrm, -r * 0.35), bm = W.boneM;
+      const seg = (a, b, rad) => { const m = new THREE.Mesh(G.cyl, bm), d = b.clone().sub(a); m.position.copy(a); m.quaternion.setFromUnitVectors(V3(0, 1, 0), d.clone().normalize()); m.scale.set(rad, d.length(), rad); grpO.add(m); };
+      if (g === 2) { const ax = P.haL.clone().sub(P.elL).normalize(); seg(base.clone().addScaledVector(ax, -r * 1.1), base.clone().addScaledVector(ax, r * 1.1), r * 0.38); }
+      else if (g === 1) { const m = new THREE.Mesh(G.sph, bm); m.position.copy(base).addScaledVector(nrm, r * 0.1); m.scale.setScalar(r * 0.9); grpO.add(m); }
+      else { const sd = V3(0, 1, 0).cross(nrm).normalize(); for (let k = -1; k <= 1; k++) { const o = base.clone().add(V3(0, k * r * 0.55, 0)); seg(o.clone().addScaledVector(sd, -r * 0.9), o.clone().addScaledVector(sd, r * 0.9), r * 0.16); } }
+      const bn = g === 2 ? 'armLl' : g === 1 ? 'head' : 'root';
+      parts.push({ n: 'bit' + i, kind: g === 1 ? 'head' : g === 2 ? 'armL' : 'upper', bone: bn, g: bonesOf([grpO], undBone(bn)), only: 7 });
+    });
     root.position.copy(p0); root.quaternion.copy(q0); root.updateMatrixWorld(true);
     const along = (a, b, x, y, z) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z; return ((x - a.x) * dx + (y - a.y) * dy + (z - a.z) * dz) / (dx * dx + dy * dy + dz * dz); };
     const eye = a0.y, mid = (P.pel.y + P.neck.y) / 2, cache = new Map();
@@ -1631,16 +1657,27 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
         else if (k === 2) { d = g === 2 ? whole(P.shL, P.elL) : g === 3 ? whole(P.shR, P.elR) : g === 0 && z < 0.02 ? 0.17 - Math.hypot(x * 0.85, y - mid - 0.03) + j : -1; }
         else if (k === 3) { d = g === 1 ? (y - P.neck.y) * 0.8 + j + 0.02 : g === 3 ? whole(P.shR, P.elR) : g === 0 ? hole : -1; }
         else if (k === 4) { d = g === 1 ? (z < 0.02 ? Math.min(x + 0.01, eye + 0.035 - y) + j * 0.8 : hole - 0.03) : g === 0 ? hole + 0.02 : g === 2 ? fore(P.elL, P.haL) : hole; }
+        else if (k >= 6) { d = -1; for (const [sg, c, , r] of SPOTS[k]) if (sg === g) d = Math.max(d, r - Math.hypot(x - c.x, y - c.y, z - c.z) + j * 0.12); }
         else { d = g === 0 && z < 0.03 ? Math.max(hole, 0.13 - Math.hypot(x * 0.8 - 0.04, y - mid + 0.12) + j) : g === 3 ? fore(P.elR, P.haR) : g === 1 ? Math.min(-x + 0.0, y - eye - 0.0) + j : hole; }
         rem[i] = d; edge[i] = Math.max(0, Math.min(0.95, 1 + d / 0.045)) * (0.6 + 0.4 * vnoise(x * 40, y * 40, z * 40)); grime[i] = fbm(x * 17, y * 17 + 9, z * 17);
       }
       const ix = src.index, tri = ix ? ix.count / 3 : n / 3, out = [], cut = [0, 0, 0, 0];
       for (let t = 0; t < tri; t++) { const a = ix ? ix.getX(t * 3) : t * 3, b = ix ? ix.getX(t * 3 + 1) : t * 3 + 1, c = ix ? ix.getX(t * 3 + 2) : t * 3 + 2; if ((rem[a] > 0) + (rem[b] > 0) + (rem[c] > 0) >= 2) cut[grp[a]]++; else out.push(a, b, c); }
-      const V = { index: new THREE.BufferAttribute(n > 65535 ? new Uint32Array(out) : new Uint16Array(out), 1), edge, grime, zombie: k >= 4, show: { torso: cut[0] > 5, skull: cut[1] > 5, armL: cut[2] > 5, armR: cut[3] > 5 } };
+      const V = { index: new THREE.BufferAttribute(n > 65535 ? new Uint32Array(out) : new Uint16Array(out), 1), edge, grime, zombie: k >= 4, show: k >= 6 ? {} : { torso: cut[0] > 5, skull: cut[1] > 5, armL: cut[2] > 5, armR: cut[3] > 5 } };
       cache.set(k, V); return V;
     };
-    const boneMat = new THREE.MeshPhongMaterial({ vertexColors: true, color: 0xf2ead6, specular: 0x3a3630, shininess: 34, flatShading: true }), meatMat = new THREE.MeshPhongMaterial({ color: 0x430609, specular: 0x551a1a, shininess: 70, side: THREE.BackSide });
-    return (template.und = { parts, variant, boneMat, meatMat });
+    const boneMat = new THREE.MeshPhongMaterial({ vertexColors: true, color: 0xf2ead6, specular: 0x3a3630, shininess: 34, flatShading: true }), meatMat = new THREE.MeshPhongMaterial({ map: musTex(), color: 0xb04048, specular: 0xff9a9a, shininess: 110, side: THREE.BackSide });      // (v75) a sebben ugyanaz a rostos, nedves izom látszik, mint visszanövéskor
+    const scrapMat = new THREE.MeshPhongMaterial({ vertexColors: true, color: 0xffd0d0, specular: 0xff8080, shininess: 95 });
+    return (template.und = { parts, variant, boneMat, meatMat, scrapMat });
+  }
+  // (v75) izomrost textúra (mint a visszanövésnél)
+  let _musT = null;
+  function musTex() {
+    if (_musT) return _musT; const mc = document.createElement('canvas'); mc.width = 128; mc.height = 64; const cg = mc.getContext('2d');
+    cg.fillStyle = '#6a0c0c'; cg.fillRect(0, 0, 128, 64);
+    for (let i = 0; i < 128; i++) { const l = 60 + Math.random() * 100; cg.fillStyle = `rgb(${l + 70 | 0},${l * 0.2 | 0},${l * 0.22 | 0})`; cg.fillRect(i, 0, 1, 64); if (Math.random() < 0.12) { cg.fillStyle = 'rgba(255,210,210,0.35)'; cg.fillRect(i, 0, 1, 64); } if (Math.random() < 0.05) { cg.fillStyle = 'rgba(240,220,150,0.5)'; cg.fillRect(i, 0, 2, 64); } }
+    for (let j = 0; j < 64; j += 4) { cg.fillStyle = 'rgba(0,0,0,0.08)'; cg.fillRect(0, j, 128, 1); }
+    _musT = new THREE.CanvasTexture(mc); _musT.wrapS = _musT.wrapT = THREE.RepeatWrapping; _musT.repeat.set(6, 3); _musT.colorSpace = THREE.SRGBColorSpace; return _musT;
   }
   const undBone = b => b === 'root' ? root : b === 'head' ? head : (b.startsWith('armL') ? left : right)[b.endsWith('u') ? 'up' : b.endsWith('l') ? 'lo' : 'wr'];
   function setUndead(v) {
@@ -1648,7 +1685,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     if (!(v >= 0) || template.monster || firstPerson) { setColor(lastHex); return; }
     const D = undData(), V = D.variant(v | 0), ms = [];
     geo.setIndex(V.index);
-    for (const p of D.parts) { if (!V.show[p.n]) continue; const m = new THREE.Mesh(p.g, D.boneMat); m.layers.set(layer); m.userData.undKind = p.kind; undBone(p.bone).add(m); ms.push(m); }
+    for (const p of D.parts) { if (p.only != null ? p.only !== (v | 0) : !V.show[p.n]) continue; const m = new THREE.Mesh(p.g, p.scrap ? D.scrapMat : D.boneMat); m.layers.set(layer); m.userData.undKind = p.kind; undBone(p.bone).add(m); ms.push(m); }
     // a hiányzó rész felől a test belseje: sötét, nyers hús
     const inner = new THREE.SkinnedMesh(geo, D.meatMat); inner.position.copy(mesh.position); inner.quaternion.copy(mesh.quaternion); inner.scale.copy(mesh.scale); inner.bind(mesh.skeleton, mesh.bindMatrix); inner.bindMode = mesh.bindMode; inner.frustumCulled = false; inner.layers.set(layer);
     if (mesh.morphTargetInfluences) inner.morphTargetInfluences = mesh.morphTargetInfluences; inner.boundingSphere = mesh.boundingSphere; inner.raycast = () => {}; mesh.parent.add(inner); ms.push(inner);

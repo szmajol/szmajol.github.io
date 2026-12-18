@@ -6,11 +6,12 @@
 //   B sor  z 16-44: RAKTÁR (magas) | TARTÁLY CSARNOK (magas) | BIO LABOR | KETRECEK
 //   C sor  z 48-68: KAZÁNHÁZ | CELLÁK | NAGY VEGYI LABOR | HULLAHÁZ
 //   D sor  z 72-96: HÁLÓTEREM | MŰTŐK | KLÓN CSARNOK (magas) | IRODÁK
+//   (v75) E sor  z 100-128: ÖNTÖDE (vas roncsok) | SZELLŐZŐ CSARNOK (magas) | KARANTÉN
 //   folyosók: z 12-16, 44-48, 68-72 és x 28-32, 80-84 (B sor), 52-56 (C sor)
 // ============================================================
 import * as THREE from 'three';
 
-export const BIG = { X: 112, Z: 96, DOOR_Z: 14, DOOR_W: 1.5, DOOR_H: 2.6 };
+export const BIG = { X: 112, Z: 128, DOOR_Z: 14, DOOR_W: 1.5, DOOR_H: 2.6 };      // (v75) 96 -> 128: új E sor
 
 export function buildBigLab(H) {
   const { K, M, W2, plate, warn, writing, alarmL, flask, broken, labBench, fumeHood, bottleShelf, chair, desk, bed, ivStand, curtainRail, curtain, lockers, serverRack, specimenTank, steelTank, capTank, pipe, crateStack, bodyBag, bunk, table } = H;
@@ -31,17 +32,25 @@ export function buildBigLab(H) {
     [0, 48, 24, 68, M.tread, M.ceilC], [24, 48, 52, 68, M.epoxy, M.ceilC], [52, 48, 56, 68, M.epoxy, M.ceil], [56, 48, 84, 68, M.vinylG, M.ceil], [84, 48, 112, 68, M.vinyl, M.ceil],
     [0, 68, 112, 72, M.epoxy, M.ceil],
     [0, 72, 28, 96, M.carpet, M.ceil], [28, 72, 56, 96, M.vinylG, M.ceil], [56, 72, 92, 96, M.epoxy, M.ceilC, 1], [92, 72, 112, 96, M.carpet, M.ceil],
+    [0, 96, 112, 100, M.epoxy, M.ceil],
+    [0, 100, 36, 128, M.tread, M.ceilC], [36, 100, 76, 128, M.epoxy, M.ceilC, 1], [76, 100, 112, 128, M.vinylG, M.ceil],
   ]) { fl(x0, z0, x1, z1, f); roof(x0, z0, x1, z1, hi ? TOP : U, c); }
 
   // ================= KÜLSŐ FALAK =================
   for (const [a, b, m] of [[0, 20, M.white], [20, 40, M.panel], [40, 60, M.wallLab], [60, 84, M.white], [84, 112, M.white]]) wall('x', 0, a, b, G, U, m);
-  for (const [a, b, m, h] of [[0, 28, M.office, U], [28, 56, M.white, U], [56, 92, M.conc, TOP], [92, 112, M.office, U]]) wall('x', Z, a, b, G, h, m);
-  for (const [a, b, m, h] of [[0, 12, M.white, U], [12, 16, M.wallLab2, U], [16, 44, M.conc, TOP], [44, 48, M.wallLab2, U], [48, 68, M.conc, U], [68, 72, M.wallLab2, U], [72, 96, M.office, U]]) wall('z', 0, a, b, G, h, m);
-  for (const [a, b, m] of [[0, 12, M.white], [16, 44, M.wallLab], [44, 48, M.wallLab2], [48, 68, M.white], [68, 72, M.wallLab2], [72, 96, M.office]]) wall('z', X, a, b, G, U, m);
+  for (const [a, b, m, h] of [[0, 36, M.conc, U], [36, 76, M.conc, TOP], [76, 112, M.white, U]]) wall('x', Z, a, b, G, h, m);
+  for (const [a, b, m, h] of [[0, 12, M.white, U], [12, 16, M.wallLab2, U], [16, 44, M.conc, TOP], [44, 48, M.wallLab2, U], [48, 68, M.conc, U], [68, 72, M.wallLab2, U], [72, 96, M.office, U], [96, 100, M.wallLab2, U], [100, 128, M.conc, U]]) wall('z', 0, a, b, G, h, m);
+  for (const [a, b, m] of [[0, 12, M.white], [16, 44, M.wallLab], [44, 48, M.wallLab2], [48, 68, M.white], [68, 72, M.wallLab2], [72, 96, M.office], [96, 100, M.wallLab2], [100, 128, M.white]]) wall('z', X, a, b, G, U, m);
+  // (v75) a D sor északi fala most belső fal (ajtókkal), mögötte a 4. folyosó és az E sor
+  W2('x', 96, 0, 28, G, U, M.office, WL0(), [hole(20)]); W2('x', 96, 28, 56, G, U, M.white, WL0(), [hole(30), hole(54)]);
+  wall('x', 96, 56, 92, G, TOP, M.conc, [hole(74, 3.0, 2.8)], { trimMat: M.hazard }); W2('x', 96, 92, 112, G, U, M.office, WL0(), [hole(100)]);
+  W2('x', 100, 0, 36, G, U, WL0(), M.conc, [hole(10), hole(28)]); wall('x', 100, 36, 76, G, TOP, M.conc, [hole(46, 3.0, 2.8), hole(66, 2.6, 2.8)], { trimMat: M.hazard }); W2('x', 100, 76, 112, G, U, WL0(), M.white, [hole(86), hole(104)]);
+  wall('z', 36, 100, 128, G, TOP, M.conc, [hole(116, 2.4, 2.8)]); wall('z', 76, 100, 128, G, TOP, M.conc, [hole(112, 2.4, 2.8)]);
   wall('z', X, 12, 16, G, U, M.wallLab2, [{ c: BIG.DOOR_Z, w: BIG.DOOR_W, h: BIG.DOOR_H, y: 0, trim: false }]);
 
   // ================= BELSŐ FALAK =================
   const WL = M.wallLab2;
+  function WL0() { return M.wallLab2; }
   // z = 12 (A sor | 1. folyosó)
   W2('x', 12, 0, 20, G, U, M.white, WL, [hole(10)]); W2('x', 12, 20, 40, G, U, M.panel, WL, [hole(30)]); W2('x', 12, 40, 60, G, U, M.wallLab, WL, [hole(50)]);
   W2('x', 12, 60, 84, G, U, M.white, WL, [hole(72, 2.0)]); W2('x', 12, 84, 112, G, U, M.white, WL, [hole(98, 18, 2.9)]);      // (v68) SAFE ZONE: tágas nyílás
@@ -86,7 +95,8 @@ export function buildBigLab(H) {
   for (let x = 4; x < 112; x += 8) { lamp(x, U - 0.2, 46, x === 20 || x === 84 ? 'flick' : x === 52 ? 'red' : 'off', 'z', { I: 0.55 }); lamp(x, U - 0.2, 70, x === 36 || x === 100 ? 'flick' : x === 68 ? 'red' : 'off', 'z', { I: 0.55 }); }
   for (const z of [20, 30, 40]) { lamp(30, U - 0.2, z, z === 30 ? 'flick' : 'off', 'x'); lamp(82, U - 0.2, z, z === 40 ? 'red' : 'off', 'x'); }
   lamp(54, U - 0.2, 58, 'flick', 'x');
-  for (const z of [15.6, 47.6, 71.6]) for (let x = 0; x < 112; x += 28) { pipe(x + 0.15, 3.1, z, x + 27.85, 3.1, z, 0.07, M.green); pipe(x + 0.15, 2.95, z, x + 27.85, 2.95, z, 0.05, M.red); }
+  for (let x = 4; x < 112; x += 8) lamp(x, U - 0.2, 98, x === 44 || x === 92 ? 'flick' : x === 68 ? 'red' : 'off', 'z', { I: 0.5 });      // (v75) 4. folyosó
+  for (const z of [15.6, 47.6, 71.6, 99.6]) for (let x = 0; x < 112; x += 28) { pipe(x + 0.15, 3.1, z, x + 27.85, 3.1, z, 0.07, M.green); pipe(x + 0.15, 2.95, z, x + 27.85, 2.95, z, 0.05, M.red); }
   for (const [z0, z1] of [[12, 16], [44, 48], [68, 72]]) for (let i = 0; i < (z0 === 12 ? 3 : 4); i++) mess(i * 28, z0 - 0.4, i * 28 + 28, z1 + 0.4, 5);
   alarmL('x', 12, 64, 2.7, 1); alarmL('x', 48, 48, 2.7, -1); alarmL('x', 72, 64, 2.7, -1);
   plate('← VEGYI · BIZTONSÁG · SZERVER · ORVOSI', 'x', 16, 79, 2.75, -1, 3.2);
@@ -228,6 +238,32 @@ export function buildBigLab(H) {
     for (let i = 0; i < 3; i++) { const x = 105 + i * 2.2; box(x - 0.3, G, 87, x + 0.3, 2.4, 94, M.steelD, true); box(x - 0.31, 0.05, 87.05, x - 0.3, 2.35, 93.95, M.boxes, false, { uvY0: true }); box(x + 0.3, 0.05, 87.05, x + 0.31, 2.35, 93.95, M.boxes, false, { uvY0: true }); }
     box(93, G, 94.6, 96, 0.45, 95.8, M.red, true); box(93, 0.45, 95.5, 96, 0.95, 95.8, M.red, false); lamp(97, U - 0.2, 78, 'flick', 'x', { I: 0.5 }); lamp(107, U - 0.2, 90, 'off'); lamp(107, U - 0.2, 78, 'off'); mess(92, 72, 112, 96, 9);
     writing('z', X, 78, 2.1, -1, 'BOCSÁSS MEG', 7718, 3.0); addSpawn(99.5, G, 75.5); addSpawn(99.5, G, 88); addSpawn(109.5, G, 81.5); addSpawn(103.3, G, 94.8);
+  }
+  // ================= (v75) E SOR =================
+  for (const x of [8, 30, 52, 74, 96, 108]) addSpawn(x, G, 98);
+  { // ÖNTÖDE (0..36, 100..128): kihűlt olvasztó kemencék, öntőformák, roncs vas mindenfelé
+    plate('ÖNTÖDE', 'x', 100, 18, 2.75, 1, 1.4);
+    for (const [x, z] of [[8, 110], [8, 120], [22, 118]]) { steelTank(x, z, 1.6, 3.2, G, M.steelD); glow(x, 0.5, z - 1.7, 3, 0.7, [1, 0.35, 0.08]); pipe(x, 3.2, z, x, TOP - 0.2, z, 0.25, M.steelD); }
+    for (let i = 0; i < 5; i++) { const x = 18 + i * 3.2; box(x - 1, 0, 104.5, x + 1, 0.55, 106.5, M.steelD, true); box(x - 0.8, 0.55, 104.7, x + 0.8, 0.56, 106.3, M.chemA || M.red, false); }
+    for (const z of [101, 127]) pipe(0.3, 3.0, z, 35.7, 3.0, z, 0.1, M.red);
+    crateStack(31, 125, G, 3); crateStack(2.5, 102.5, G, 2); for (let i = 0; i < 4; i++) item('hordo', 33 + (i % 2) * 0.8, G, 103 + i * 0.8, R() * 3);
+    lamp(16, U - 0.2, 112, 'red'); lamp(28, U - 0.2, 122, 'flick', 'x', { I: 0.5 }); writing('z', 0, 114, 2.1, 1, 'NE ÁLLJ MEG', 7719, 3.0); mess(0, 100, 36, 128, 12);
+    addSpawn(15, G, 113); addSpawn(28, G, 110); addSpawn(16, G, 125.5); addSpawn(4, G, 126); addSpawn(31, G, 117);
+  }
+  { // SZELLŐZŐ CSARNOK (36..76, 100..128): magas csarnok, óriás ventilátorok, fémjárdák alatt
+    plate('SZELLŐZŐ CSARNOK', 'x', 100, 56, 4.8, 1, 2.4);
+    for (const [x, z] of [[46, 112], [66, 112]]) { cyl(3.2, 0.6, x, 6.2, z, M.steelD, 24); cyl(3.0, 0.62, x, 6.2, z, M.grate, 24); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4; box(x + Math.cos(a) * 3.0 - 0.15, 0, z + Math.sin(a) * 3.0 - 0.15, x + Math.cos(a) * 3.0 + 0.15, 6.2, z + Math.sin(a) * 3.0 + 0.15, M.steelD, true); } glow(x, 5.5, z, 5, 0.4, [0.3, 0.6, 1]); }
+    for (const x of [40, 56, 72]) for (const z of [104, 124]) { box(x - 1.4, 0, z - 1.4, x + 1.4, 2.6, z + 1.4, M.conc, true); pipe(x, 2.6, z, x, TOP - 0.2, z, 0.4, M.steel); }
+    for (let x = 38; x < 75; x += 4) box(x, 0, 117.9, x + 2, 0.004, 118.1, M.hazard, false);
+    lamp(46, 6.3, 120, 'flick', 'z', { hang: TOP - 0.2, R: 9, I: 0.45 }); lamp(66, 6.3, 104, 'off', 'z', { hang: TOP - 0.2 }); lamp(56, 6.3, 114, 'red', 'z', { hang: TOP - 0.2 }); alarmL('x', 128, 56, 5.2, -1); mess(36, 100, 76, 128, 14);
+    for (const [x, z] of [[56, 108], [56, 120], [44, 104.5], [68, 124.5], [50, 117], [62, 117], [74, 106]]) addSpawn(x, G, z);
+  }
+  { // KARANTÉN (76..112, 100..128): fóliás sátrak, ágyak, hullazsákok
+    plate('KARANTÉN', 'x', 100, 94, 2.75, 1, 1.6, '#c22020', '#ffffff');
+    for (const [x0, z0] of [[80, 104], [92, 104], [80, 116], [92, 116]]) { const x1 = x0 + 8, z1 = z0 + 8, zo = z0 < 110 ? z1 : z0; for (const [a, b, c, d] of [[x0, z0, x0, z1], [x1, z0, x1, z1], [x0, zo === z1 ? z0 : z1, x1, zo === z1 ? z0 : z1], [x0, zo, x0 + 2.5, zo], [x1 - 2.5, zo, x1, zo]]) { curtainRail(a, b, c + 0.03, d + 0.03, G); curtain(a, b, c, d, G); } bed(x0 + 4, z0 + 4, R() < 0.5 ? 0 : 1, G, R() < 0.6, true); ivStand(x0 + 5.5, z0 + 3, G); }
+    lockers('z', X, 102, 108, G, -1); bodyBag(108, 118, 0.2); bodyBag(109.5, 120.5, -0.3); bodyBag(107.5, 123, 1.2); table(106, 112, 2.0, 1.0, G, M.steelD);
+    lamp(88, U - 0.2, 112, 'flick', 'x', { I: 0.5 }); lamp(100, U - 0.2, 124, 'off'); lamp(104, U - 0.2, 104, 'red'); writing('z', X, 122, 2.1, -1, 'FERTŐZÖTT', 7720, 3.0); mess(76, 100, 112, 128, 10);
+    addSpawn(90, G, 114); addSpawn(102, G, 114); addSpawn(90, G, 125.5); addSpawn(108, G, 110); addSpawn(80, G, 126);
   }
   void flask;
   return K.finish({ name: 'TITKOS LABOR', fog: { c: new THREE.Color(0x010202), n: 1.5, f: 19 }, chunk: [28, 24] });
