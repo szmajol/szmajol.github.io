@@ -4,18 +4,18 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=75';
-import * as TX from './textures.js?v=75';
-import { buildLabMap } from './labmap.js?v=75';
-import { FLASH, patchFlash, patchFlashTree, fixCoplanar } from './mapkit.js?v=75';
-import { buildSchoolMap } from './schoolmap.js?v=75';
-import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=75';
-import * as E8 from './items.js?v=75';
-import { makeSounds, pickTone } from './sounds.js?v=75';
+import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=76';
+import * as TX from './textures.js?v=76';
+import { buildLabMap } from './labmap.js?v=76';
+import { FLASH, patchFlash, patchFlashTree, fixCoplanar } from './mapkit.js?v=76';
+import { buildSchoolMap } from './schoolmap.js?v=76';
+import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=76';
+import * as E8 from './items.js?v=76';
+import { makeSounds, pickTone } from './sounds.js?v=76';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v75 – VR + PC';
-const BUILD = 75;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
+const GAME_VERSION = 'v76 – VR + PC';
+const BUILD = 76;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -3664,7 +3664,15 @@ function buildSandbox(wallM2, floorM, ceilM) {
   const wA = new THREE.MeshLambertMaterial({ map: TX.wallTexture(47), color: 0x9a948c }); wA.map.repeat.set(10, 2.5);
   const cM = ceilM.clone(); if (cM.map) { cM.map = cM.map.clone(); cM.map.needsUpdate = true; cM.map.repeat.set(16, 12); }
   const tileT = canvasTex(256, 128, tileTexDraw);
-  const tileBox = (w, h, d, x, y, z) => { const m = new THREE.MeshLambertMaterial({ map: tileT.clone() }); m.map.repeat.set(Math.max(w, d) / 1.2, 1); m.map.needsUpdate = true; return addBox(w, h, d, x, y, z, m, false); };
+  // (v76) a csempe kép csak a két nagy lapon van; a 2 cm-es tetején / oldalán egy csempe közepének a színe (eddig oda is rá volt préselve
+  //       az egész kép -> villogó fekete csík). Egy közös anyag (az ismétlés az UV-ben van), így a sávok összevonhatók: kevesebb rajzolás VR-ban
+  tileT.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  const tileMat = new THREE.MeshLambertMaterial({ map: tileT });
+  const tileBox = (w, h, d, x, y, z) => {
+    const m = addBox(w, h, d, x, y, z, tileMat, false), uv = m.geometry.attributes.uv, thinX = w < d, ru = Math.max(w, d) / 1.2, rv = 1;
+    for (let f = 0; f < 6; f++) { const big = thinX ? f < 2 : f >= 4; for (let i = f * 4; i < f * 4 + 4; i++) { if (big) uv.setXY(i, uv.getX(i) * ru, uv.getY(i) * rv); else uv.setXY(i, 0.07, 0.42); } }
+    uv.needsUpdate = true; return m;
+  };
   const gridM = new THREE.MeshLambertMaterial({ map: canvasTex(128, 128, gridTexDraw, [6, 6]) });
   const beamM = new THREE.MeshLambertMaterial({ color: 0x2a2e2b });
   const pipeM = new THREE.MeshLambertMaterial({ color: 0x4a3b2e });
@@ -7736,7 +7744,14 @@ function shopHid(p, r) {
 }
 function cullPre() {
   getHead(_cuH); const deep = dl && inDL(_cuH) && !(doors[2].t > 0.001) && !mapAt(_cuH);
+  // (v76) a SAND BOX nagy termeiből a lobby (x < 8,2) nem látszik (fal van köztük): ami ott van, azt nem rajzoljuk (VR-ban sokat számít)
+  const sbIn = !!dl && _cuH.x > SB.x0 + 0.3 && _cuH.x < SB.x1 && _cuH.z > 8.75 && _cuH.z < SB.z1;
   for (const c of scene.children) {
+    if (sbIn && c.visible && !c.isLight && c !== rig) {
+      const u = c.userData; if (u.cuK === undefined) u.cuK = cullKind(c);
+      if (u.cuK === 1 && u.cuX === undefined) { const b = new THREE.Box3().setFromObject(c); u.cuX = b.isEmpty() ? 1e9 : b.max.x; }
+      if ((u.cuK === 1 && u.cuX < SB.x0 - 0.05) || (u.cuK === 2 && (c.position.x || c.position.z) && c.position.x < SB.x0 - 0.6)) { c.visible = false; cuHid.push(c); }
+    }
     if (deep && c.visible && !c.isLight) {
       const u = c.userData; if (u.cuK === undefined) u.cuK = cullKind(c);
       if (u.cuK === 1 || (u.cuK === 2 && (c.position.x || c.position.z) && !DL_FAR.containsPoint(c.position))) { c.visible = false; cuHid.push(c); }
@@ -11197,7 +11212,7 @@ buildSecretLab();
 // ============================================================
 ECO = (() => {
   const IT = E8.IT, AT = E8.AT, NS = 45, STACK = 99;
-  const S = { coins: 200, slots: new Array(NS).fill(null), over: [], sel: -1 };
+  const S = { coins: 500, slots: new Array(NS).fill(null), over: [], sel: -1 };
   const hv = V(0, 0, 0), t1 = V(0, 0, 0), t2 = V(0, 0, 0), t3 = V(0, 0, 0), tq = new THREE.Quaternion();
   const lam = c => new THREE.MeshLambertMaterial({ color: c }), phg = (c, s = 60, sp = 0x555555) => new THREE.MeshPhongMaterial({ color: c, shininess: s, specular: sp });
   me.patch = false; me.pack = null;
@@ -11243,6 +11258,8 @@ ECO = (() => {
     store('lab_eco', s); store('lab_ecos', sig(s));
   }
   function loadAll() {
+    // (v76) egyszeri nullázás mindenkinél: 500 érme, üres tábla (raktár), semmi tárgy
+    if (load('lab_wipe', '') !== '76') { loaded = true; S.coins = 500; S.slots.fill(null); S.over = []; me.patch = false; store('lab_wipe', '76'); save(); return; }
     const s = load('lab_eco', ''); loaded = true; if (!s) return;
     try {
       if (load('lab_ecos', '') !== sig(s)) return;

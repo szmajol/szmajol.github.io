@@ -212,6 +212,12 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v76-BAN
+------------
+- Egyszeri nullázás: mindenki 500 érmével és üres táblával (raktár) kezd.
+- SAND BOX: a fal alján lévő zöld csempe tetején nem villog többé fekete csík, a csempe élesebb.
+- VR: gyorsabb a sand box (a falon túli lobbyt nem rajzolja), a csempék egy közös képet használnak.
+
 ÚJ A v75-BEN
 ------------
 - PC: Z = mindent leveszel magadról (fejlámpa, táska, tapasz, a hátadon / karodon lévő fegyver). A szabad kezedbe kerül, ha mindkét kezed tele van, a földre esik.
