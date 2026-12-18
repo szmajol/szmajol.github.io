@@ -4,18 +4,18 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=77';
-import * as TX from './textures.js?v=77';
-import { buildLabMap } from './labmap.js?v=77';
-import { FLASH, patchFlash, patchFlashTree, fixCoplanar } from './mapkit.js?v=77';
-import { buildSchoolMap } from './schoolmap.js?v=77';
-import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=77';
-import * as E8 from './items.js?v=77';
-import { makeSounds, pickTone } from './sounds.js?v=77';
+import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=78';
+import * as TX from './textures.js?v=78';
+import { buildLabMap } from './labmap.js?v=78';
+import { FLASH, patchFlash, patchFlashTree, fixCoplanar } from './mapkit.js?v=78';
+import { buildSchoolMap } from './schoolmap.js?v=78';
+import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=78';
+import * as E8 from './items.js?v=78';
+import { makeSounds, pickTone } from './sounds.js?v=78';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v77 – VR + PC';
-const BUILD = 77;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
+const GAME_VERSION = 'v78 – VR + PC';
+const BUILD = 78;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -1725,7 +1725,7 @@ function deskWalk(dt) {
 // a kéz helye járás közben (üres kézzel mindkettő lép, ha van valami a kezedben, csak a másik)
 function gaitHand(side, out) {
   const i = side === 'left' ? 0 : 1, h = handBySide(side), off = desk.off[side]; out.copy(off);
-  if (h.item || h.grab || h.busy || me.pillHand === h || me.form || game.seat || me.grabbed || knockedMe() || desk.rmb || Math.abs(desk.punch[side]) > 0.02 || (!gait.v && (i ? desk.lmb : desk.keys.has('c')))) { gait.sw[i] = true; return false; }
+  if (h.item || h.grab || h.busy || me.pillHand === h || game.seat || me.grabbed || knockedMe() || desk.rmb || Math.abs(desk.punch[side]) > 0.02 || (!gait.v && (i ? desk.lmb : desk.keys.has('c')))) { gait.sw[i] = true; return false; }
   const u = (gait.ph + i * 0.5) % 1, S = 0.3 + gait.v * 0.018, fl = Math.max(-1.05, bodyOff.y - rideY + 0.02); let s, y;
   if (u < 0.56) { s = S - 2 * S * u / 0.56; y = fl; if (gait.sw[i]) { gait.sw[i] = false; if (gait.v) playSound('tap', h.vis, 0.22 + gait.v * 0.02); } } else { const q = (u - 0.56) / 0.44, e = q * q * (3 - 2 * q); s = -S + 2 * S * e; y = fl + Math.sin(q * Math.PI) * 0.3; gait.sw[i] = true; }
   s *= gait.amp; y = fl + (y - fl) * gait.amp; _dv.set((i ? 1 : -1) * 0.29 + gait.mx * s, y, -0.2 + gait.mz * s); out.set((i ? 1 : -1) * 0.34, -0.45, -0.34).lerp(_dv, 1 - gait.air); return true;      // állva a két kezére támaszkodik

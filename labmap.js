@@ -8,11 +8,11 @@
 //  Lépcsők: előtér, csarnok (2), raktár. Nyitható ajtók mindenhol.
 // ============================================================
 import * as THREE from 'three';
-import * as TX from './textures.js?v=77';
-import { getMat } from './editor_parts.js?v=77';
-import { bloodWriting } from './gamemap.js?v=77';
-import { createKit, ctex, speckle, blot, blotW } from './mapkit.js?v=77';
-import { buildBigLab, BIG } from './biglab.js?v=77';
+import * as TX from './textures.js?v=78';
+import { getMat } from './editor_parts.js?v=78';
+import { bloodWriting } from './gamemap.js?v=78';
+import { createKit, ctex, speckle, blot, blotW } from './mapkit.js?v=78';
+import { buildBigLab, BIG } from './biglab.js?v=78';
 export { BIG };
 
 const rng = TX.rng;
