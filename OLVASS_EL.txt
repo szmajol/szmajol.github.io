@@ -212,6 +212,33 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v80-BAN
+------------
+- A véres SEGÍTSÉG felirat a lobbyban arrébb került (már nem lóg a lift fölé).
+- A SURVIVAL szigetek teljesen új, élénk grafikát kaptak: kék ég nappal és felhőkkel, türkiz víz
+  hullámokkal és habbal a parton, élénkzöld fű fűcsomókkal és virágokkal, szögletes (low poly) fák,
+  bokrok és kövek, lankás homokos part, világosabb kő templomok, kétszer messzebbre látsz.
+ÚJ A v79-BEN (SURVIVAL SZIGETEK - 1. RÉSZ)
+------------
+- A lobby északi falában LIFT van, felirata SURVIVAL. Beállsz, megnyomod a gombot, és felvisz az egyik templomba.
+- 7 sziget (6 nagy + 1 kicsi) hidakkal összekötve, körülötte tenger. A mély vízben úszol
+  (VR: a kezeddel evezel, PC: W A S D, SPACE = fel). Sok üres hely maradt építkezni.
+- 3 egyforma romos, bedeszkázott templom = SAFE ZONE (nincs PVP). Mindegyikben: tábla + import + prés,
+  barkácsasztal, KEMENCE, térkép a falon, és lift: vissza a lobbyba vagy a másik 2 templomba.
+- A templomon kívül a fegyver elsül, lehet PVP.
+- Fák (balta: fa, fűrészpor, levél, bot, rugalmas bot), bokrok (kézzel / jobb klikk: levél, rugalmas bot,
+  bogyó, néha bot), kövek és kavicsok (kő), vas / sulfur érc és szén (csákány). 2 bánya, sok érccel.
+  30 perc után visszanőnek (ha nem áll ott valaki).
+- KEMENCE: nyers vas / nyers sulfur + fa = vas / sulfur, a fából szén marad. Fából magában is szén lesz.
+- Kaja csík (csak a szigeteken): kb. 45 perc alatt fogy el, utána lassan fogy az életed.
+  Bogyó, KONZERV, GYÜMÖLCS KONZERV: a szádhoz emeled (PC: bal klikk). A gyümölcs konzerv gyógyít is.
+- Új tárgyak: kő, nyers vas, nyers sulfur, fűrészpor, levél, rugalmas bot, bogyó, vas léc, vas pálca,
+  mágnes, számológép, félautomata szerkezet, akkumulátor, elem, pisztoly cső, benzin, papír, konzervek,
+  KŐ BALTA, KŐ CSÁKÁNY.
+- Csak a szigeteken craftolható: kő balta, kő csákány, HÁTI TÁSKA (fa + levél + bot + rugalmas bot),
+  NAGY HÁTI TÁSKA, vas léc, vas pálca, papír, konzervek.
+- A szigeteken tapasz nélkül is magadra teheted a fegyvert (hátra / az alkarodra).
+- Új hangok (mind itt készül): fejszecsapás, bokor zörgés, kidőlő fa, evés, lift.
 ÚJ A v78-BAN
 ------------
 - PC: ha szörny vagy, járás közben a szörny kezei is lépkednek (eddig csak állva maradtak). Mindhárom szörnynél.

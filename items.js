@@ -55,7 +55,31 @@ export const IT = {
   hammer:    { n: 'KALAPÁCS', s: [110, 6], sl: 1 },      // (v74) fa darabbal deszkázol vele
   axe:       { n: 'BALTA', s: [40, 2], sl: 1 },          // (v74) kiszedi a deszkát
   pickaxe:   { n: 'CSÁKÁNY', s: [36, 2], sl: 1 },        // (v75) vas roncsokból vasat üt ki
+  // (v79) SURVIVAL SZIGET: nyersanyagok, új alkatrészek, kaja, kő szerszámok
+  stone:     { n: 'KŐ', s: [2, 0], sl: 1, st: 1 },
+  oreiron:   { n: 'NYERS VAS', s: [4, 0], sl: 1, st: 1 },
+  oresulf:   { n: 'NYERS SULFUR', s: [5, 0], sl: 1, st: 1 },
+  sawdust:   { n: 'FŰRÉSZPOR', s: [1, 0], sl: 1, st: 1 },
+  leaves:    { n: 'LEVÉL', s: [1, 0], sl: 1, st: 1 },
+  twig:      { n: 'RUGALMAS BOT', s: [2, 0], sl: 1, st: 1 },
+  berry:     { n: 'BOGYÓ', s: [2, 0], sl: 1, st: 1, food: 1 },
+  ironbar:   { n: 'VAS LÉC', s: [14, 1], sl: 1, st: 1 },
+  ironrod:   { n: 'VAS PÁLCA', s: [10, 1], sl: 1, st: 1 },
+  magnet:    { n: 'MÁGNES', s: [40, 2], sl: 1, st: 1 },
+  calc:      { n: 'SZÁMOLÓGÉP', s: [60, 3], sl: 1, st: 1 },
+  semiauto:  { n: 'FÉLAUTOMATA SZERKEZET', s: [150, 8], sl: 1, st: 1 },
+  accu:      { n: 'AKKUMULÁTOR', s: [80, 4], sl: 1, st: 1 },
+  battery:   { n: 'ELEM', s: [20, 1], sl: 1, st: 1 },
+  pbarrel:   { n: 'PISZTOLY CSŐ', s: [40, 2], sl: 1, st: 1 },
+  gas:       { n: 'BENZIN', s: [30, 2], sl: 1, st: 1 },
+  paper:     { n: 'PAPÍR', s: [2, 0], sl: 1, st: 1 },
+  can:       { n: 'KONZERV', s: [20, 1], sl: 1, st: 1, food: 1 },
+  fruitcan:  { n: 'GYÜMÖLCS KONZERV', s: [24, 1], sl: 1, st: 1, food: 1 },
+  stoneaxe:  { n: 'KŐ BALTA', s: [6, 0], sl: 1 },
+  stonepick: { n: 'KŐ CSÁKÁNY', s: [6, 0], sl: 1 },
 };
+// (v79) ezek csak a SURVIVAL szigetek barkácsasztalán (i: 1) vagy a kemencében (f: 1) készülnek; also: mellé ez is lesz
+export const ISL_KEYS = ['stone', 'oreiron', 'oresulf', 'sawdust', 'leaves', 'twig', 'berry', 'ironbar', 'ironrod', 'magnet', 'calc', 'semiauto', 'accu', 'battery', 'pbarrel', 'gas', 'paper', 'can', 'fruitcan', 'stoneaxe', 'stonepick'];
 export const SHOP = Object.keys(IT).filter(k => IT[k].buy != null).sort((a, b) => IT[a].buy - IT[b].buy);      // (v73) ár szerint növekvő sorban
 export const RECIPES = [
   { out: 'shotgun', need: [['stock', 1], ['barrel', 1], ['wood', 1], ['spring', 1], ['iron', 3], ['rifmag', 1]] },
@@ -71,6 +95,21 @@ export const RECIPES = [
   { out: 'hammer', need: [['iron', 16], ['branch', 1]] },
   { out: 'axe', need: [['iron', 4], ['branch', 2]] },
   { out: 'pickaxe', need: [['iron', 3], ['branch', 2]] },
+  // (v79) csak a szigeteken
+  { out: 'stoneaxe', i: 1, need: [['stone', 5], ['branch', 1], ['twig', 2]] },
+  { out: 'stonepick', i: 1, need: [['stone', 6], ['branch', 1], ['twig', 2]] },
+  { out: 'backpack', i: 1, need: [['wood', 4], ['leaves', 8], ['branch', 2], ['twig', 4]] },
+  { out: 'bigpack', i: 1, need: [['backpack', 1], ['leaves', 16], ['twig', 8], ['ironrod', 2]] },
+  { out: 'ironbar', i: 1, n: 2, batch: 10, need: [['iron', 3]] },
+  { out: 'ironrod', i: 1, n: 3, batch: 10, need: [['iron', 2]] },
+  { out: 'paper', i: 1, n: 2, batch: 10, need: [['sawdust', 4], ['leaves', 1]] },
+  { out: 'can', i: 1, need: [['iron', 2], ['berry', 6]] },
+  { out: 'fruitcan', i: 1, need: [['iron', 2], ['berry', 4], ['leaves', 2]] },
+  // kemence: a fa a tüzelő, a végén szén marad belőle
+  { out: 'iron', f: 1, n: 1, batch: 20, also: [['coal', 1]], need: [['oreiron', 1], ['wood', 1]] },
+  { out: 'sulfur', f: 1, n: 1, batch: 20, also: [['coal', 1]], need: [['oresulf', 1], ['wood', 1]] },
+  { out: 'coal', f: 1, n: 2, batch: 20, need: [['wood', 2]] },
+  { out: 'can', f: 1, need: [['iron', 2], ['berry', 6]] },
 ];
 // fejlesztések: melyik alkatrész melyik fegyverre jó
 export const UPG = [
@@ -324,6 +363,34 @@ export function buildPart(k, at = 0) {
     case 'ammosg': return ammoBox(0x6a1a1a, 'SHOTGUN', '#e8d9b0', '#6a1a1a', (a, x, y, z) => { a(cyl(0.0078, 0.0078, 0.03, 10), ph(0x9a1c1c, 50), x, y, z); a(cyl(0.0081, 0.0081, 0.009, 10), brass(), x, y + 0.013, z); });
     case 'ammorif': return ammoBox(0x33452c, 'RIFLE', '#dfe3c8', '#2a3a22', (a, x, y, z) => { a(cyl(0.0055, 0.0055, 0.03, 10), brass(), x, y, z); a(new THREE.ConeGeometry(0.0045, 0.02, 10), copper(), x, y + 0.025, z); });
     case 'ammorev': return ammoBox(0x2a3550, 'PISZTOLY', '#e6e0cc', '#22304a', (a, x, y, z) => { a(cyl(0.0055, 0.0055, 0.02, 10), brass(), x, y - 0.004, z); a(sph(0.0052, 10, 6), ph(0x7a7d82, 80), x, y + 0.006, z); });
+    // (v79) SURVIVAL nyersanyagok, alkatrészek, kaja
+    case 'stone': case 'oreiron': case 'oresulf': {
+      const base = mat('stn', () => new THREE.MeshLambertMaterial({ color: 0x86827a, flatShading: true })), sp = k === 'oreiron' ? mat('orI', () => new THREE.MeshLambertMaterial({ color: 0xa0522a, flatShading: true })) : k === 'oresulf' ? mat('orS', () => new THREE.MeshLambertMaterial({ color: 0xd8c020, flatShading: true })) : null;
+      add(new THREE.DodecahedronGeometry(0.04, 0), base, 0, 0, -0.04, 0.3, 0.5).scale.set(1, 0.75, 1.1); add(new THREE.DodecahedronGeometry(0.024, 0), base, 0.03, -0.006, -0.02, 0.8, 0.1);
+      if (sp) for (const [x, y, z] of [[0.012, 0.024, -0.05], [-0.022, 0.012, -0.03], [0.026, 0.008, -0.06], [-0.01, 0.02, -0.018]]) add(new THREE.OctahedronGeometry(0.011, 0), sp, x, y, z, x * 40, y * 30); break;
+    }
+    case 'sawdust': { add(new THREE.LatheGeometry([[0, -0.03], [0.03, -0.03], [0.036, -0.012], [0.03, 0.01], [0.012, 0.022], [0.016, 0.03]].map(([r, y]) => new THREE.Vector2(r, y)), 16), mat('swd', () => new THREE.MeshLambertMaterial({ color: 0xa8865a, side: THREE.DoubleSide })), 0, 0, -0.04); add(sph(0.026, 12, 8), mat('swd2', () => new THREE.MeshLambertMaterial({ color: 0xd9b884, flatShading: true })), 0, 0.012, -0.04).scale.set(1, 0.55, 1); add(new THREE.PlaneGeometry(0.036, 0.02), tagTex('POR', '#d9c4a0', '#5a3a1a'), 0, -0.01, -0.0045); break; }
+    case 'leaves': { const m = mat('lvs', () => new THREE.MeshLambertMaterial({ color: 0x3f7a2a, side: THREE.DoubleSide })), m2 = mat('lvs2', () => new THREE.MeshLambertMaterial({ color: 0x5a9634, side: THREE.DoubleSide })); for (let i = 0; i < 5; i++) { const s = new THREE.Shape(); s.moveTo(0, 0); s.quadraticCurveTo(0.03, 0.04, 0, 0.09); s.quadraticCurveTo(-0.03, 0.04, 0, 0); add(new THREE.ShapeGeometry(s, 6), i % 2 ? m : m2, (i - 2) * 0.012, 0.002 * i, -0.02, -H + 0.1 * i, 0, (i - 2) * 0.45); } break; }
+    case 'twig': { const m = mat('twg', () => new THREE.MeshLambertMaterial({ color: 0x8a6a3c })); const c2 = new THREE.CatmullRomCurve3([[0, 0, 0.04], [0.015, 0.01, -0.06], [-0.01, 0.02, -0.16], [0.02, 0.035, -0.26]].map(q => new THREE.Vector3(...q))); add(new THREE.TubeGeometry(c2, 20, 0.006, 6), m); add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.006, 0.012, -0.1], [0.04, 0.03, -0.14], [0.06, 0.06, -0.15]].map(q => new THREE.Vector3(...q))), 8, 0.0035, 5), m); add(sph(0.012, 8, 6), mat('lvs', () => new THREE.MeshLambertMaterial({ color: 0x3f7a2a, side: THREE.DoubleSide })), 0.06, 0.062, -0.15).scale.set(1, 0.4, 1.6); break; }
+    case 'berry': { const m = mat('bry', () => new THREE.MeshPhongMaterial({ color: 0xa3141e, shininess: 90, specular: 0xff9090 })); for (const [x, y, z] of [[0, 0, -0.03], [0.016, 0.004, -0.024], [-0.014, 0.006, -0.036], [0.004, 0.016, -0.034], [0.008, -0.006, -0.046]]) add(sph(0.011, 10, 8), m, x, y, z); add(cyl(0.0015, 0.0015, 0.03, 4), lam(0x5a4a20), 0.002, 0.026, -0.03, 0.4); break; }
+    case 'ironbar': { const m = ph(0x6b6f76, 90, 0x9aa0aa); add(box(0.018, 0.008, 0.32), m, 0, 0, -0.12); add(box(0.018, 0.008, 0.32), m, 0, 0.01, -0.13, 0, 0.06); break; }
+    case 'ironrod': { const m = ph(0x5d6168, 100, 0xaab0b8); for (const x of [-0.008, 0.008]) add(cyl(0.004, 0.004, 0.34, 8), m, x, 0, -0.13, -H); break; }
+    case 'magnet': { const m = ph(0xb02020, 70, 0xff8888), s = new THREE.Shape(); s.absarc(0, 0, 0.035, 0, PI, false); s.lineTo(-0.02, -0.03); s.lineTo(-0.02, 0); s.absarc(0, 0, 0.02, PI, 0, true); s.lineTo(0.02, -0.03); s.lineTo(0.035, -0.03); s.closePath(); add(new THREE.ExtrudeGeometry(s, { depth: 0.016, bevelEnabled: false }), m, 0, 0.01, -0.04, -H); for (const x of [-0.0275, 0.0275]) add(box(0.016, 0.012, 0.017), ph(0xc8ccd2, 110), x, 0.0, -0.068); break; }
+    case 'calc': { add(box(0.07, 0.012, 0.1), lam(0x2a2d33), 0, 0, -0.05); add(box(0.056, 0.002, 0.022), mat('lcd', () => new THREE.MeshBasicMaterial({ color: 0x8fb08a })), 0, 0.007, -0.082); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) add(box(0.01, 0.003, 0.009), lam(j === 3 ? 0xc86a20 : 0x8a8e96), -0.021 + j * 0.014, 0.007, -0.06 + i * 0.014); break; }
+    case 'semiauto': { const m = ph(0x2c2f34, 90, 0x888888); add(box(0.03, 0.04, 0.13), m, 0, 0, -0.06); add(box(0.034, 0.01, 0.06), ph(0x9aa0aa, 120), 0, 0.024, -0.08); add(cyl(0.006, 0.006, 0.06, 10), ph(0x9aa0aa, 120), 0.012, 0.01, -0.13, -H); add(new THREE.TorusGeometry(0.008, 0.002, 6, 12), ph(0x9aa0aa, 120), 0, -0.022, -0.03); break; }
+    case 'accu': { add(box(0.09, 0.07, 0.06), lam(0x1d2024), 0, 0, -0.04); add(box(0.092, 0.01, 0.062), lam(0x3a3e44), 0, 0.04, -0.04); for (const [x, c] of [[-0.028, 0xb02020], [0.028, 0x202020]]) add(cyl(0.007, 0.007, 0.012, 10), lam(c), x, 0.05, -0.04); add(new THREE.PlaneGeometry(0.06, 0.03), tagTex('12V', '#e8d020', '#1d2024'), 0, 0, -0.0095); break; }
+    case 'battery': { add(cyl(0.012, 0.012, 0.05, 14), ph(0x1d6a3a, 80), 0, 0, -0.03, -H); add(cyl(0.012, 0.012, 0.012, 14), ph(0x202020, 60), 0, 0, -0.0115, -H); add(cyl(0.004, 0.004, 0.004, 8), ph(0xc8ccd2, 120), 0, 0, -0.057, -H); break; }
+    case 'pbarrel': { const m = ph(0x2a2d32, 110, 0x9aa0aa); add(cyl(0.008, 0.009, 0.13, 16), m, 0, 0, -0.06, -H); add(cyl(0.0045, 0.0045, 0.132, 10, true), lam(0x050505), 0, 0, -0.06, -H); break; }
+    case 'gas': { add(box(0.07, 0.1, 0.04), ph(0xb01c14, 60), 0, 0, -0.03); add(cyl(0.008, 0.01, 0.024, 10), lam(0x202020), 0.022, 0.06, -0.03); add(box(0.012, 0.03, 0.03), lam(0x202020), -0.02, 0.06, -0.03); add(new THREE.PlaneGeometry(0.05, 0.03), tagTex('BENZIN', '#e8d020', '#2a1a10'), 0, 0, -0.0095); break; }
+    case 'paper': { const m = mat('ppr', () => new THREE.MeshLambertMaterial({ color: 0xeeeadf, side: THREE.DoubleSide })); for (let i = 0; i < 4; i++) add(box(0.07, 0.0015, 0.095), m, 0.002 * i, i * 0.0018, -0.05, 0, 0.06 * i); break; }
+    case 'can': case 'fruitcan': { const f = k === 'fruitcan'; add(cyl(0.028, 0.028, 0.07, 18), ph(0xb8bcc2, 110, 0xffffff), 0, 0, -0.03); add(cyl(0.0285, 0.0285, 0.05, 18, true), tagTex(f ? 'GYÜMÖLCS' : 'KONZERV', f ? '#d8402a' : '#2a5a8a', '#ffffff'), 0, 0, -0.03); break; }
+    case 'stoneaxe': case 'stonepick': {
+      const w = mat('saw', () => new THREE.MeshLambertMaterial({ color: 0x8a6a3c })), s = mat('sas', () => new THREE.MeshLambertMaterial({ color: 0x7e7a72, flatShading: true })), r = mat('sar', () => new THREE.MeshLambertMaterial({ color: 0xb8a070 }));
+      add(cyl(0.013, 0.015, 0.44, 8), w, 0, 0, -0.17, -H);
+      if (k === 'stoneaxe') add(new THREE.DodecahedronGeometry(0.05, 0), s, 0, -0.045, -0.37).scale.set(0.45, 1.5, 0.9);
+      else for (const sd of [-1, 1]) add(new THREE.ConeGeometry(0.022, 0.12, 6), s, 0, sd * 0.06, -0.37, sd > 0 ? 0 : PI);
+      for (const z of [-0.35, -0.385]) add(new THREE.TorusGeometry(0.017, 0.004, 5, 10), r, 0, 0, z); break;
+    }
     case 'laser': {
       add(cyl(0.011, 0.011, 0.13, 18), ph(0x17191d, 100, 0x888888), 0, 0, -0.035, -H); add(cyl(0.0122, 0.0122, 0.014, 18), ph(0x8a1c1c, 90, 0xff8888), 0, 0, -0.098, -H); add(cyl(0.0122, 0.0122, 0.01, 18), Mt.steel, 0, 0, 0.03, -H);
       add(cyl(0.004, 0.004, 0.003, 10), ph(0xc02020, 60), 0, 0.0115, -0.06); add(new THREE.CircleGeometry(0.005, 12), mat('lzl', () => new THREE.MeshBasicMaterial({ color: 0xff3030 })), 0, 0, -0.1056, 0, PI); break;
