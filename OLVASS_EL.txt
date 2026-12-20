@@ -212,6 +212,22 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v81-BEN
+------------
+- LIFT: azonnal indul, és amíg megy, nem lehet kisétálni belőle. Ami a kezedben van, az a lifttel
+  nem jön át: a labor tárgyaid a labor táblájára kerülnek.
+- SURVIVAL TÁRGYAK KÓDONKÉNT: a szigeten más a táblád és a tárgyaid, mint a laborban, és minden szoba
+  kódnak külön. Ha visszajössz ugyanabba a kódba, megvan a házad és a tárgyaid. Ha új vagy egy kódban,
+  kapsz egy táskát: fa csákány, fa balta, kalapács, barkácsasztal, bogyók.
+- ÉPÍTÉS: kalapáccsal padló, fal, ablakos fal, ajtós fal, lépcső, ferde tető (PC: R vagy görgő vált,
+  bal klikk lerak; VR: jobb A gomb vált, ütés a kék formára). Fejlesztés: FA -> KŐ -> TÉGLA -> VAS.
+  Az ajtót csak te nyitod (PC: E, VR: markolás). A barkácsasztalt le lehet rakni.
+- ROMBOLÁS: dinamit és az új C4 (8 mp múlva robban) szétviszi a házakat.
+- Sötétebb, párásabb, kidolgozottabb sziget: tájak (erdő, havas fenyves, sivatag pálmákkal és
+  kaktuszokkal, téglaváros gyárral és kéménnyel, világítótorony), sötétkék tenger.
+- Berendezett NPC épületek ládákkal; körülöttük banditák laknak, akik megtámadnak. Itt lehet PVP-zni.
+  Csak a templom belsejében nincs harc.
+- Javítva: falhoz közel ismétlődő érintés hang, egymásba lógó (villogó) falak a templomban.
 ÚJ A v80-BAN
 ------------
 - A véres SEGÍTSÉG felirat a lobbyban arrébb került (már nem lóg a lift fölé).

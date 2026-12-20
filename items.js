@@ -77,9 +77,14 @@ export const IT = {
   fruitcan:  { n: 'GYÜMÖLCS KONZERV', s: [24, 1], sl: 1, st: 1, food: 1 },
   stoneaxe:  { n: 'KŐ BALTA', s: [6, 0], sl: 1 },
   stonepick: { n: 'KŐ CSÁKÁNY', s: [6, 0], sl: 1 },
+  // (v81) kezdő csomag + robbanó
+  woodaxe:   { n: 'FA BALTA', s: [3, 0], sl: 1 },
+  woodpick:  { n: 'FA CSÁKÁNY', s: [3, 0], sl: 1 },
+  c4:        { n: 'C4', s: [900, 40], sl: 1 },
+  wbench:    { n: 'BARKÁCSASZTAL (LERAKHATÓ)', s: [20, 1], sl: 3 },
 };
 // (v79) ezek csak a SURVIVAL szigetek barkácsasztalán (i: 1) vagy a kemencében (f: 1) készülnek; also: mellé ez is lesz
-export const ISL_KEYS = ['stone', 'oreiron', 'oresulf', 'sawdust', 'leaves', 'twig', 'berry', 'ironbar', 'ironrod', 'magnet', 'calc', 'semiauto', 'accu', 'battery', 'pbarrel', 'gas', 'paper', 'can', 'fruitcan', 'stoneaxe', 'stonepick'];
+export const ISL_KEYS = ['stone', 'oreiron', 'oresulf', 'sawdust', 'leaves', 'twig', 'berry', 'ironbar', 'ironrod', 'magnet', 'calc', 'semiauto', 'accu', 'battery', 'pbarrel', 'gas', 'paper', 'can', 'fruitcan', 'stoneaxe', 'stonepick', 'woodaxe', 'woodpick', 'c4', 'wbench'];
 export const SHOP = Object.keys(IT).filter(k => IT[k].buy != null).sort((a, b) => IT[a].buy - IT[b].buy);      // (v73) ár szerint növekvő sorban
 export const RECIPES = [
   { out: 'shotgun', need: [['stock', 1], ['barrel', 1], ['wood', 1], ['spring', 1], ['iron', 3], ['rifmag', 1]] },
@@ -96,6 +101,10 @@ export const RECIPES = [
   { out: 'axe', need: [['iron', 4], ['branch', 2]] },
   { out: 'pickaxe', need: [['iron', 3], ['branch', 2]] },
   // (v79) csak a szigeteken
+  { out: 'woodaxe', i: 1, need: [['wood', 4], ['branch', 1], ['twig', 1]] },
+  { out: 'woodpick', i: 1, need: [['wood', 5], ['branch', 1], ['twig', 1]] },
+  { out: 'wbench', i: 1, need: [['wood', 20], ['stone', 6], ['branch', 2]] },
+  { out: 'c4', i: 1, need: [['powder', 24], ['plastic', 8], ['battery', 1], ['calc', 1]] },
   { out: 'stoneaxe', i: 1, need: [['stone', 5], ['branch', 1], ['twig', 2]] },
   { out: 'stonepick', i: 1, need: [['stone', 6], ['branch', 1], ['twig', 2]] },
   { out: 'backpack', i: 1, need: [['wood', 4], ['leaves', 8], ['branch', 2], ['twig', 4]] },
@@ -384,12 +393,22 @@ export function buildPart(k, at = 0) {
     case 'gas': { add(box(0.07, 0.1, 0.04), ph(0xb01c14, 60), 0, 0, -0.03); add(cyl(0.008, 0.01, 0.024, 10), lam(0x202020), 0.022, 0.06, -0.03); add(box(0.012, 0.03, 0.03), lam(0x202020), -0.02, 0.06, -0.03); add(new THREE.PlaneGeometry(0.05, 0.03), tagTex('BENZIN', '#e8d020', '#2a1a10'), 0, 0, -0.0095); break; }
     case 'paper': { const m = mat('ppr', () => new THREE.MeshLambertMaterial({ color: 0xeeeadf, side: THREE.DoubleSide })); for (let i = 0; i < 4; i++) add(box(0.07, 0.0015, 0.095), m, 0.002 * i, i * 0.0018, -0.05, 0, 0.06 * i); break; }
     case 'can': case 'fruitcan': { const f = k === 'fruitcan'; add(cyl(0.028, 0.028, 0.07, 18), ph(0xb8bcc2, 110, 0xffffff), 0, 0, -0.03); add(cyl(0.0285, 0.0285, 0.05, 18, true), tagTex(f ? 'GYÜMÖLCS' : 'KONZERV', f ? '#d8402a' : '#2a5a8a', '#ffffff'), 0, 0, -0.03); break; }
-    case 'stoneaxe': case 'stonepick': {
-      const w = mat('saw', () => new THREE.MeshLambertMaterial({ color: 0x8a6a3c })), s = mat('sas', () => new THREE.MeshLambertMaterial({ color: 0x7e7a72, flatShading: true })), r = mat('sar', () => new THREE.MeshLambertMaterial({ color: 0xb8a070 }));
+    case 'stoneaxe': case 'stonepick': case 'woodaxe': case 'woodpick': {
+      const wd = k === 'woodaxe' || k === 'woodpick', w = mat('saw', () => new THREE.MeshLambertMaterial({ color: 0x8a6a3c })), s = wd ? mat('saw2', () => new THREE.MeshLambertMaterial({ color: 0x6a4a28, flatShading: true })) : mat('sas', () => new THREE.MeshLambertMaterial({ color: 0x7e7a72, flatShading: true })), r = mat('sar', () => new THREE.MeshLambertMaterial({ color: 0xb8a070 }));
       add(cyl(0.013, 0.015, 0.44, 8), w, 0, 0, -0.17, -H);
-      if (k === 'stoneaxe') add(new THREE.DodecahedronGeometry(0.05, 0), s, 0, -0.045, -0.37).scale.set(0.45, 1.5, 0.9);
-      else for (const sd of [-1, 1]) add(new THREE.ConeGeometry(0.022, 0.12, 6), s, 0, sd * 0.06, -0.37, sd > 0 ? 0 : PI);
+      if (k === 'stoneaxe' || k === 'woodaxe') add(wd ? box(0.03, 0.1, 0.07) : new THREE.DodecahedronGeometry(0.05, 0), s, 0, -0.045, -0.37).scale.set(wd ? 1 : 0.45, wd ? 1 : 1.5, wd ? 1 : 0.9);
+      else for (const sd of [-1, 1]) add(new THREE.ConeGeometry(0.022, 0.12, wd ? 4 : 6), s, 0, sd * 0.06, -0.37, sd > 0 ? 0 : PI);
       for (const z of [-0.35, -0.385]) add(new THREE.TorusGeometry(0.017, 0.004, 5, 10), r, 0, 0, z); break;
+    }
+    case 'c4': {      // (v81) szürke gyurma téglák szalaggal, kis kijelző és drótok
+      const cl = mat('c4c', () => new THREE.MeshLambertMaterial({ color: 0xcfc7ad })), tp = mat('c4t', () => new THREE.MeshLambertMaterial({ color: 0x2c3a2a })), sc = mat('c4s', () => new THREE.MeshBasicMaterial({ color: 0x3aff6a }));
+      for (const x of [-0.032, 0.032]) add(box(0.06, 0.04, 0.13), cl, x, 0, -0.07); for (const z of [-0.03, -0.11]) add(box(0.13, 0.044, 0.018), tp, 0, 0, z);
+      add(box(0.05, 0.012, 0.035), ph(0x1a1a1a, 40), 0, 0.027, -0.07); add(box(0.034, 0.002, 0.02), sc, 0, 0.034, -0.07);
+      for (const [c, x] of [[0xc02020, -0.012], [0x2040c0, 0.012]]) add(cyl(0.0025, 0.0025, 0.06, 6), lam(c), x, 0.03, -0.03, H); break;
+    }
+    case 'wbench': {      // (v81) összecsukott barkácsasztal: deszka lap, lábak, szerszámok
+      const w = mat('saw', () => new THREE.MeshLambertMaterial({ color: 0x8a6a3c })), d = mat('wbd', () => new THREE.MeshLambertMaterial({ color: 0x5a3e22 }));
+      add(box(0.36, 0.03, 0.2), w, 0, 0, -0.1); for (const x of [-0.15, 0.15]) add(box(0.025, 0.025, 0.19), d, x, -0.028, -0.1); add(box(0.02, 0.06, 0.02), Mt.steel, 0.1, 0.03, -0.06); add(box(0.08, 0.02, 0.02), Mt.steel, -0.08, 0.025, -0.13); break;
     }
     case 'laser': {
       add(cyl(0.011, 0.011, 0.13, 18), ph(0x17191d, 100, 0x888888), 0, 0, -0.035, -H); add(cyl(0.0122, 0.0122, 0.014, 18), ph(0x8a1c1c, 90, 0xff8888), 0, 0, -0.098, -H); add(cyl(0.0122, 0.0122, 0.01, 18), Mt.steel, 0, 0, 0.03, -H);
