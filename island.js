@@ -123,7 +123,20 @@ const ROADS = [[124, 224, 176, 228], [148, 200, 152, 246], [132, 212, 136, 244],
 const onRoad = (x, z) => ROADS.some(r => x > r[0] && x < r[2] && z > r[1] && z < r[3]);
 const YARDS = STRUCTS.filter(S => S.k === 'fence');
 const inYard = (x, z) => YARDS.some(S => Math.abs(x - S.x) < S.w / 2 + 0.5 && Math.abs(z - S.z) < S.d / 2 + 0.5);
-function shapeH(x, z) {
+// (v83) BÁNYA ALAGÚT: a gödör hegy felőli falából ~20 m-es folyosó a hegybe (ott a talaj le van vágva a gödör aljáig, fölötte kő tető és a hegy kőzete)
+const qFloor = Q => Q.fl != null ? Q.fl : (Q.fl = islandH(Q.x, Q.z) - 4.6);
+function mineCut(x, z) {
+  let s = 0;
+  for (const Q of QUARRY) {
+    const ux = -Math.cos(Q.a), uz = -Math.sin(Q.a), dx = x - Q.x, dz = z - Q.z, t = dx * ux + dz * uz - (Q.r - 2), l = Math.abs(dz * ux - dx * uz);
+    if (t < -2 || t > 23 || l > 4.4) continue;
+    const a = l < 2.7 ? 1 : 1 - (l - 2.7) / 1.7, b = t > 21 ? 1 - (t - 21) / 2 : 1, w = Math.min(a, b), q = w * w * (3 - 2 * w); if (q > s) { s = q; mineCut.Q = Q; }
+  }
+  return s;
+}
+function mineNear(x, z, m) { for (const Q of QUARRY) { const ux = -Math.cos(Q.a), uz = -Math.sin(Q.a), dx = x - Q.x, dz = z - Q.z, t = dx * ux + dz * uz - (Q.r - 2), l = Math.abs(dz * ux - dx * uz); if (t > -2 - m && t < 23 + m && l < 4.4 + m) return true; } return false; }
+function shapeH(x, z) { const h = shapeH0(x, z), s = mineCut(x, z); if (!s) return h; const f = qFloor(mineCut.Q) + (fbm(x * 0.2, z * 0.2, 31, 2) - 0.5) * 0.25; return f < h ? h + (f - h) * s : h; }
+function shapeH0(x, z) {
   let h = islandH(x, z);
   // kőfejtők: 4-5 m mély gödör, az egyik oldalán lejtő
   for (const Q of QUARRY) {
@@ -294,8 +307,13 @@ function nodeGeo(v) {
   if (v >= 3 && v <= 6) {
     const r = rng(300 + v), base = [C(0x6a665e), C(0x5e5650), C(0x6a665c), C(0x45434a)][v - 3];
     const g = rockGeo(30 + v, 1.0, 0.75, 0.85, base, null, 0), col = g.attributes.color, nor = g.attributes.normal;
-    for (let i = 0; i < col.count; i += 3) if (nor.getY(i) > 0.72 && r() < (v === 3 ? 0.55 : 0.3)) { const k = 0.85 + r() * 0.25; for (let j = 0; j < 3; j++) col.setXYZ(i + j, 0.06 * k, 0.1 * k, 0.03 * k); }      // moha a tetején
-    const L = [g];
+    // (v83) moha: halvány zöldes árnyalat a felső lapokon + nagyon apró, halványzöld pöttyök (nem nagy sötét foltok)
+    const L = [g], pp = g.attributes.position, mC = [C(0x86a262), C(0x98b272), C(0x76924f)];
+    for (let i = 0; i < col.count; i += 3) if (nor.getY(i) > 0.6 && r() < (v === 3 ? 0.5 : 0.3)) {
+      const k = 0.18 + r() * 0.14; for (let j = 0; j < 3; j++) col.setXYZ(i + j, col.getX(i + j) * (1 - k) + mC[0][0] * k, col.getY(i + j) * (1 - k) + mC[0][1] * k, col.getZ(i + j) * (1 - k) + mC[0][2] * k);
+      const nd = 2 + ((r() * 4) | 0);
+      for (let d = 0; d < nd; d++) { let a = r(), b = r(); if (a + b > 1) { a = 1 - a; b = 1 - b; } const px = pp.getX(i) + (pp.getX(i + 1) - pp.getX(i)) * a + (pp.getX(i + 2) - pp.getX(i)) * b, py = pp.getY(i) + (pp.getY(i + 1) - pp.getY(i)) * a + (pp.getY(i + 2) - pp.getY(i)) * b, pz = pp.getZ(i) + (pp.getZ(i + 1) - pp.getZ(i)) * a + (pp.getZ(i + 2) - pp.getZ(i)) * b, s = 0.012 + r() * 0.02; L.push(vcol(new THREE.OctahedronGeometry(s, 0).scale(1, 0.35, 1).translate(px, py + 0.003, pz), mC[(r() * 3) | 0], 0.06, 500 + i + d)); }
+    }
     if (v === 3) { L.push(rockGeo(41, 0.38, 0.28, 0.32, C(0x625e56)).translate(0.95, -0.05, 0.35)); L.push(rockGeo(42, 0.3, 0.22, 0.26, C(0x6e6a62)).translate(-0.8, -0.05, -0.6)); return mergeGeometries(L, false); }
     const ore = v === 4 ? [C(0x9a5a2e), C(0x7a3e22), C(0xb4b8bc), C(0x8a4a26)] : v === 5 ? [C(0xd8c440), C(0xe8d860), C(0xb8a030)] : [C(0x141416), C(0x1e1e22), C(0x2a2a2e)], n = v === 6 ? 11 : 9;
     for (let i = 0; i < n; i++) {
@@ -346,7 +364,7 @@ function nodeGeoOld(v) {
   return mergeGeometries(L, false);
 }
 // ütköző (fal) és ütés-célpont mérete típusonként: [félszélesség, magasság]
-const NODE_COL = [[0.22, 6.5], [0.26, 6.5], null, [0.85, 1.1], [0.85, 1.1], [0.85, 1.1], [0.85, 1.1], null, [0.22, 6.5], [0.2, 6.5], [0.3, 3.2], [0.26, 6.5], [0.16, 7], [0.3, 0.55], [0.36, 0.55], null];
+const NODE_COL = [[0.22, 6.5], [0.26, 6.5], [0.42, 1.0], [0.85, 1.1], [0.85, 1.1], [0.85, 1.1], [0.85, 1.1], null, [0.22, 6.5], [0.2, 6.5], [0.3, 3.2], [0.26, 6.5], [0.16, 7], [0.3, 0.55], [0.36, 0.55], null];
 const NODE_HIT = [[0.42, 3.4], [0.45, 3.6], [0.95, 1.2], [1.0, 1.3], [1.0, 1.3], [1.0, 1.3], [1.0, 1.3], [0.38, 0.4], [0.42, 3.4], [0.4, 3.4], [0.45, 2.6], [0.45, 3.6], [0.35, 3.6], [1.4, 0.65], [0.45, 0.65], [0.6, 0.6]];
 
 // ============================================================
@@ -397,6 +415,7 @@ export function buildIsland() {
       if (onRoad(x, z)) c = mix3(cAsph, P.dirt, nz2 * 0.3); else if (inYard(x, z)) c = mix3(cConc, P.dirt, nz2 * 0.35);
       { const k = 0.9 + nz2 * 0.2; c = [c[0] * k, c[1] * k, c[2] * k]; }
       for (const Q of QUARRY) { const d = Math.hypot(x - Q.x, z - Q.z); if (d < Q.r + 6) c = mix3(c, cQ, Math.min(1, Math.max(0, (Q.r + 6 - d) / 6))); }
+      { const ms = mineCut(x, z); if (ms > 0) c = mix3(c, mix3(cQ, [0.16, 0.15, 0.13], 0.45), ms); }      // (v83) a bánya folyosó alja
       col[q * 3] = c[0]; col[q * 3 + 1] = c[1]; col[q * 3 + 2] = c[2];
     }
     for (let b = 0; b < per; b++) for (let a = 0; a < per; a++) { const p = b * n + a; idx.push(p, p + n, p + 1, p + 1, p + n, p + n + 1); }
@@ -478,14 +497,14 @@ void main(){ vec3 d = normalize(vD); vec3 c = mix(uHor, uTop, smoothstep(0.09, 0
     return out;
   }
   // talaj: 0.6 m-es lépcsőfokok a pont körül (újrahasznált dobozok)
-  const TS = 0.6, tcache = new Map(); let tframe = 0;
+  const TS = 0.45, tcache = new Map(); let tframe = 0;      // (v83) kisebb lépcsőfokok: a tárgyak nem lebegnek a lejtőn
   function terrainBoxes(p, r, out) {
     const R = Math.min(r, 3.3), i0 = Math.floor((p.x - R) / TS), i1 = Math.floor((p.x + R) / TS), j0 = Math.floor((p.z - R) / TS), j1 = Math.floor((p.z + R) / TS); tframe++;
     if (tcache.size > 6000) tcache.clear();
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
       const cx = (i + 0.5) * TS, cz = (j + 0.5) * TS; if (Math.hypot(cx - p.x, cz - p.z) > R + 0.45) continue;
       const k = i * 100003 + j; let b = tcache.get(k);
-      if (!b) { const x0 = i * TS, z0 = j * TS, hc = H(cx, cz), av = (H(x0, z0) + H(x0 + TS, z0) + H(x0, z0 + TS) + H(x0 + TS, z0 + TS)) / 4, top = Math.max(hc, av); b = new THREE.Box3(new THREE.Vector3(x0, top - 5, z0), new THREE.Vector3(x0 + TS, top, z0 + TS)); b.step = true; b.ter = true; tcache.set(k, b); }
+      if (!b) { const x0 = i * TS, z0 = j * TS, hc = H(cx, cz), av = (H(x0, z0) + H(x0 + TS, z0) + H(x0, z0 + TS) + H(x0 + TS, z0 + TS)) / 4, top = (hc + av) / 2; b = new THREE.Box3(new THREE.Vector3(x0, top - 5, z0), new THREE.Vector3(x0 + TS, top, z0 + TS)); b.step = true; b.ter = true; tcache.set(k, b); }
       if (b.max.y < p.y - r || b.max.y < O.y - 6.5) continue; out.push(b);
     }
     return out;
@@ -496,12 +515,13 @@ void main(){ vec3 d = normalize(vD); vec3 c = mix(uHor, uTop, smoothstep(0.09, 0
 
   // ---- anyagok + összegyűjtött darabok (a végén egybeolvasztjuk őket anyagonként) ----
   const L8 = o => new THREE.MeshLambertMaterial(o);
-  const MATS = { stone: L8({ map: stoneTex() }), wood: L8({ map: woodTex(), color: 0xb8a090 }), tile: L8({ map: tileTex(), color: 0xa09890 }), roof: L8({ map: roofTex(), side: THREE.DoubleSide, color: 0x9a8a80 }), dark: L8({ color: 0x1e1b18 }), rope: L8({ color: 0x6a5c40 }), moss: L8({ color: 0x3a5a26 }),
+  const MATS = { stone: L8({ map: stoneTex() }), wood: L8({ map: woodTex(), color: 0xb8a090 }), tile: L8({ map: tileTex(), color: 0xa09890 }), roof: L8({ map: roofTex(), side: THREE.DoubleSide, color: 0x9a8a80 }), dark: L8({ color: 0x1e1b18 }), rope: L8({ color: 0x6a5c40 }), moss: L8({ color: 0x7f9a5c }),
     brick: L8({ map: brickTex() }), plank: L8({ map: plankTex() }), conc: L8({ map: concTex() }), metal: L8({ map: metalTex(), side: THREE.DoubleSide }), sand: L8({ map: sandTex() }), floor: L8({ map: floorTex() }),
     furn: L8({ map: woodTex(), color: 0x8a7462 }), cloth: L8({ color: 0x5a5448 }), iron: L8({ color: 0x45484c }), snow: L8({ color: 0xe8edf0 }), asph: L8({ color: 0x2e2e2c }), glass: L8({ color: 0x1c2a30 }),
-    contR: L8({ map: metalTex(), color: 0x9a4c3a }), contB: L8({ map: metalTex(), color: 0x50687e }), contG: L8({ map: metalTex(), color: 0x5c6e4a }) };
+    contR: L8({ map: metalTex(), color: 0x9a4c3a }), contB: L8({ map: metalTex(), color: 0x50687e }), contG: L8({ map: metalTex(), color: 0x5c6e4a }),
+    mine: L8({ map: detailTex(), color: 0x4e4a44 }), rockf: L8({ map: detailTex(), color: 0x6e6a62 }), lamp: new THREE.MeshBasicMaterial({ color: 0xffd27a }) };
   const PARTS = {}; for (const k in MATS) PARTS[k] = [];
-  const UVS = { stone: 2.4, wood: 1.2, tile: 1.6, roof: 2, dark: 1, rope: 1, moss: 1, brick: 2.2, plank: 2.4, conc: 2.5, metal: 2.4, sand: 2.2, floor: 2.4, furn: 1.2, cloth: 1, iron: 1, snow: 1, asph: 1, glass: 1, contR: 2.4, contB: 2.4, contG: 2.4 };
+  const UVS = { stone: 2.4, wood: 1.2, tile: 1.6, roof: 2, dark: 1, rope: 1, moss: 1, brick: 2.2, plank: 2.4, conc: 2.5, metal: 2.4, sand: 2.2, floor: 2.4, furn: 1.2, cloth: 1, iron: 1, snow: 1, asph: 1, glass: 1, contR: 2.4, contB: 2.4, contG: 2.4, mine: 1.5, rockf: 1.5, lamp: 1 };
   function part(m, geo, mat4) { geo.applyMatrix4(mat4); if (geo.index) geo = geo.toNonIndexed(); worldUV(geo, UVS[m]); PARTS[m].push(geo); }
   const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3();
 
@@ -573,15 +593,16 @@ void main(){ vec3 d = normalize(vD); vec3 c = mix(uHor, uTop, smoothstep(0.09, 0
     // oltár: deszkákkal befedve
     B('stone', -1.6, 1.6, 0.15, 1.05, -hz + 1.2, -hz + 2.4); for (let k = 0; k < 6; k++) B('wood', -1.75, 1.75, 1.05, 1.11, -hz + 1.12 + k * 0.23, -hz + 1.32 + k * 0.23, false, (r() - 0.5) * 0.05);
     // törött padok, törmelék, moha
-    for (let k = 0; k < 6; k++) { if (k === 2) continue; const z = 4 + (k % 3) * 2.3, sx = k < 3 ? -1 : 1; B('wood', sx * 1.4, sx * (1.4 + 2.6 * (0.5 + r() * 0.5)), 0.15, 0.6, z, z + 0.45, false, (r() - 0.5) * 0.15); }
-    for (let k = 0; k < 10; k++) { const x = (r() - 0.5) * 18, z = hz + 1 + r() * 7; if (Math.abs(x) < 3) continue; const s = 0.3 + r() * 0.6; B('stone', x, x + s, 0.0, s * 0.6, z, z + s * 0.8, false); }
-    for (let k = 0; k < 8; k++) { const sd = r() < 0.5 ? -1 : 1, z = (r() - 0.5) * CL, x = sd * (hx + 0.02); B('moss', x - 0.03, x + 0.03, 0.2 + r(), 2 + r() * 3, z, z + 0.8 + r(), false); }
+    for (let k = 0; k < 6; k++) { if (k === 2) continue; const z = 4 + (k % 3) * 2.3, sx = k < 3 ? -1 : 1; B('wood', sx * 1.4, sx * (1.4 + 2.6 * (0.5 + r() * 0.5)), 0.15, 0.6, z, z + 0.45, true, (r() - 0.5) * 0.15); }      // (v83) a padoknak is van ütközője
+    for (let k = 0; k < 10; k++) { const x = (r() - 0.5) * 18, z = hz + 1 + r() * 7; if (Math.abs(x) < 3) continue; const s = 0.3 + r() * 0.6; B('stone', x, x + s, -0.1, s * 0.6, z, z + s * 0.8, true); }
+    // (v83) moha: apró, halvány zöld foltok a fal tövében (nem nagy sötét lapok)
+    for (let k = 0; k < 30; k++) { const sd = r() < 0.5 ? -1 : 1, z = (r() - 0.5) * CL, x = sd * (hx + 0.012), y = 0.15 + r() * r() * 3.2, s = 0.05 + r() * 0.15; B('moss', x - 0.01, x + 0.01, y, y + s * (0.5 + r() * 0.6), z, z + s, false); }
     // a belső pontok, ahová a játék a gépeket teszi (o = a fal tövében, n = befelé néz)
     const sp = (x, z, nx, nz) => ({ o: W(x, z).setY(by + 0.15), n: N(nx, nz) });
     const a0 = W(-hx + 0.1, -hz + 0.1), a1 = W(hx - 0.1, hz - 0.1);      // (v81) a safe zone CSAK a templom belseje
     safes.push({
       i: ci, base: by + 0.15, ry: C.ry,
-      station: sp(-hx + T, -3.2, 1, 0), bench: sp(hx - T, -5.2, -1, 0), furnace: sp(hx - T, 1.6, -1, 0),
+      station: sp(-hx + T, -3.2, 1, 0), bench: sp(hx - T, -5.2, -1, 0), furnace: sp(hx - T, 1.6, -1, 0), codes: sp(-hx + T, 1.75, 1, 0),
       lift: sp(-3.6, -hz + T, 0, 1), travel: sp(3.6, -hz + T, 0, 1),
       spawn: W(0, 7).setY(by + 0.3), map: sp(3.6, -hz + T, 0, 1),
       rect: { x0: Math.min(a0.x, a1.x), x1: Math.max(a0.x, a1.x), z0: Math.min(a0.z, a1.z), z1: Math.max(a0.z, a1.z) },
@@ -709,24 +730,48 @@ void main(){ vec3 d = normalize(vD); vec3 c = mix(uHor, uTop, smoothstep(0.09, 0
   });
 
   // ---- BÁNYÁK: fa torony + sín a lejtő tetején ----
-  const mines = [];
+  const mines = [], MINE_ORE = [];
   for (const Q of QUARRY) {
     const ex = Q.x + Math.cos(Q.a) * (Q.r + 13), ez = Q.z + Math.sin(Q.a) * (Q.r + 13), gy = Hl(ex, ez), ang = Math.atan2(Math.cos(Q.a), Math.sin(Q.a)), nx = Math.cos(Q.a + Math.PI / 2), nz = Math.sin(Q.a + Math.PI / 2);
     for (const sd of [-1, 1]) { const x = ex + nx * sd * 2.4, z = ez + nz * sd * 2.4, y = Hl(x, z); _m4.makeTranslation(O.x + x, O.y + y + 2.6, O.z + z); part('wood', new THREE.BoxGeometry(0.3, 5.2, 0.3), _m4.clone()); box(O.x + x - 0.15, O.y + y, O.z + z - 0.15, O.x + x + 0.15, O.y + y + 5.2, O.z + z + 0.15); }
     _e.set(0, ang + Math.PI / 2, 0); _q.setFromEuler(_e); _p.set(O.x + ex, O.y + gy + 5.2, O.z + ez); _m4.compose(_p, _q, _s); part('wood', new THREE.BoxGeometry(0.3, 0.35, 5.4), _m4.clone());
     mines.push({ p: new THREE.Vector3(O.x + ex, O.y + gy + 4.4, O.z + ez), n: new THREE.Vector3(Math.cos(Q.a), 0, Math.sin(Q.a)), q: new THREE.Vector3(O.x + Q.x, O.y + Hl(Q.x, Q.z), O.z + Q.z) });
-    // (v82) bánya bejárat a gödör hegy felőli falában: fa keret, sötét akna, sín, csille, lámpák
+    // (v83) BÁNYA ALAGÚT a gödör hegy felőli falában: bevágás, kő portál fa kerettel, ~14 m hosszú folyosó (falak, mennyezet, ácsolat, lámpák, sín, csille), a végén és a falak mentén érc
     {
-      const ux = -Math.cos(Q.a), uz = -Math.sin(Q.a), ex2 = Q.x + ux * (Q.r - 1.4), ez2 = Q.z + uz * (Q.r - 1.4), g0 = Hl(ex2, ez2), yaw = Math.atan2(ux, uz), sx = uz, sz = -ux;
+      const ux = -Math.cos(Q.a), uz = -Math.sin(Q.a), sx = uz, sz = -ux, fl = qFloor(Q), e0x = Q.x + ux * (Q.r - 2), e0z = Q.z + uz * (Q.r - 2), yaw = Math.atan2(ux, uz);
       _e.set(0, yaw, 0); _q.setFromEuler(_e);
-      const M = (m, w, h, d, a, y, b, col = true) => { const x = ex2 + sx * a + ux * b, z = ez2 + sz * a + uz * b; _p.set(O.x + x, O.y + g0 + y, O.z + z); _m4.compose(_p, _q, _s); part(m, new THREE.BoxGeometry(w, h, d), _m4.clone()); if (col) { const R = Math.max(w, d) / 2; box(O.x + x - R, O.y + g0 + y - h / 2, O.z + z - R, O.x + x + R, O.y + g0 + y + h / 2, O.z + z + R); } };
-      M('dark', 2.6, 3.0, 0.8, 0, 1.4, 0.9); M('stone', 4.4, 1.2, 1.2, 0, 3.4, 0.9, false);
-      for (const sd of [-1, 1]) { M('wood', 0.32, 3.1, 0.32, sd * 1.45, 1.45, 0.2); M('wood', 0.25, 2.2, 0.25, sd * 1.9, 1.0, -0.2, false); }
-      M('wood', 3.6, 0.38, 0.38, 0, 3.05, 0.2, false);
-      for (const sd of [-1, 1]) M('iron', 0.07, 0.06, 7, sd * 0.5, 0.06, -3.2, false);
-      for (let k = 0; k < 9; k++) M('wood', 1.5, 0.07, 0.22, 0, 0.03, 0.3 - k * 0.8, false);
-      M('iron', 1.1, 0.65, 1.5, 0, 0.55, -3.0); M('dark', 0.95, 0.06, 1.35, 0, 0.9, -3.0, false);
-      for (const sd of [-1, 1]) { M('iron', 0.08, 0.08, 0.5, sd * 1.45, 2.7, -0.1, false); M('snow', 0.14, 0.18, 0.14, sd * 1.45, 2.55, -0.36, false); }
+      const PX = (a, b) => e0x + sx * a + ux * b, PZ = (a, b) => e0z + sz * a + uz * b;
+      // doboz a folyosó keretében (a = oldalra, b = befelé, y = a folyosó aljától); az ütköző kis darabokra bontva (ferde folyosónál se legyen nagy láthatatlan fal)
+      const M = (m, w, h, d, a, y, b, col = true) => {
+        _p.set(O.x + PX(a, b), O.y + fl + y, O.z + PZ(a, b)); _m4.compose(_p, _q, _s); part(m, new THREE.BoxGeometry(w, h, d), _m4.clone()); if (!col) return;
+        const nw = Math.max(1, Math.round(w / 1.2)), nd = Math.max(1, Math.round(d / 1.2)), hw = w / nw / 2, hd = d / nd / 2, ex = Math.abs(sx) * hw + Math.abs(ux) * hd, ez = Math.abs(sz) * hw + Math.abs(uz) * hd;
+        for (let i = 0; i < nw; i++) for (let j = 0; j < nd; j++) { const ca = a - w / 2 + (i + 0.5) * w / nw, cb = b - d / 2 + (j + 0.5) * d / nd, cx = PX(ca, cb), cz = PZ(ca, cb); box(O.x + cx - ex, O.y + fl + y - h / 2, O.z + cz - ez, O.x + cx + ex, O.y + fl + y + h / 2, O.z + cz + ez); }
+      };
+      const T0 = 6.5, T1 = 20.5, WI = 2.1, CH = 3.3, nat = (a, b) => shapeH0(PX(a, b), PZ(a, b)) - fl;      // a levágás előtti talaj (a folyosó aljához képest)
+      for (let b = T0; b < T1 - 0.01; b += 1.2) {
+        const bc = b + 0.6;
+        for (const sd of [-1, 1]) M('mine', 0.7, CH + 0.6, 1.2, sd * (WI + 0.35), (CH + 0.6) / 2 - 0.3, bc);      // oldalfal
+        M('mine', WI * 2 + 1.4, 0.4, 1.2, 0, CH + 0.2, bc);      // mennyezet
+        for (let c = 0; c < 6; c++) { const a = -4.2 + (c + 0.5) * 1.4, top = Math.max(nat(a, bc) + 0.15, CH + 0.9), bot = Math.abs(a) < 2.8 ? CH + 0.4 : -0.3; if (top > bot + 0.05) M('rockf', 1.4, top - bot, 1.2, a, (top + bot) / 2, bc); }      // fölötte a hegy kőzete
+      }
+      M('mine', WI * 2 + 1.4, CH + 0.6, 0.8, 0, (CH + 0.6) / 2 - 0.3, T1 + 0.4);      // a folyosó vége
+      // portál: kő homlokzat, fa keret
+      for (const sd of [-1, 1]) { const tp = Math.max(nat(sd * 3.2, T0) + 0.3, CH + 1.2); M('stone', 2.2, tp + 0.3, 0.8, sd * (WI + 1.1), tp / 2 - 0.15, T0 - 0.4); }
+      { const tp = Math.max(nat(0, T0) + 0.3, CH + 1.0); M('stone', WI * 2 + 0.1, tp - CH, 0.8, 0, (CH + tp) / 2, T0 - 0.4); }
+      for (const sd of [-1, 1]) M('wood', 0.32, CH, 0.32, sd * (WI - 0.12), CH / 2, T0 + 0.05);
+      M('wood', WI * 2 + 0.3, 0.34, 0.36, 0, CH - 0.17, T0 + 0.05, false);
+      // ácsolat + lámpák a folyosóban
+      for (let b = T0 + 2.4, k = 0; b < T1 - 0.6; b += 2.4, k++) {
+        for (const sd of [-1, 1]) M('wood', 0.26, CH, 0.26, sd * (WI - 0.14), CH / 2, b);
+        M('wood', WI * 2, 0.26, 0.3, 0, CH - 0.13, b, false);
+        if (k % 2 === 0) { M('iron', 0.03, 0.3, 0.03, 0, CH - 0.41, b, false); M('lamp', 0.15, 0.19, 0.15, 0, CH - 0.64, b, false); }
+      }
+      // sín (a gödörből be a folyosó végéig), talpfák, csille
+      { const b0 = -8, b1 = T1 - 0.6, L = b1 - b0; for (const sd of [-1, 1]) M('iron', 0.07, 0.07, L, sd * 0.5, 0.16, (b0 + b1) / 2, false); for (let b = b0 + 0.3; b < b1; b += 0.8) M('wood', 1.4, 0.08, 0.22, 0, 0.09, b, false); }
+      { const cb = T0 + 5.2; M('iron', 1.1, 0.62, 1.5, 0, 0.6, cb); M('dark', 0.98, 0.08, 1.38, 0, 0.88, cb, false); for (const a of [-0.45, 0.45]) for (const d of [-0.5, 0.5]) M('dark', 0.12, 0.26, 0.26, a, 0.2, cb + d, false); M('contR', 0.3, 0.2, 0.26, 0.15, 0.97, cb - 0.2, false); M('dark', 0.36, 0.22, 0.3, -0.2, 0.98, cb + 0.25, false); }
+      // érc helyek a falak mentén és a végén (a node-ok később kerülnek ide)
+      for (let b = T0 + 1.5, k = 0; b < T1 - 1.2; b += 2.4, k++) { const sd = k % 2 ? 1 : -1; MINE_ORE.push({ x: PX(sd * 1.3, b), z: PZ(sd * 1.3, b), v: [4, 6, 5][k % 3] }); }
+      for (const a of [-1.1, 1.1]) MINE_ORE.push({ x: PX(a, T1 - 0.9), z: PZ(a, T1 - 0.9), v: a < 0 ? 4 : 5 });
     }
   }
   // összeolvasztás anyagonként
@@ -739,8 +784,16 @@ void main(){ vec3 d = normalize(vD); vec3 c = mix(uHor, uTop, smoothstep(0.09, 0
   const inChurch = (x, z, m) => CHURCH.some(C => Math.abs(x - C.x) < 13 + m && Math.abs(z - C.z) < 16 + m) || STRUCTS.some(S => Math.hypot(x - S.x, z - S.z) < Math.hypot(S.w, S.d) / 2 + 4 + m) || onRoad(x, z);
   const bAt = (x, z) => ISLES[isleAt(x, z)].b;
   const nearBridge = (x, z) => bridges.some(b => { for (const P of [b.p1, b.p2]) if (Math.hypot(P.x - O.x - x, P.z - O.z - z) < 6) return true; return false; });
-  const inQuarry = (x, z, m = 0) => QUARRY.some(Q => Math.hypot(x - Q.x, z - Q.z) < Q.r + m);
-  function addNode(v, x, z, d, s) { const q = { i: nodes.length, v, k: NODE_K[v], x: O.x + x, z: O.z + z, y: H(O.x + x, O.z + z), ry: v === 13 ? (R() < 0.5 ? 0 : Math.PI / 2) : R() * 6.283, s, d }; nodes.push(q); const k = shK(x, z); let c = sh.get(k); if (!c) sh.set(k, c = []); c.push({ x, z, d }); return q; }
+  const inQuarry = (x, z, m = 0) => QUARRY.some(Q => Math.hypot(x - Q.x, z - Q.z) < Q.r + m) || mineNear(x, z, m);
+  // (v83) NE LEBEGJEN: a tárgy a talpa alatti legmélyebb ponthoz kerül (lejtőn a felső oldala kicsit a földbe megy, nem lóg a levegőben)
+  const FOOT = [0.3, 0.3, 0.55, 0.75, 0.75, 0.75, 0.75, 0.3, 0.3, 0.25, 0.25, 0.3, 0.25, 0, 0.35, 0.4];
+  function footY(v, x, z, s, ry) {
+    let y = Hl(x, z);
+    if (v === 13) { const c = Math.cos(ry) * 1.5 * s, sn = Math.sin(ry) * 1.5 * s; y = Math.min(y, Hl(x + c, z - sn), Hl(x - c, z + sn), Hl(x + c * 0.5, z - sn * 0.5), Hl(x - c * 0.5, z + sn * 0.5)); }
+    else { const r = FOOT[v] * s; for (let k = 0; k < 6; k++) { const a = k * 1.047; y = Math.min(y, Hl(x + Math.cos(a) * r, z + Math.sin(a) * r)); } }
+    return O.y + y;
+  }
+  function addNode(v, x, z, d, s) { const ry = v === 13 ? (R() < 0.5 ? 0 : Math.PI / 2) : R() * 6.283, q = { i: nodes.length, v, k: NODE_K[v], x: O.x + x, z: O.z + z, y: footY(v, x, z, s, ry), ry, s, d }; nodes.push(q); const k = shK(x, z); let c = sh.get(k); if (!c) sh.set(k, c = []); c.push({ x, z, d }); return q; }
   function scatter(v, n, test, d, sMin, sMax, tries = 40) { let made = 0; for (let t = 0; t < n * tries && made < n; t++) { const x = (R() - 0.5) * HALF * 2, z = (R() - 0.5) * HALF * 2; if (!test(x, z)) continue; if (tooClose(x, z, d)) continue; addNode(v, x, z, d, sMin + R() * (sMax - sMin)); made++; } }
   const land = (lo, hi, sMax, chM = 6) => (x, z) => { const h = Hl(x, z); return h > lo && h < hi && slope(x, z) < sMax && !inChurch(x, z, chM) && !nearBridge(x, z) && !inQuarry(x, z, 8); };
   // fák csoportokban (erdők) + szórva; sok üres hely marad építkezni
@@ -763,6 +816,7 @@ void main(){ vec3 d = normalize(vD); vec3 c = mix(uHor, uTop, smoothstep(0.09, 0
   scatter(7, 600, land(1.0, 24, 0.5, 2), 2, 0.8, 1.3);
   // a bányákban sok érc
   // (v82) a bányákban SOK érc (a gödörben keres helyet, nem az egész térképen)
+  for (const o of MINE_ORE) addNode(o.v, o.x, o.z, 1.2, 0.55 + R() * 0.12);      // (v83) érc a bánya alagútban
   for (const Q of QUARRY) for (const [v, n] of [[4, 9], [5, 7], [6, 7], [3, 3], [4, 4]]) { let made = 0; for (let t = 0; t < 300 && made < n; t++) { const x = Q.x + (R() * 2 - 1) * Q.r, z = Q.z + (R() * 2 - 1) * Q.r; if (Math.hypot(x - Q.x, z - Q.z) > Q.r - 1.6 || tooClose(x, z, 2.3)) continue; addNode(v, x, z, 2.3, 0.85 + R() * 0.35); made++; } }
 
   // példányos kirajzolás: 128 m-es darabonként, típusonként

@@ -212,6 +212,20 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v83-BAN
+------------
+- GYORSABB: sérüléskor nem esik le a kép (a vércseppek és húsdarabok eddig a sziget összes
+  ütközőjét nézték minden képkockában). Kevesebb vérfolt és seb modell egyszerre.
+- A TEMPLOMOKBAN (SAFE ZONE) újra látszik és működik a BARKÁCSASZTAL és a KEMENCE (eddig egy hiba
+  elrejtette őket a szigeten, a lerakott barkácsasztalt is).
+- A templomban ugyanaz a SZÁMÍTÓGÉP van, mint a laborban: azzal új szoba kódba léphetsz.
+- SURVIVAL ÚJRAKEZDÉS: minden kódban nullázódnak a sziget tárgyai, és mindenki újra megkapja
+  a kezdő csomagot (táska: fa csákány, fa balta, kalapács, barkácsasztal, bogyó). A labor és a pénz marad.
+- KAJA: mint a tablettát, ravasszal vagy B gombbal (PC: bal klikk) is megeheted, vagy a szádhoz emeled.
+- BÁNYÁK: igazi alagút a hegybe (kő portál, ácsolat, lámpák, sín, csille, érc a falak mentén és a végén).
+- Moha: apró, halványzöld pöttyök és foltok (nem nagy sötét lapok).
+- Nem lebegnek: a kövek, ércek, bokrok, rönkök a lejtőn a talajhoz kerülnek; a talaj ütközője
+  finomabb (a tárgyak nem lógnak a levegőben). A bokroknak, a templom padjainak és köveinek ütközője van.
 ÚJ A v82-BEN
 ------------
 - LIFT: visszakerültek a falak és a mennyezet (v81-ben véletlenül kimaradtak), nem lehet kisétálni

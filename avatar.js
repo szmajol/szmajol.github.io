@@ -1199,7 +1199,7 @@ export function createAvatar(colorHex, { layer = 0, firstPerson = false, model =
     g.traverse(o => o.layers.set(layer));
     g.updateMatrixWorld(true); H.host.attach(g);
     marks.push(g);
-    while (marks.length > 24) { const o = marks.shift(); o.parent && o.parent.remove(o); }
+    while (marks.length > 12) { const o = marks.shift(); o.parent && o.parent.remove(o); }      // (v83) kevesebb seb modell (gyorsabb)
     return { p: H.pos.clone(), n: H.nrm.clone() };
   }
   // ütés: zúzódás (lassan sötétedik / terjed), erős ütésnél kis vér is

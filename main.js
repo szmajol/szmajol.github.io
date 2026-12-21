@@ -4,19 +4,19 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=82';
-import * as TX from './textures.js?v=82';
-import { buildLabMap } from './labmap.js?v=82';
-import { FLASH, patchFlash, patchFlashTree, fixCoplanar } from './mapkit.js?v=82';
-import { buildSchoolMap } from './schoolmap.js?v=82';
-import { buildIsland, ISL_TEX } from './island.js?v=82';
-import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=82';
-import * as E8 from './items.js?v=82';
-import { makeSounds, pickTone } from './sounds.js?v=82';
+import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=83';
+import * as TX from './textures.js?v=83';
+import { buildLabMap } from './labmap.js?v=83';
+import { FLASH, patchFlash, patchFlashTree, fixCoplanar } from './mapkit.js?v=83';
+import { buildSchoolMap } from './schoolmap.js?v=83';
+import { buildIsland, ISL_TEX } from './island.js?v=83';
+import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=83';
+import * as E8 from './items.js?v=83';
+import { makeSounds, pickTone } from './sounds.js?v=83';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v82 – VR + PC';
-const BUILD = 82;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
+const GAME_VERSION = 'v83 – VR + PC';
+const BUILD = 83;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -5134,7 +5134,7 @@ function fireShotgun(h, it) {
     const d = d0.clone().addScaledVector(ux, Math.cos(a) * r).addScaledVector(uy, Math.sin(a) * r).normalize();
     const end = o.clone().addScaledVector(d, L);
     let tBest = 1, target = null, head = false;
-    for (const b of colliders) { const hit = segBox(o, end, b, 0.004); if (hit && !hit.inside && hit.t < tBest) tBest = hit.t; }
+    for (const b of colsSeg(o, end)) { const hit = segBox(o, end, b, 0.004); if (hit && !hit.inside && hit.t < tBest) tBest = hit.t; }
     forEachTarget((id, av) => { const ss = av.bodySpheres(); for (let j = 0; j < ss.length; j++) { const t = segSphere(o, end, ss[j].c, ss[j].r); if (t >= 0 && t < tBest) { tBest = t; target = id; head = j === 0 && !(av.missing & 1); } } });
     const hp = o.clone().addScaledVector(d, L * tBest);
     const sd = hp.clone().sub(mz), sl = sd.length(); sd.divideScalar(Math.max(sl, 1e-4));
@@ -5502,7 +5502,7 @@ function fireItemGun(h, it) {
   }
   const L = 40, end = o.clone().addScaledVector(d, L);
   let tBest = 1, target = null, tav = null;
-  for (const b of colliders) { const hit = segBox(o, end, b, 0.004); if (hit && !hit.inside && hit.t < tBest) tBest = hit.t; }
+  for (const b of colsSeg(o, end)) { const hit = segBox(o, end, b, 0.004); if (hit && !hit.inside && hit.t < tBest) tBest = hit.t; }
   forEachTarget((id, av) => {
     const ss = av.bodySpheres();
     for (let i = 0; i < ss.length; i++) { const t = segSphere(o, end, ss[i].c, ss[i].r); if (t >= 0 && t < tBest) { tBest = t; target = id; tav = av; } }
@@ -6869,7 +6869,7 @@ const splatGeo = new THREE.PlaneGeometry(1, 1);
 const splats = [], drips = [];
 function splat(p, n, s, v = null) {
   let m;
-  const cap = renderer.xr.isPresenting ? 140 : 420;   // (v56) VR-ban kevesebb vérfolt (mindegyik külön rajzolás)
+  const cap = renderer.xr.isPresenting ? 60 : 160;   // (v56) VR-ban kevesebb vérfolt (mindegyik külön rajzolás) (v83: kevesebb, gyorsabb)
   while (splats.length > cap) scene.remove(splats.shift());
   if (splats.length >= cap) m = splats.shift(); else { m = new THREE.Mesh(splatGeo); m.renderOrder = -2; scene.add(m); }
   const wall = Math.abs(n.y) < 0.5;
@@ -6970,9 +6970,19 @@ function bloodySword(m) {
   return false;
 }
 const _bm = new THREE.Matrix4(), _bq = new THREE.Quaternion(), _bs = new THREE.Vector3(), _bf = new THREE.Vector3(), _bo = new THREE.Vector3(), _UP = new THREE.Vector3(0, 1, 0);
+// (v83) GYORSÍTÁS: a vércseppek / húsdarabok / lövedékek csak a közeli ütközőket nézik (eddig a szigeten mind a ~37 ezret, minden cseppnél, minden képkockában -> sérüléskor 5 fps)
+//  2 m-es cellánként egyszer gyűjti ki a környéket (képkockánként újra)
+const _ncM = new Map(), _ncC = new THREE.Vector3();
+function colsNear(p) {
+  const i = Math.floor(p.x / 2), j = Math.floor(p.y / 2), k = Math.floor(p.z / 2), key = i + ',' + j + ',' + k; let L = _ncM.get(key);
+  if (!L) { _ncC.set(i * 2 + 1, j * 2 + 1, k * 2 + 1); L = nearColliders(collidersAt(_ncC), _ncC, 3.4).slice(); _ncM.set(key, L); }
+  return L;
+}
+function colsSeg(a, b) { _ncC.addVectors(a, b).multiplyScalar(0.5); return nearColliders(collidersAt(_ncC), _ncC, a.distanceTo(b) / 2 + 1.2); }
 function updateBlood(dt) {
-  let k = 0;
+  let k = 0; const keepC = colliders;
   if (blood.length && (++btFrame & 1)) buildBloodTargets();
+  const cap = renderer.xr.isPresenting ? 260 : 600; if (blood.length > cap) blood.splice(0, blood.length - cap);      // (v83) egyszerre ennyi csepp repülhet
   for (let i = 0; i < blood.length; i++) {
     const b = blood[i];
     b.life -= dt;
@@ -6980,6 +6990,7 @@ function updateBlood(dt) {
     b.v.y -= GRAVITY * dt;
     b.p.addScaledVector(b.v, dt);
     if (b.life <= 0) continue;
+    colliders = colsNear(b.p);
     if (sweepHand(_bf, b.p, _bo, 0.008)) { splat(_bo, sweepNormal, b.s, b.v); b.life = 0; continue; }
     if (bloodTargets.length && b.age > 0.06 && bloodHitsTarget(b)) { b.life = 0; continue; }
     b.age = (b.age || 0) + dt;
@@ -6989,7 +7000,8 @@ function updateBlood(dt) {
     _bm.compose(b.p, _bq, _bs);
     bloodMesh.setMatrixAt(k++, _bm);
   }
-  for (let i = blood.length - 1; i >= 0; i--) if (blood[i].life <= 0) blood.splice(i, 1);
+  colliders = keepC;
+  { let j = 0; for (let i = 0; i < blood.length; i++) if (blood[i].life > 0) blood[j++] = blood[i]; blood.length = j; }      // (v83) egyben (nem egyesével kivágva)
   bloodMesh.count = k;
   bloodMesh.instanceMatrix.needsUpdate = true;
   // (v59) a falra fröccsent vér lassan lefelé folyik (a csík megnyúlik)
@@ -7054,6 +7066,7 @@ function woundFx(av, p, k, s) {
 const chunkMats = [0x7a0a0e, 0x9a1c22, 0x5a0408, 0xb0545a].map(c => new THREE.MeshPhongMaterial({ color: c, shininess: 70, specular: 0x552222, flatShading: true }));
 const _gw = new THREE.Vector3(), _gd = new THREE.Vector3();
 function updateGore(dt) {
+  _ncM.clear(); const keepC = colliders;
   for (let i = gore.length - 1; i >= 0; i--) {
     const g = gore[i];
     if (g.held) {
@@ -7064,7 +7077,7 @@ function updateGore(dt) {
       if (g.life <= 0) { scene.remove(g.mesh); if (!g.chunk) g.mesh.geometry.dispose(); gore.splice(i, 1); continue; }
       g.v.y -= GRAVITY * dt;
       g.mesh.position.addScaledVector(g.v, dt);
-      const info = collideSphere(g.mesh.position, g.r, g.v, 0.25);
+      colliders = colsNear(g.mesh.position); const info = collideSphere(g.mesh.position, g.r, g.v, 0.25); colliders = keepC;
       if (info.ground) {
         const f = Math.exp(-5 * dt); g.v.x *= f; g.v.z *= f; g.av.multiplyScalar(Math.exp(-4 * dt));
         // tócsa a darab alatt
@@ -7390,7 +7403,7 @@ function updateProjectiles(dt) {
     pr.life -= dt;
     _pa.copy(pr.m.position); _pb.copy(_pa).addScaledVector(pr.v, dt);
     let tBest = 2, target = null;
-    for (const b of colliders) { const hit = segBox(_pa, _pb, b, 0.02); if (hit) { const t = hit.inside ? 0 : hit.t; if (t < tBest) tBest = t; } }
+    for (const b of colsSeg(_pa, _pb)) { const hit = segBox(_pa, _pb, b, 0.02); if (hit) { const t = hit.inside ? 0 : hit.t; if (t < tBest) tBest = t; } }
     if (pr.mine) forEachTarget((id, av) => {
       for (const s of av.bodySpheres()) { const t = segSphere(_pa, _pb, s.c, s.r); if (t >= 0 && t < tBest) { tBest = t; target = id; } }
     });
@@ -8792,6 +8805,20 @@ function addStation(x, z) {
   kbBoundsList.push(bb);
 }
 
+// (v83) ugyanez a gép a sziget templomaiban (o: a fal töve, n: befelé); a billentyűzet a világban van (a láthatóság a helyéből számol)
+function addStationIsl(o, n, colFn) {
+  const yaw = Math.atan2(n.x, n.z), g = new THREE.Group(); g.position.copy(o).addScaledVector(n, 0.55); g.rotation.y = yaw; scene.add(g);
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(2.4, PC.deskTop, 0.95), M.wood); desk.position.y = PC.deskTop / 2; g.add(desk);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.04, 0.99), new THREE.MeshLambertMaterial({ color: 0x744327 })); top.position.y = PC.deskTop + 0.02; g.add(top);
+  const mon = monitor.clone(); mon.position.set(0, PC.deskTop + 0.04, -0.2); mon.rotation.set(-0.12, 0, 0); g.add(mon);
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: signTex('GÉP', 'SZOBA KÓD VÁLTÁS (MINT A LABORBAN)', '#3dff7a', '#141a16', 4) })); sg.position.set(0, 1.95, -0.5); g.add(sg);
+  g.updateMatrixWorld(true); const db = new THREE.Box3().setFromObject(desk); db.max.y += 0.04; colFn(db);
+  monSpots.push(mon.localToWorld(new THREE.Vector3(0, 0.5, 0.1)));
+  const kb = keyboard.clone(); kb.position.copy(g.localToWorld(new THREE.Vector3(0, PC.deskTop + 0.04, 0.24))); kb.rotation.set(0, yaw, 0); scene.add(kb); kbList.push(kb); kb.updateMatrixWorld(true);
+  const bb = new THREE.Box3();
+  kb.traverse(q => { if (!q.userData.code) return; const k = { code: q.userData.code, mesh: q, baseY: q.position.y, box: new THREE.Box3().setFromObject(q), pressT: 0 }; k.box.max.y += 0.035; k.box.expandByScalar(0.008); keys.push(k); bb.union(k.box); });
+  kbBoundsList.push(bb);
+}
 // --- a játék váró terem ---
 const BOARD_W = 1024, BOARD_H = 560;
 const boardCanvas = document.createElement('canvas'); boardCanvas.width = BOARD_W; boardCanvas.height = BOARD_H;
@@ -11868,7 +11895,9 @@ ECO = (() => {
   // (v81) SURVIVAL: a szigeteken más a tábla és a nálad lévő tárgyak, szoba kódonként külön (ha visszajössz ugyanabba a kódba, megmaradnak);
   //  a labor tábla minden kódban ugyanaz. A pénz közös.
   const SV = { on: false, key: '', lab: null };
-  const svKey = () => 'lab_sv_' + (net.room || 'OFFLINE');
+  // (v83) egyszeri nullázás: MINDEN kódban újrakezdődik a survival (a sziget tárgyai, táblája), és mindenki újra megkapja a kezdő csomagot; a labor és a pénz marad
+  const svKey = () => 'lab_sv2_' + (net.room || 'OFFLINE');
+  try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('lab_sv_')) localStorage.removeItem(k); } } catch (e) {}
   const wr8 = r => r ? r.ct ? [r.k, r.at, r.am, r.n, r.ct.map(wr8)] : [r.k, r.at, r.am, r.n] : 0;
   function save() {
     if (!loaded) return; dirty = false; saveT = 3;
@@ -11880,7 +11909,7 @@ ECO = (() => {
     const s = JSON.stringify({ c: S.coins, b: S.slots.map(w), o: S.over.map(w), p: me.patch ? 1 : 0, w: carried().map(w) });
     store('lab_eco', s); store('lab_ecos', sig(s));
   }
-  function svSwap(toIsl) {
+  function svSwap(toIsl, quiet) {
     // ami nálad van (kéz, hát, táska, csukló, lámpa) és amit az asztalokon hagytál: annak a világnak a táblájára, ahonnan jössz
     const L = carriedOnly(); for (const h of hands) if (h.item && h.item.real) loseHand(h); for (const s of [me.holster, ...Object.values(me.back)]) if (s && s.real) clearSrc(s); if (me.pack) { scene.remove(me.pack.m); me.pack = null; } if (me.lamp && me.lampReal) me.lamp = false; closeUI();
     for (const r of L) keep(r); for (const b of benches) if (b.isl === SV.on && b.inv.length && !b.busy) { for (const r of b.inv) keep(r); b.inv = []; refreshBench(b); }
@@ -11891,11 +11920,11 @@ ECO = (() => {
       if (s && load(SV.key + 's', '') === sig(s)) try { const j = JSON.parse(s), u = a => a ? clean({ k: a[0], at: a[1], am: a[2], n: a[3], ct: Array.isArray(a[4]) ? a[4].map(u) : undefined }) : null; for (let i = 0; i < NS; i++) S.slots[i] = u((j.b || [])[i]); S.over = (j.o || []).map(u).filter(Boolean); for (const a of j.w || []) keep(u(a)); fresh = false; } catch (e) { console.warn('sv', e); }
       if (fresh) {      // új vagy ebben a kódban: fa csákány, fa balta, kalapács, barkácsasztal egy háti táskában (a hátadon)
         const m = makeItemMesh('backpack'); scene.add(m); me.pack = { ct: [rec('woodpick'), rec('woodaxe'), rec('hammer'), rec('wbench'), rec('berry', 0, null, 4)], m, k: 'backpack' };
-        setTimeout(() => say('KEZDŐ CSOMAG A HÁTADON: FA CSÁKÁNY, FA BALTA, KALAPÁCS, BARKÁCSASZTAL (PC: B)'), 2500);
+        setTimeout(() => say('KEZDŐ CSOMAG A HÁTADON (TÁSKA): FA CSÁKÁNY, FA BALTA, KALAPÁCS, BARKÁCSASZTAL, BOGYÓ (PC: B)'), 2500);
       } else if (L.length) setTimeout(() => say('A LABOR TÁRGYAID A LABOR TÁBLÁN VANNAK, ITT A SURVIVAL TÁRGYAID'), 1500);
     } else {
       const B = SV.lab || { slots: [], over: [] }; SV.on = false; for (let i = 0; i < NS; i++) S.slots[i] = B.slots[i] || null; S.over = B.over.slice(); S.sel = -1; SV.lab = null;
-      if (L.length) setTimeout(() => say('A SURVIVAL TÁRGYAID A SZIGETEN MARADTAK (A TEMPLOM TÁBLÁJÁN)'), 1500);
+      if (L.length && !quiet) setTimeout(() => say('A SURVIVAL TÁRGYAID A SZIGETEN MARADTAK (A TEMPLOM TÁBLÁJÁN)'), 1500);
     }
     touch(); save();
   }
@@ -12704,8 +12733,8 @@ ECO = (() => {
     getHead(hv); if (pop.T > 0 && (pop.T -= dt) <= 0) pop.s.visible = false;
     const d = inDL(hv); if (d !== wasDL || (d && (hands.some(h => h.item && !h.item.real) || (me.holster && !me.holster.real) || (me.lamp && !me.lampReal)))) { wasDL = d; strip(); }      // (az ajtón benyúlva sem lehet áthozni)
     const mine = game.mine || inGLArea(hv) || !!mapAt(hv) || inRRArea(hv); if (mine && !wasMine) stash(true); wasMine = mine;
-    { const inI = !!isl && inIsl(hv); if (loaded && !me.dead && (inI !== SV.on || (inI && SV.key !== svKey()))) { if (inI && SV.on) svSwap(false); svSwap(inI); } }      // (v81) külön survival tárgyak (kódonként)
-    gAnn.visible = hv.x < 2 && hv.z < 10 && hv.x > -30 && hv.z > -12; if (annZ) annZ.visible = gAnn.visible; gSafe.visible = dl.group.visible && hv.x > -44; doorG.visible = exitS.visible = dl.group.visible && Math.hypot(hv.x + 20, hv.z - 36) < 26; for (const b of benches) b.g.visible = dl.group.visible && Math.abs(b.p.x - hv.x) < 23 && Math.abs(b.p.z - hv.z) < 23;
+    { const inI = !!isl && inIsl(hv); if (loaded && !me.dead && (inI !== SV.on || (inI && SV.key !== svKey()))) { if (inI && SV.on) svSwap(false, true); svSwap(inI); } }      // (v81) külön survival tárgyak (kódonként)
+    gAnn.visible = hv.x < 2 && hv.z < 10 && hv.x > -30 && hv.z > -12; if (annZ) annZ.visible = gAnn.visible; gSafe.visible = dl.group.visible && hv.x > -44; doorG.visible = exitS.visible = dl.group.visible && Math.hypot(hv.x + 20, hv.z - 36) < 26; for (const b of benches) b.g.visible = (b.isl ? !!isl && isl.group.visible : dl.group.visible) && Math.abs(b.p.x - hv.x) < 23 && Math.abs(b.p.z - hv.z) < 23;      // (v83) a szigeti asztalok (templom, lerakott) eddig el voltak rejtve
     updateTrade(dt); updateLoot(dt); updateCrafts(dt); updateWear(); scan(); updateGlow();
     for (const s of stations) { if (s.prA > 0) { s.prA = Math.max(0, s.prA - dt * 1.1); const k = 1 - s.prA; s.pis.position.y = s.pisY - 0.86 * (k < 0.25 ? k / 0.25 : k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5); } if (s.imA > 0 || s.ejA > 0) { s.imA -= dt; s.ejA -= dt; s.li.material.color.setHex(s.imA > 0 || s.ejA > 0 ? 0x7dff9a : 0x1c6a34); } s.lm.visible = !hands.some(h => h.item && h.item.k === 'laser'); }
     { const v = !hands.some(h => h.item && h.item.k === 'laser'); for (const b of benches) if (b.lm) b.lm.visible = v; }
@@ -12723,7 +12752,7 @@ ECO = (() => {
     if (desk.on && desk.foc) cursorHover(); else if (desk.on && !dom && !me.dead && !hands.some(h => h.item && h.item.k === 'laser') && stations.some(s => s.panel.m.getWorldPosition(t1).distanceTo(hv) < 5)) { const pa = aimNow(); if (pa && pa.p.brd) pa.p.hv = [pa.x, pa.y]; }
     for (const s of stations) if (s.panel.hv || s.panel.pop) hoverBoard(s.panel, dt);
     packLaser();
-    if (!desk.on) { const R = handBySide('right'); if (R.bDown && !(R.item && R.item.k === 'greenpill') && !me.pillHand && (openPack() || vrP.visible)) packButton(); if (vrP.visible && (vrP.position.distanceTo(hv) > 1.3 || !openPack())) vrP.visible = false;
+    if (!desk.on) { const R = handBySide('right'); if (R.bDown && !(R.item && (R.item.k === 'greenpill' || (IT[R.item.k] && IT[R.item.k].food))) && !me.pillHand && (openPack() || vrP.visible)) packButton(); if (vrP.visible && (vrP.position.distanceTo(hv) > 1.3 || !openPack())) vrP.visible = false;
       for (let i = 0; i < chests8.length; i++) { const c = chests8[i]; if (!c.open && c.p.distanceTo(hv) < 2 && hands.some(h => h.active && Math.hypot(h.vis.x - c.p.x, h.vis.z - c.p.z) < 0.5 && h.vis.y < c.p.y + 0.47)) openChest(i); } }
     for (const p of panels) if (p.dirty && p.on() && p.m.getWorldPosition(t1).distanceTo(hv) < 20) { p.dirty = false; p.draw(p); p.t.needsUpdate = true; }
     // távcső (PC: jobb klikk)
@@ -12769,7 +12798,7 @@ ECO = (() => {
       if (!isl) return; const col = b => isl.colAdd(b);
       for (const s of isl.lootSpots || []) { const c = buildLoot(s.o, s.n, col); c.isl = true; c.rich = !!s.g; }      // (v82) a gyárban jobb zsákmány      // (v81) ládák az NPC épületekben
       isl.safes.forEach((s, i) => {
-        buildStation(s.station.o, s.station.n, gIsl, col, 2.75); buildBench(s.bench.o, s.bench.n, col, true, 'isl'); buildBench(s.furnace.o, s.furnace.n, col, true, 'furn');
+        buildStation(s.station.o, s.station.n, gIsl, col, 2.75); buildBench(s.bench.o, s.bench.n, col, true, 'isl'); buildBench(s.furnace.o, s.furnace.n, col, true, 'furn'); if (s.codes) addStationIsl(s.codes.o, s.codes.n, col);      // (v83) ugyanaz a gép, mint a laborban (kód váltás)
         const F = frame(s.map.o, s.map.n, gIsl, col); F.bx(1.66, 1.66, 0.05, 0, 2.0, 0.03, mDark); F.add(new THREE.PlaneGeometry(1.56, 1.56), new THREE.MeshBasicMaterial({ map: islMapTex(i) }), 0, 2.0, 0.06); label(F, signTex('TÉRKÉP', 'TEMPLOMOK, BÁNYÁK, HIDAK', '#3dff7a', '#141a16', 4), 1.3, 0.32, 0, 3.05, 0.06);
       });
     }
@@ -12780,7 +12809,8 @@ ECO = (() => {
     // kaja: a szádhoz emeled (PC: bal klikk); [kaja, élet]
     const FOOD = { berry: [7, 0.03], can: [38, 0.04], fruitcan: [30, 0.12] };
     function eatTry(h, it) {
-      getHead(t1); const nearM = !desk.on && it.m.getWorldPosition(t2).distanceTo(t3.copy(t1).setY(t1.y - 0.09)) < 0.17; if (!(nearM || (desk.on && h.trigDown))) return false; h.trigDown = false;
+      // (v83) mint a tabletta: ravasz vagy B gomb (VR) / bal klikk (PC), vagy a szádhoz emeled
+      getHead(t1); const nearM = !desk.on && it.m.getWorldPosition(t2).distanceTo(t3.copy(t1).setY(t1.y - 0.09)) < 0.21; if (!(nearM || h.trigDown || h.bDown)) return false; h.trigDown = false; h.bDown = false;
       const f = FOOD[it.k] || [5, 0]; loseHand(h); me.food = Math.min(100, (me.food || 0) + f[0]); me.dmg = Math.max(0, (me.dmg || 0) - f[1]); playSound('eat', null, 0.9); haptic(h, 0.5, 60); say('+' + f[0] + ' KAJA' + (f[1] >= 0.1 ? '  +ÉLET' : '')); touch(); save(); return true;
     }
     buildTrade(); buildAnnex(); buildExit(); buildSafe(); buildLabThings(); buildIslThings(); loadAll(); let annZ = scene.getObjectByName('zone_ann');
