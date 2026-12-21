@@ -20,34 +20,41 @@ function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0
 
 // ---------------- a szigetek (helyi koordináták: a közép 0,0) ----------------
 // (v81) b: tájegység – erdő, havas, sivatag, város (téglaépületek, gyár), világítótorony
+// (v84) KEVESEBB, DE SOKKAL NAGYOBB SZIGET: a régi kis szigetek 5 nagy szigetté (g) nőttek össze, köztük tengerszoros, hidakkal
 const ISLES = [
-  { x: -165, z: -150, r: 92, h: 11, b: 'forest' },    // 0 észak-nyugat (bánya)
-  { x: 55, z: -178, r: 84, h: 9, b: 'snow' },         // 1 észak: havas, fenyők
-  { x: 195, z: -25, r: 96, h: 13, b: 'forest' },      // 2 kelet (bánya)
-  { x: -20, z: 25, r: 108, h: 10, b: 'forest' },      // 3 közép
-  { x: -215, z: 125, r: 80, h: 6, b: 'desert' },      // 4 nyugat: sivatag, pálmák, kaktuszok
-  { x: 125, z: 200, r: 92, h: 12, b: 'town' },        // 5 dél-kelet: város
-  { x: -60, z: 248, r: 42, h: 5, b: 'forest' },       // 6 kis sziget délen: világítótorony
-  // (v82) nagyobb térkép: hegység, a GYÁR szigete, sziklás keleti hegyek, őszi erdő dombokkal
-  { x: -40, z: -322, r: 96, h: 12, b: 'mount' },      // 7 észak: hegység, havas csúcsok
-  { x: -345, z: -40, r: 68, h: 5, b: 'indust' },      // 8 nyugat: a GYÁR (fegyveres őrök)
-  { x: 332, z: 150, r: 80, h: 10, b: 'mount' },       // 9 kelet: sziklás hegyek
-  { x: -235, z: 318, r: 78, h: 8, b: 'autumn' },      // 10 dél-nyugat: őszi erdő, dombok
-  // (v82) 5x akkora térkép: körben új szigetek (hegyláncok északon, erdők, sivatag, havas, őszi)
-  { x: -250, z: -540, r: 120, h: 12, b: 'mount' },    // 11
-  { x: 60, z: -540, r: 125, h: 12, b: 'mount' },      // 12
-  { x: 360, z: -500, r: 120, h: 12, b: 'mount' },     // 13
-  { x: 480, z: -230, r: 125, h: 9, b: 'forest' },     // 14
-  { x: 550, z: 330, r: 115, h: 10, b: 'mount' },      // 15
-  { x: 380, z: 540, r: 110, h: 6, b: 'desert' },      // 16
-  { x: 120, z: 540, r: 115, h: 8, b: 'autumn' },      // 17
-  { x: -130, z: 550, r: 105, h: 9, b: 'forest' },     // 18
-  { x: -520, z: 220, r: 115, h: 12, b: 'mount' },     // 19
-  { x: -555, z: -260, r: 115, h: 9, b: 'snow' },      // 20
-  { x: -480, z: 520, r: 100, h: 7, b: 'autumn' },     // 21
+  { x: -165, z: -150, r: 162, h: 11, b: 'forest', g: 0 },    // 0 észak-nyugat (bánya)
+  { x: 55, z: -178, r: 150, h: 9, b: 'snow', g: 0 },         // 1 észak: havas, fenyők
+  { x: 195, z: -25, r: 169, h: 13, b: 'forest', g: 0 },      // 2 kelet (bánya)
+  { x: -20, z: 25, r: 188, h: 10, b: 'forest', g: 0 },       // 3 közép
+  { x: -215, z: 125, r: 150, h: 6, b: 'desert', g: 0 },      // 4 nyugat: sivatag, pálmák, kaktuszok
+  { x: 125, z: 200, r: 162, h: 12, b: 'town', g: 0 },        // 5 dél-kelet: város
+  { x: -60, z: 248, r: 110, h: 5, b: 'forest', g: 0 },        // 6 dél: világítótorony
+  { x: -40, z: -322, r: 150, h: 12, b: 'mount', g: 1 },      // 7 észak: hegység, havas csúcsok
+  { x: -345, z: -40, r: 130, h: 5, b: 'indust', g: 4 },      // 8 nyugat: a GYÁR (fegyveres őrök)
+  { x: 332, z: 150, r: 150, h: 10, b: 'mount', g: 2 },       // 9 kelet: sziklás hegyek
+  { x: -235, z: 318, r: 143, h: 8, b: 'autumn', g: 3 },      // 10 dél-nyugat: őszi erdő, dombok
+  { x: -230, z: -497, r: 182, h: 12, b: 'mount', g: 1 },     // 11
+  { x: 55, z: -497, r: 182, h: 12, b: 'mount', g: 1 },       // 12
+  { x: 331, z: -460, r: 176, h: 12, b: 'mount', g: 1 },      // 13
+  { x: 442, z: -212, r: 182, h: 9, b: 'forest', g: 2 },      // 14
+  { x: 506, z: 304, r: 169, h: 10, b: 'mount', g: 2 },       // 15
+  { x: 350, z: 497, r: 176, h: 6, b: 'desert', g: 2 },       // 16
+  { x: 110, z: 497, r: 182, h: 8, b: 'autumn', g: 3 },       // 17
+  { x: -120, z: 506, r: 169, h: 9, b: 'forest', g: 3 },      // 18
+  { x: -478, z: 202, r: 162, h: 12, b: 'mount', g: 4 },      // 19
+  { x: -511, z: -239, r: 162, h: 9, b: 'snow', g: 4 },       // 20
+  { x: -442, z: 478, r: 156, h: 7, b: 'autumn', g: 3 },      // 21
+  // (v84) összekötő részek (hogy egy-egy nagy sziget egyben legyen)
+  { x: -87, z: -478, r: 150, h: 11, b: 'mount', g: 1 },      // 22
+  { x: 193, z: -478, r: 143, h: 11, b: 'mount', g: 1 },      // 23
+  { x: 405, z: -37, r: 156, h: 9, b: 'forest', g: 2 },       // 24
+  { x: 414, z: 212, r: 136, h: 9, b: 'forest', g: 2 },       // 25
+  { x: -175, z: 405, r: 124, h: 8, b: 'autumn', g: 3 },       // 26
+  { x: -331, z: 396, r: 136, h: 8, b: 'autumn', g: 3 },      // 27
+  { x: -414, z: 83, r: 136, h: 9, b: 'forest', g: 4 },       // 28
+  { x: -432, z: -138, r: 136, h: 8, b: 'snow', g: 4 },       // 29
 ];
-const BRIDGES = [[0, 3], [0, 1], [1, 2], [2, 3], [3, 4], [3, 5], [2, 5], [5, 6], [8, 0], [8, 4], [9, 2], [9, 5], [10, 4], [10, 6],
-  [11, 7], [12, 7], [13, 12], [14, 2], [14, 13], [15, 9], [16, 15], [17, 5], [16, 17], [18, 17], [18, 10], [19, 4], [19, 10], [20, 8], [21, 19]];
+const BRIDGES = [[1, 7], [2, 24], [9, 5], [6, 10], [0, 8], [4, 28], [13, 14], [16, 17], [21, 19]];      // (v84) csak a nagy szigetek között
 const HILL = { forest: 1, snow: 1.1, desert: 0.35, town: 0.2, indust: 0.08, mount: 0.6, autumn: 1.3 };      // (v82) mennyire dombos
 const QUARRY = [{ x: -182, z: -170, r: 15, a: 0.7 }, { x: 222, z: -40, r: 15, a: 3.3 }];      // a: a lejtő iránya (ahol be lehet sétálni)
 // (v82) BÁNYÁK A HEGYOLDALAKBAN: minden hegyen 1-2 bánya félúton (10-22 m magasan); a lejtő lefelé néz (ott lehet besétálni)
@@ -66,7 +73,7 @@ const CW = 14, CL = 24;                  // templom: 14 m széles, 24 m hosszú 
 function islandH(x, z) { return islandHI(x, z)[0]; }
 function isleAt(x, z) { return islandHI(x, z)[1]; }
 function islandHI(x, z) {
-  let best = -7.5, bi = 3;
+  const gh = [-7.5, -7.5, -7.5, -7.5, -7.5], gi = [3, 7, 14, 17, 8];
   for (let k = 0; k < ISLES.length; k++) {
     const I = ISLES[k];
     const dx = x - I.x, dz = z - I.z, D = Math.hypot(dx, dz); if (D > I.r * 1.6) continue;
@@ -78,8 +85,12 @@ function islandHI(x, z) {
       if (d > 0.7) h = Math.min(h, 0.35 + (1 - d) * 24); }      // (v80) lankás part (nem fal)
     else h = 0.35 - (d - 1) * 26;
     if (I.b === 'desert' && d < 1) h += (Math.sin(x * 0.08 + Math.sin(z * 0.05) * 2) * 0.5 + 0.5) * 1.4 * (1 - d);      // dűnék
-    if (h > best) { best = h; bi = k; }
+    if (h > gh[I.g]) { gh[I.g] = h; gi[I.g] = k; }
   }
+  // (v84) a nagy szigetek között tengerszoros: ahol két sziget "találkozna", ott víz van
+  let a = 0, b = -1; for (let g = 1; g < 5; g++) if (gh[g] > gh[a]) a = g; for (let g = 0; g < 5; g++) if (g !== a && (b < 0 || gh[g] > gh[b])) b = g;
+  let best = gh[a]; const bi = gi[a]; if (gh[b] > -7.4) best = Math.min(best, (gh[a] - gh[b]) * 0.7 - 5);
+  { const e = 700 - Math.max(Math.abs(x), Math.abs(z)); if (e < 45) best = Math.min(best, e * 0.35 - 2.5); }      // (v85) a térkép szélén mindig tenger (nem vágódik le a sziget)
   return [best + (fbm(x * 0.09, z * 0.09, 23, 2) - 0.5) * 0.5, bi];
 }
 // (v81) NPC ÉPÜLETEK: k = fajta, w x d alapterület, h magasság; doors / wins: [oldal (0 = -z, 1 = +x, 2 = +z, 3 = -x), hely 0..1]
@@ -275,10 +286,19 @@ function nodeGeo(v) {
   if (v === 11) return broadTree({ seed: 211, th: 3.2, bark: C(0x4e3a2c), core: C(0x3a2414), G: [C(0xa0582a), C(0xb8722e), C(0x8a3a22), C(0xb89a3a), C(0x6a6a2a), C(0x9a4a26)], lobes: LOB.map(([x, y, z, s]) => [x * 1.05, y, z * 1.05, s]) });
   if (v === 12) return broadTree({ seed: 221, th: 4.6, r0: 0.11, r1: 0.19, bark: C(0xc8c2b6), core: C(0x2a3418), cs: 0.85, lk: 2.0, G: [C(0x7a8a34), C(0x62782c), C(0x8e9a3a), C(0x9a8e34)], lobes: [[0, 1.2, 0, 1.5], [0.9, 0.4, 0.3, 1.1], [-0.8, 0.7, -0.4, 1.15], [0.2, 2.2, 0.1, 1.1], [-0.2, -0.4, 0.8, 0.95]] });
   if (v === 2) {      // bokor: sötét mag + levélkártyák + kevés bogyó
-    const L = [], cd = Cards(), r = rng(91), ctr = new THREE.Vector3(0, 0.45, 0), G = [C(0x33502a), C(0x3c5a2c), C(0x2c4622), C(0x46602e)];
-    L.push(vcol(new THREE.IcosahedronGeometry(0.6, 0).scale(1.1, 0.75, 1.1).translate(0, 0.42, 0), C(0x18261a), 0.15, 21));
-    for (let i = 0, t = 0; i < 20 && t < 300; t++) { const dx = r() * 2 - 1, dy = r() * 2 - 1, dz = r() * 2 - 1; if (dx * dx + dy * dy + dz * dz > 1) continue; i++; const p = new THREE.Vector3(dx * 0.8, Math.max(0.2, 0.5 + dy * 0.42), dz * 0.8), q = rq(r), S = 0.75 + r() * 0.4; cd.q(p, new THREE.Vector3(1, 0, 0).applyQuaternion(q), new THREE.Vector3(0, 0, 1).applyQuaternion(q), -S / 2, S / 2, S, tk(G[(r() * 4) | 0], (0.8 + dy * 0.15 + r() * 0.2) * 1.9), ctr, 0.4); }
-    for (let i = 0; i < 10; i++) { const a = r() * 6.28, y = 0.3 + r() * 0.45, d = 0.68 + r() * 0.12; L.push(vcol(new THREE.SphereGeometry(0.05, 5, 4).translate(Math.cos(a) * d, y, Math.sin(a) * d), C(0x8a1a24), 0.1, 40 + i)); }
+    // (v85) részletesebb bokor: ágacskák a tövénél, 3 dombos levélcsomó, bent sötétebb, kint világosabb levelek, a tetején friss hajtások, bogyófürtök levélkével
+    const L = [], cd = Cards(), r = rng(91), ctr = new THREE.Vector3(0, 0.5, 0), G = [C(0x33502a), C(0x3c5a2c), C(0x2c4622), C(0x46602e)], GO = [C(0x4e6a30), C(0x58743a), C(0x466228), C(0x62803c)];
+    const LOBE = [[0, 0.5, 0, 0.75], [0.5, 0.38, 0.3, 0.55], [-0.45, 0.36, -0.25, 0.58], [0.1, 0.34, -0.55, 0.5], [-0.25, 0.4, 0.5, 0.5]];
+    for (const [x, y, z, s] of LOBE) L.push(vcol(new THREE.IcosahedronGeometry(s * 0.5, 1).scale(1.1, 0.72, 1.1).translate(x, y * 0.9, z), C(0x22361f), 0.18, 21 + x * 9));
+    for (let k = 0; k < 7; k++) { const a = k / 7 * 6.283 + r() * 0.5, tl = 0.32 + r() * 0.12; L.push(vcol(new THREE.CylinderGeometry(0.012, 0.026, 0.5, 4).translate(0, 0.25, 0).rotateZ(tl).rotateY(a), C(0x4a3626), 0.12, 60 + k)); }
+    for (let i = 0, t = 0; i < 46 && t < 800; t++) {
+      const [lx, ly, lz, ls] = LOBE[(r() * LOBE.length) | 0], dx = r() * 2 - 1, dy = r() * 2 - 1, dz = r() * 2 - 1, dd = dx * dx + dy * dy + dz * dz; if (dd > 1) continue; i++;
+      const out = Math.sqrt(dd) > 0.5, p = new THREE.Vector3(lx + dx * ls, Math.max(0.16, ly + dy * ls * 0.75), lz + dz * ls), q = rq(r), S = (out ? 0.5 : 0.68) + r() * 0.32;
+      cd.q(p, new THREE.Vector3(1, 0, 0).applyQuaternion(q), new THREE.Vector3(0, 0, 1).applyQuaternion(q), -S / 2, S / 2, S, tk((out ? GO : G)[(r() * 4) | 0], (0.78 + dy * 0.16 + r() * 0.2) * 1.95), ctr, 0.42);
+    }
+    for (let k = 0; k < 6; k++) { const a = r() * 6.283, d = r() * 0.35; cd.q(new THREE.Vector3(Math.cos(a) * d, 0.78 + r() * 0.12, Math.sin(a) * d), new THREE.Vector3(Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3).normalize(), new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)), 0, 0.34, 0.3, tk(C(0x7a9a44), 1.9), ctr, 0.5); }
+    for (let i = 0; i < 6; i++) { const a = r() * 6.28, y = 0.32 + r() * 0.4, d = 0.72 + r() * 0.12, cx = Math.cos(a) * d, cz = Math.sin(a) * d;
+      for (let j = 0; j < 3; j++) L.push(vcol(new THREE.SphereGeometry(0.045 - j * 0.005, 6, 4).translate(cx + (j - 1) * 0.045, y - (j % 2) * 0.04, cz + (j - 1) * 0.02), j ? C(0x6e121c) : C(0x9a1e2a), 0.1, 40 + i * 3 + j)); }
     return leafy(L, cd, 'leaf');
   }
   if (v === 15) {     // páfrány: ívesen lehajló levelek
@@ -866,7 +886,7 @@ void main(){ vec3 d = normalize(vD); vec3 c = mix(uHor, uTop, smoothstep(0.09, 0
       for (const t of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) { const v = V[t]; pos.push(v[0], v[1], v[2]); uv.push(v[3], v[4]); col.push(...v[5]); nor.push(0, 1, 0); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); return g;
   })();
-  const GN = 4000, FN = 260, grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: grassTex(), alphaTest: 0.45 });
+  const GN = navigator.xr && /OculusBrowser|Quest|Pico|Wolvic/i.test(navigator.userAgent) ? 2600 : 4000, FN = 260, grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: grassTex(), alphaTest: 0.45 });
   const grass = new THREE.InstancedMesh(grassGeo, grassMat, GN), flowers = new THREE.InstancedMesh(flowerGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), FN);
   grass.frustumCulled = flowers.frustumCulled = false; grass.count = flowers.count = 0; group.add(grass, flowers);
   const FCOL = [0xd8d8d0, 0xc8b040, 0xb06a8a, 0x8a6ab0, 0xa84a3a].map(h => new THREE.Color(h)), gC = new THREE.Vector3(1e9, 0, 0), _gc = new THREE.Color();

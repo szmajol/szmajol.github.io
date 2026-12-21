@@ -212,6 +212,29 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v85-BEN
+------------
+- Kevesebb, de sokkal nagyobb sziget (5 nagy sziget, köztük tengerszoros és hidak).
+- JAVÍTVA: a templomokból eltűnt a kód váltó gép (v84 hiba) - újra ott van.
+- Survival tárgyak: IDOL, LÁDA, KEMENCE, TÁRGY TÁBLA, TÜKÖR, FÁKLYA, FŰRÉSZ, ÁSÓ, SZÁMSZERÍJ + NYÍLVESSZŐ,
+  FA / KŐ / VAS LÁNDZSA, MOLOTOV, FA SISAK, FA MELLÉNY, VAS SISAK, GOLYÓÁLLÓ MELLÉNY, HOMOK, ÜVEG.
+  Mind a barkácsasztalon készül (az üveg a kemencében, homokból). Csak a szigeten (survival) vannak.
+- IDOL: védi a házadat. Az ajtót csak te és a tagjaid nyithatják; idegen csak robbantva jut be.
+  Az idolnál A (VR) / H (PC): játékosokat adhatsz a házadhoz. Ha messze vagy, egy ikon mutatja a házadat.
+- FŰRÉSZ: a saját falaidat szétszedheted (az anyag visszajár).
+- LÁDA: 60 hely, 200-as halmok. A / H = nyit, dobd bele a tárgyat, vagy vedd ki a felette lévő tábláról.
+  Becsukás: fogd meg a tetejét, vagy menj el mellőle. (A láda tartalma a te gépeden van.)
+- TÁRGY TÁBLA a falon (import gép, prés, lézer pointer). TÜKÖR: A / H = a megvett kalapjaid közül választhatsz.
+- KEMENCE: A / H = rögtön a tartalmát mutatja. FÁKLYA a falra.
+- Lándzsa: szúrhatsz vele, és eldobva beleáll az ellenfélbe. Számszeríj: nyílvesszővel lő.
+- Sisak / mellény: kézbe veszed, ravasz (PC: bal klikk) = felveszed. Az órán (PC: a sarokban) a pénz
+  helyett a védelmed látszik.
+- Tele hassal (90% felett) lassan visszajön az életed.
+- Kalapács VR-ban: a ravasszal ("use active tool") a hologramnál rakod le, messzebbre is.
+- PC-n kisebb az élet / kaja kijelző.
+- Szebb, részletesebb bokrok; VR-ban kevesebb fű (gyorsabb).
+- Újabb nullázás minden kódban: épületek és survival tárgyak. Kezdő csomag: fa csákány, fa balta,
+  kalapács, barkácsasztal, idol, fűrész, fa lándzsa, bogyó.
 ÚJ A v84-BEN
 ------------
 - JAVÍTVA: lefagyott a játék, ha a kalapáccsal a FERDE TETŐ után a FEJLESZTÉS-re váltottál, és

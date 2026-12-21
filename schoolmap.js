@@ -7,9 +7,9 @@
 // ============================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import * as TX from './textures.js?v=84';
-import { getMat, boxUV, MAP_BY_ID, decalMaterial, DECAL_BY_ID } from './editor_parts.js?v=84';
-import { fixCoplanar } from './mapkit.js?v=84';
+import * as TX from './textures.js?v=85';
+import { getMat, boxUV, MAP_BY_ID, decalMaterial, DECAL_BY_ID } from './editor_parts.js?v=85';
+import { fixCoplanar } from './mapkit.js?v=85';
 
 const rng = TX.rng;
 
