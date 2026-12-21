@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const ISL_O = new THREE.Vector3(1500, 0, 0);       // a világ közepe (messze minden mástól)
-const HALF = 320, CELL = 2.5, NG = Math.round(HALF * 2 / CELL) + 1;       // 257 x 257 magasság pont
+const HALF = 715, CELL = 2.5, NG = Math.round(HALF * 2 / CELL) + 1;       // 257 x 257 magasság pont
 const TCH = 80, ICH = 128;                                // talaj darab, növény / kő darab mérete (m)
 
 // ---------------- zaj ----------------
@@ -28,9 +28,37 @@ const ISLES = [
   { x: -215, z: 125, r: 80, h: 6, b: 'desert' },      // 4 nyugat: sivatag, pálmák, kaktuszok
   { x: 125, z: 200, r: 92, h: 12, b: 'town' },        // 5 dél-kelet: város
   { x: -60, z: 248, r: 42, h: 5, b: 'forest' },       // 6 kis sziget délen: világítótorony
+  // (v82) nagyobb térkép: hegység, a GYÁR szigete, sziklás keleti hegyek, őszi erdő dombokkal
+  { x: -40, z: -322, r: 96, h: 12, b: 'mount' },      // 7 észak: hegység, havas csúcsok
+  { x: -345, z: -40, r: 68, h: 5, b: 'indust' },      // 8 nyugat: a GYÁR (fegyveres őrök)
+  { x: 332, z: 150, r: 80, h: 10, b: 'mount' },       // 9 kelet: sziklás hegyek
+  { x: -235, z: 318, r: 78, h: 8, b: 'autumn' },      // 10 dél-nyugat: őszi erdő, dombok
+  // (v82) 5x akkora térkép: körben új szigetek (hegyláncok északon, erdők, sivatag, havas, őszi)
+  { x: -250, z: -540, r: 120, h: 12, b: 'mount' },    // 11
+  { x: 60, z: -540, r: 125, h: 12, b: 'mount' },      // 12
+  { x: 360, z: -500, r: 120, h: 12, b: 'mount' },     // 13
+  { x: 480, z: -230, r: 125, h: 9, b: 'forest' },     // 14
+  { x: 550, z: 330, r: 115, h: 10, b: 'mount' },      // 15
+  { x: 380, z: 540, r: 110, h: 6, b: 'desert' },      // 16
+  { x: 120, z: 540, r: 115, h: 8, b: 'autumn' },      // 17
+  { x: -130, z: 550, r: 105, h: 9, b: 'forest' },     // 18
+  { x: -520, z: 220, r: 115, h: 12, b: 'mount' },     // 19
+  { x: -555, z: -260, r: 115, h: 9, b: 'snow' },      // 20
+  { x: -480, z: 520, r: 100, h: 7, b: 'autumn' },     // 21
 ];
-const BRIDGES = [[0, 3], [0, 1], [1, 2], [2, 3], [3, 4], [3, 5], [2, 5], [5, 6]];
+const BRIDGES = [[0, 3], [0, 1], [1, 2], [2, 3], [3, 4], [3, 5], [2, 5], [5, 6], [8, 0], [8, 4], [9, 2], [9, 5], [10, 4], [10, 6],
+  [11, 7], [12, 7], [13, 12], [14, 2], [14, 13], [15, 9], [16, 15], [17, 5], [16, 17], [18, 17], [18, 10], [19, 4], [19, 10], [20, 8], [21, 19]];
+const HILL = { forest: 1, snow: 1.1, desert: 0.35, town: 0.2, indust: 0.08, mount: 0.6, autumn: 1.3 };      // (v82) mennyire dombos
 const QUARRY = [{ x: -182, z: -170, r: 15, a: 0.7 }, { x: 222, z: -40, r: 15, a: 3.3 }];      // a: a lejtő iránya (ahol be lehet sétálni)
+// (v82) BÁNYÁK A HEGYOLDALAKBAN: minden hegyen 1-2 bánya félúton (10-22 m magasan); a lejtő lefelé néz (ott lehet besétálni)
+ISLES.forEach((I, k) => {
+  if (I.b !== 'mount') return; const got = [];
+  for (let t = 0; t < 48 && got.length < (I.r > 100 ? 2 : 1); t++) {
+    const a = t * 2.4 + k, d = I.r * (0.38 + (t % 4) * 0.07), x = I.x + Math.cos(a) * d, z = I.z + Math.sin(a) * d, h = islandH(x, z);
+    if (h < 9 || h > 24 || got.some(q => Math.hypot(q.x - x, q.z - z) < 60) || QUARRY.some(q => Math.hypot(q.x - x, q.z - z) < 60)) continue;
+    const e = 4, gx = islandH(x + e, z) - islandH(x - e, z), gz = islandH(x, z + e) - islandH(x, z - e); const q = { x, z, r: 13, a: Math.atan2(-gz, -gx), mt: 1 }; got.push(q); QUARRY.push(q);
+  }
+});
 // a 3 templom (SAFE ZONE): hely + forgatás (90 fok többszöröse); mind a 3 egyforma
 const CHURCH = [{ x: -18, z: 52, ry: 0 }, { x: -140, z: -118, ry: Math.PI / 2 }, { x: 110, z: 175, ry: Math.PI }];
 const CW = 14, CL = 24;                  // templom: 14 m széles, 24 m hosszú (belső: 13 x 23)
@@ -44,7 +72,10 @@ function islandHI(x, z) {
     const dx = x - I.x, dz = z - I.z, D = Math.hypot(dx, dz); if (D > I.r * 1.6) continue;
     const a = Math.atan2(dz, dx), rr = I.r * (0.8 + 0.36 * fbm(Math.cos(a) * 1.7 + I.x * 0.013, Math.sin(a) * 1.7 + I.z * 0.013, 7, 3)), d = D / rr;
     let h;
-    if (d < 1) { const f = 1 - d * d; h = 0.35 + (I.h - 0.35) * Math.pow(f, 0.85) + (fbm(x * 0.021, z * 0.021, 11, 4) - 0.45) * 7 * f * f; if (d > 0.7) h = Math.min(h, 0.35 + (1 - d) * 24); }      // (v80) lankás part (nem fal)
+    if (d < 1) { const f = 1 - d * d; h = 0.35 + (I.h - 0.35) * Math.pow(f, 0.85) + (fbm(x * 0.021, z * 0.021, 11, 4) - 0.45) * 7 * f * f;
+      h += Math.max(0, fbm(x * 0.011 + 40, z * 0.011, 79, 3) - 0.42) * 30 * (HILL[I.b] || 0.5) * f * f;      // (v82) dombok
+      if (I.b === 'mount') { const rg = 1 - Math.abs(fbm(x * 0.016, z * 0.016, 83, 4) * 2 - 1); h += Math.pow(rg, 2.2) * 26 * f * f + 6 * f * f; }      // (v82) hegyek, gerincek
+      if (d > 0.7) h = Math.min(h, 0.35 + (1 - d) * 24); }      // (v80) lankás part (nem fal)
     else h = 0.35 - (d - 1) * 26;
     if (I.b === 'desert' && d < 1) h += (Math.sin(x * 0.08 + Math.sin(z * 0.05) * 2) * 0.5 + 0.5) * 1.4 * (1 - d);      // dűnék
     if (h > best) { best = h; bi = k; }
@@ -71,11 +102,27 @@ export const STRUCTS = [
   { k: 'plank', x: 172, z: 2, ry: 0.8, w: 7, d: 6, h: 3.2, doors: [[2, 0.5]], wins: [[1, 0.5], [3, 0.5]], roof: 'gable', npc: 2, loot: 1 },
   { k: 'plank', x: -188, z: -118, ry: -0.6, w: 7, d: 6, h: 3.2, doors: [[2, 0.5]], wins: [[0, 0.5], [1, 0.5]], roof: 'gable', npc: 2, loot: 1 },
   { k: 'barn', x: -62, z: -14, ry: 0.2, w: 12, d: 9, h: 5, doors: [[2, 0.5], [0, 0.5]], wins: [[1, 0.5], [3, 0.5]], roof: 'gable', npc: 2, loot: 2 },
+  // (v82) A GYÁR a nyugati szigeten (13 = a kerítés, a többi ehhez igazodik): csarnok, raktár, 2 őrtorony, konténerek; fegyveres őrök (g: 1)
+  { k: 'fence', x: -345, z: -40, ry: 0, w: 64, d: 48, h: 2.8, npc: 0, loot: 0 },
+  { k: 'factory', x: -357, z: -50, ry: 0, w: 26, d: 16, h: 8, doors: [[1, 0.5], [2, 0.25]], wins: [[0, 0.2], [0, 0.5], [0, 0.8], [3, 0.5], [2, 0.75]], roof: 'metal', npc: 4, loot: 3, chimney: 1, g: 1, at: 13, wm: 'conc' },
+  { k: 'factory', x: -352, z: -23, ry: 0, w: 14, d: 9, h: 6, doors: [[1, 0.5]], wins: [[2, 0.5], [3, 0.5]], roof: 'metal', npc: 2, loot: 2, g: 1, at: 13, wm: 'metal' },
+  { k: 'tower', x: -318, z: -60, ry: 0, w: 4, d: 4, h: 7, npc: 1, loot: 1, g: 1, at: 13 },
+  { k: 'tower', x: -372, z: -24, ry: 0, w: 4, d: 4, h: 7, npc: 1, loot: 1, g: 1, at: 13 },
+  { k: 'cont', x: -326, z: -27, ry: 0, w: 6, d: 2.4, h: 2.6, c: 0, at: 13 },
+  { k: 'cont', x: -326, z: -27, ry: 0, w: 6, d: 2.4, h: 2.6, c: 1, y0: 2.6, at: 13 },
+  { k: 'cont', x: -326, z: -31, ry: 0, w: 6, d: 2.4, h: 2.6, c: 2, at: 13 },
+  { k: 'cont', x: -336, z: -50, ry: Math.PI / 2, w: 6, d: 2.4, h: 2.6, c: 1, at: 13 },
+  { k: 'cont', x: -332, z: -56, ry: 0, w: 6, d: 2.4, h: 2.6, c: 0, at: 13 },
+  // őszi sziget: faház, pajta
+  { k: 'plank', x: -222, z: 302, ry: 0.4, w: 7, d: 6, h: 3.2, doors: [[2, 0.5]], wins: [[1, 0.5], [3, 0.5]], roof: 'gable', npc: 2, loot: 1 },
+  { k: 'barn', x: -258, z: 336, ry: -0.3, w: 11, d: 8, h: 4.6, doors: [[0, 0.5]], wins: [[1, 0.5]], roof: 'gable', npc: 1, loot: 2 },
 ];
 const _sb = new Map();
-function structBase(S) { const k = S.x + ',' + S.z; if (!_sb.has(k)) _sb.set(k, Math.max(1.4, islandH(S.x, S.z))); return _sb.get(k); }
-const ROADS = [[124, 224, 176, 228], [148, 200, 152, 246], [132, 212, 136, 244]];      // a város utcái (aszfalt)
+function structBase(S) { if (S.at != null) return structBase(STRUCTS[S.at]); const k = S.x + ',' + S.z; if (!_sb.has(k)) _sb.set(k, Math.max(1.4, islandH(S.x, S.z))); return _sb.get(k); }
+const ROADS = [[124, 224, 176, 228], [148, 200, 152, 246], [132, 212, 136, 244], [-313.5, -43.5, -286, -36.5]];      // a város utcái (aszfalt) + a gyár kapuja előtt
 const onRoad = (x, z) => ROADS.some(r => x > r[0] && x < r[2] && z > r[1] && z < r[3]);
+const YARDS = STRUCTS.filter(S => S.k === 'fence');
+const inYard = (x, z) => YARDS.some(S => Math.abs(x - S.x) < S.w / 2 + 0.5 && Math.abs(z - S.z) < S.d / 2 + 0.5);
 function shapeH(x, z) {
   let h = islandH(x, z);
   // kőfejtők: 4-5 m mély gödör, az egyik oldalán lejtő
@@ -136,7 +183,137 @@ function vcol(geo, c, jit = 0.12, seed = 1) {
 
 // ---------------- a fák, bokrok, kövek modelljei (egy példány, sokszor kirajzolva) ----------------
 // v: 0 fenyő, 1 lombos fa, 2 bokor, 3 kő, 4 vas érc, 5 sulfur érc, 6 szén, 7 kavics
-export const NODE_K = ['tree', 'tree', 'bush', 'stone', 'iron', 'sulfur', 'coal', 'pebble', 'tree', 'tree', 'tree'];
+// (v82) 11 őszi fa, 12 nyírfa, 13 kidőlt rönk, 14 tuskó, 15 páfrány
+export const NODE_K = ['tree', 'tree', 'bush', 'stone', 'iron', 'sulfur', 'coal', 'pebble', 'tree', 'tree', 'tree', 'tree', 'tree', 'tree', 'tree', 'bush'];
+// ---- (v82) LEVÉLKÁRTYÁK: a lomb sok kis, átlátszó hátterű levélcsomóból áll (nem egy színű gömb) ----
+function leafTex() { return TEX.lf || (TEX.lf = ctex(256, 256, (g, w, h) => { const r = rng(311); g.clearRect(0, 0, w, h);
+  for (let i = 0; i < 110; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * 104, x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d, L = 13 + r() * 12, W = 5.5 + r() * 4.5, l = (95 + d * 0.9 + r() * 70) | 0;
+    g.save(); g.translate(x, y); g.rotate(r() * 6.283); g.fillStyle = `rgb(${l * 0.93 | 0},${l},${l * 0.84 | 0})`; g.beginPath(); g.ellipse(0, 0, L, W, 0, 0, 6.283); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.28)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L, 0); g.stroke(); g.restore(); }
+}, false)); }
+function needleTex() { return TEX.nd || (TEX.nd = ctex(256, 128, (g, w, h) => { const r = rng(317); g.clearRect(0, 0, w, h); g.lineCap = 'round';
+  g.strokeStyle = 'rgb(110,96,80)'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, 64); g.lineTo(248, 64); g.stroke();
+  for (let x = 2; x < 246; x += 2.1) { const k = 1 - x / 300; for (const s of [-1, 1]) { const l = (110 + r() * 130) | 0, len = (30 + r() * 28) * k; g.strokeStyle = `rgb(${l * 0.9 | 0},${l},${l * 0.84 | 0})`; g.lineWidth = 1.5 + r() * 1.2; g.beginPath(); g.moveTo(x, 64); g.lineTo(x + len * 0.5, 64 + s * len); g.stroke(); } }
+}, false)); }
+function grassTex() { return TEX.gs || (TEX.gs = ctex(128, 128, (g, w, h) => { const r = rng(331); g.clearRect(0, 0, w, h);
+  for (let i = 0; i < 48; i++) { const x = 6 + r() * 116, H = 50 + r() * 76, b = (r() - 0.5) * 34, W = 2.2 + r() * 2.4, l = (150 + r() * 100) | 0; g.fillStyle = `rgb(${l * 0.95 | 0},${l},${l * 0.84 | 0})`; g.beginPath(); g.moveTo(x - W, 128); g.quadraticCurveTo(x + b * 0.3, 128 - H * 0.6, x + b, 128 - H); g.quadraticCurveTo(x + b * 0.3 + W * 0.3, 128 - H * 0.6, x + W, 128); g.closePath(); g.fill(); }
+}, false)); }
+const _cn = new THREE.Vector3(), _ce = new THREE.Euler(), _cq = new THREE.Quaternion();
+function Cards() {
+  const P = [], N = [], U = [], Cc = [];
+  return {
+    // o: kezdőpont, ax: hossz irány, ay: szélesség irány; x0..x1 hossz, w szélesség; ctr: a lomb közepe (kerek fény), ub: mennyire felfelé
+    q(o, ax, ay, x0, x1, w, tint, ctr, ub = 0.4) {
+      const V = [];
+      for (const [a, b, u, v] of [[x0, -w / 2, 0, 0], [x1, -w / 2, 1, 0], [x1, w / 2, 1, 1], [x0, w / 2, 0, 1]]) { const px = o.x + ax.x * a + ay.x * b, py = o.y + ax.y * a + ay.y * b, pz = o.z + ax.z * a + ay.z * b; _cn.set(px - ctr.x, py - ctr.y, pz - ctr.z).normalize(); _cn.y += ub; _cn.normalize(); V.push([px, py, pz, _cn.x, _cn.y, _cn.z, u, v]); }
+      for (const t of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) { const z = V[t]; P.push(z[0], z[1], z[2]); N.push(z[3], z[4], z[5]); U.push(z[6], z[7]); Cc.push(tint[0], tint[1], tint[2]); }
+    },
+    geo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3)); return g; },
+  };
+}
+const withUV = g => { if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; };
+function leafy(L, cd, kind) { const g = mergeGeometries([mergeGeometries(L.map(withUV), false), cd.geo()], true); g.userData.leaf = kind; return g; }
+const rq = r => { _ce.set(r() * 6.283, r() * 6.283, r() * 6.283); return _cq.setFromEuler(_ce); };
+const tk = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+function trunkG(L, h, r0, r1, col, seed, bend = 0.1) {
+  const g = new THREE.CylinderGeometry(r0, r1, h, 8, 4).translate(0, h / 2, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) + Math.sin(y * 0.7 + seed) * bend * y / h); } g.computeVertexNormals(); L.push(vcol(g, col, 0.14, seed));
+  for (let k = 0; k < 4; k++) { const a = k * 1.571 + seed; L.push(vcol(new THREE.ConeGeometry(r1 * 0.45, 0.7, 5).translate(0, 0.35, 0).rotateZ(-1.95).rotateY(a).translate(Math.cos(a) * r1 * 0.5, 0.28, -Math.sin(a) * r1 * 0.5), col, 0.12, seed + k)); }      // gyökerek
+}
+function limb(L, A, B, r0, r1, col, seed) { const d = new THREE.Vector3().subVectors(B, A), len = d.length(); const g = new THREE.CylinderGeometry(r1, r0, len, 5).translate(0, len / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate(A.x, A.y, A.z); L.push(vcol(g, col, 0.08, seed)); }
+// lombos fa: törzs, ágak, lomb-csomók; minden csomóban sötét belső mag + sok levélkártya
+function broadTree(o) {
+  const L = [], cd = Cards(), r = rng(o.seed), th = o.th, top = new THREE.Vector3(0, th, 0), ctr = new THREE.Vector3(0, th + 1.5, 0);
+  trunkG(L, th + 0.8, o.r0 || 0.2, o.r1 || 0.36, o.bark, o.seed);
+  for (const [x, y, z, s] of o.lobes) {
+    const c = new THREE.Vector3(x, th + y, z); limb(L, top, c.clone().lerp(top, 0.3), 0.13 * (o.r0 ? o.r0 / 0.2 : 1), 0.06, o.bark, o.seed + 3);
+    L.push(vcol(new THREE.IcosahedronGeometry(s * 0.66, 0).translate(c.x, c.y, c.z), o.core, 0.18, o.seed + 5));
+    const n = Math.round(5 + s * s * 3.2);
+    for (let i = 0, t = 0; i < n && t < 400; t++) {
+      const dx = r() * 2 - 1, dy = r() * 2 - 1, dz = r() * 2 - 1; if (dx * dx + dy * dy + dz * dz > 1) continue; i++;
+      const p = new THREE.Vector3(c.x + dx * s * 0.95, c.y + dy * s * 0.8, c.z + dz * s * 0.95), q = rq(r), ax = new THREE.Vector3(1, 0, 0).applyQuaternion(q), ay = new THREE.Vector3(0, 0, 1).applyQuaternion(q), S = (1.15 + r() * 0.6) * (o.cs || 1);
+      const G = o.G[(r() * o.G.length) | 0], k = (0.72 + 0.28 * Math.min(1, Math.hypot(dx, dy, dz))) * (0.9 + dy * 0.12) * (0.88 + r() * 0.24) * (o.lk || 1.9);
+      cd.q(p, ax, ay, -S / 2, S / 2, S, tk(G, k), ctr, 0.35);
+    }
+  }
+  return leafy(L, cd, 'leaf');
+}
+// fenyő: emeletenként sugarasan lelógó tűlevelű ágak (kártyák), bent sötét kúp
+function pineTree(G, seed, snow) {
+  const L = [], cd = Cards(), r = rng(seed), ctr = new THREE.Vector3(0, 4.2, 0), core = snow ? C(0x8a969c) : C(0x1e3424), T = 8;
+  trunkG(L, 8.2, 0.12, 0.3, C(0x4a3626), seed, 0.04);
+  for (let i = 0; i < T; i++) {
+    const y = 1.6 + i * 0.82, R = 2.6 * (1 - i / (T + 0.6)) + 0.35, n = Math.max(5, 9 - (i >> 1));
+    L.push(vcol(new THREE.ConeGeometry(R * 0.5, 1.3, 7).translate(0, y + 0.35, 0), core, 0.12, seed + i));
+    for (let k = 0; k < n; k++) {
+      const a = k / n * 6.283 + i * 0.9 + r() * 0.4, dr = 0.28 + r() * 0.25 + i * 0.02, ca = Math.cos(a), sa = Math.sin(a);
+      const ax = new THREE.Vector3(ca * Math.cos(dr), -Math.sin(dr), sa * Math.cos(dr)), ay = new THREE.Vector3(-sa, 0, ca), o = new THREE.Vector3(ca * 0.1, y + 0.3, sa * 0.1);
+      const Gc = G[(r() * G.length) | 0], kk = (0.78 + 0.3 * (i / T) + r() * 0.16) * 2.4, t0 = tk(Gc, kk), t = snow && r() < 0.75 ? [t0[0] * 0.4 + 1.0, t0[1] * 0.4 + 1.03, t0[2] * 0.4 + 1.1] : t0;
+      cd.q(o, ax, ay, 0, R, 0.8 + R * 0.35, t, ctr, 0.5);
+      if (k % 2 === 0) { const az = new THREE.Vector3().crossVectors(ax, ay).normalize(); cd.q(o, ax, az, 0.2, R * 0.85, 0.45 + R * 0.2, tk(t, 0.85), ctr, 0.5); }
+    }
+  }
+  for (let k = 0; k < 3; k++) { const a = k * 1.05; cd.q(new THREE.Vector3(0, 7.5, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), 0, 1.3, 0.7, tk(G[0], 2.1), ctr, 0.5); }
+  return leafy(L, cd, 'needle');
+}
+function nodeGeo(v) {
+  if (v === 0) return pineTree([C(0x24402a), C(0x2a4a2e), C(0x203a26), C(0x2e5032), C(0x274630)], 101);
+  if (v === 8) return pineTree([C(0x26402e), C(0x2c4834), C(0x223a2a)], 108, true);
+  const LOB = [[0, 1.3, 0, 2.1], [1.4, 0.6, 0.4, 1.6], [-1.2, 0.8, -0.5, 1.7], [0.2, 0.6, 1.4, 1.5], [-0.3, 2.2, -0.2, 1.5], [0.9, 1.7, -1.0, 1.3], [-1.1, 0.3, 1.0, 1.2]];
+  if (v === 1) return broadTree({ seed: 201, th: 3.4, bark: C(0x5a4232), core: C(0x1a2a14), G: [C(0x3a5a26), C(0x34522a), C(0x42622c), C(0x2f4c22), C(0x4a6a2e)], lobes: LOB });
+  if (v === 11) return broadTree({ seed: 211, th: 3.2, bark: C(0x4e3a2c), core: C(0x3a2414), G: [C(0xa0582a), C(0xb8722e), C(0x8a3a22), C(0xb89a3a), C(0x6a6a2a), C(0x9a4a26)], lobes: LOB.map(([x, y, z, s]) => [x * 1.05, y, z * 1.05, s]) });
+  if (v === 12) return broadTree({ seed: 221, th: 4.6, r0: 0.11, r1: 0.19, bark: C(0xc8c2b6), core: C(0x2a3418), cs: 0.85, lk: 2.0, G: [C(0x7a8a34), C(0x62782c), C(0x8e9a3a), C(0x9a8e34)], lobes: [[0, 1.2, 0, 1.5], [0.9, 0.4, 0.3, 1.1], [-0.8, 0.7, -0.4, 1.15], [0.2, 2.2, 0.1, 1.1], [-0.2, -0.4, 0.8, 0.95]] });
+  if (v === 2) {      // bokor: sötét mag + levélkártyák + kevés bogyó
+    const L = [], cd = Cards(), r = rng(91), ctr = new THREE.Vector3(0, 0.45, 0), G = [C(0x33502a), C(0x3c5a2c), C(0x2c4622), C(0x46602e)];
+    L.push(vcol(new THREE.IcosahedronGeometry(0.6, 0).scale(1.1, 0.75, 1.1).translate(0, 0.42, 0), C(0x18261a), 0.15, 21));
+    for (let i = 0, t = 0; i < 20 && t < 300; t++) { const dx = r() * 2 - 1, dy = r() * 2 - 1, dz = r() * 2 - 1; if (dx * dx + dy * dy + dz * dz > 1) continue; i++; const p = new THREE.Vector3(dx * 0.8, Math.max(0.2, 0.5 + dy * 0.42), dz * 0.8), q = rq(r), S = 0.75 + r() * 0.4; cd.q(p, new THREE.Vector3(1, 0, 0).applyQuaternion(q), new THREE.Vector3(0, 0, 1).applyQuaternion(q), -S / 2, S / 2, S, tk(G[(r() * 4) | 0], (0.8 + dy * 0.15 + r() * 0.2) * 1.9), ctr, 0.4); }
+    for (let i = 0; i < 10; i++) { const a = r() * 6.28, y = 0.3 + r() * 0.45, d = 0.68 + r() * 0.12; L.push(vcol(new THREE.SphereGeometry(0.05, 5, 4).translate(Math.cos(a) * d, y, Math.sin(a) * d), C(0x8a1a24), 0.1, 40 + i)); }
+    return leafy(L, cd, 'leaf');
+  }
+  if (v === 15) {     // páfrány: ívesen lehajló levelek
+    const L = [], cd = Cards(), r = rng(151), ctr = new THREE.Vector3(0, 0.2, 0), G = [C(0x3e6026), C(0x4a6a2a), C(0x365422)];
+    L.push(vcol(new THREE.IcosahedronGeometry(0.12, 0).translate(0, 0.05, 0), C(0x2a3a1a), 0.1, 2));
+    for (let k = 0; k < 9; k++) { const a = k / 9 * 6.283 + r() * 0.4, ca = Math.cos(a), sa = Math.sin(a), ay = new THREE.Vector3(-sa, 0, ca), o = new THREE.Vector3(0, 0.05, 0); const t = tk(G[k % 3], 2.0 * (0.85 + r() * 0.3));
+      for (let j = 0; j < 3; j++) { const dr = -0.9 + j * 0.55 + r() * 0.15, ax = new THREE.Vector3(ca * Math.cos(dr), -Math.sin(dr), sa * Math.cos(dr)), Ls = 0.42 - j * 0.06; cd.q(o, ax, ay, 0, Ls, 0.42 - j * 0.1, t, ctr, 0.6); o.addScaledVector(ax, Ls * 0.96); } }
+    return leafy(L, cd, 'needle');
+  }
+  if (v === 9) {      // pálma: ívelt törzs, lelógó (tűlevél kártyás) levelek
+    const L = [], cd = Cards(), r = rng(99), ctr = new THREE.Vector3(1.0, 6.4, 0);
+    for (let i = 0; i < 7; i++) L.push(vcol(new THREE.CylinderGeometry(0.17 - i * 0.012, 0.2 - i * 0.012, 0.95, 7).translate(0, 0.47, 0).rotateZ(-0.05 * i).translate(i * i * 0.025, i * 0.92, 0), i % 2 ? C(0x6a5440) : C(0x5a4636), 0.08, 50 + i));
+    for (let k = 0; k < 9; k++) { const a = k / 9 * 6.283 + r() * 0.3, ca = Math.cos(a), sa = Math.sin(a), ay = new THREE.Vector3(-sa, 0, ca), o = new THREE.Vector3(1.0, 6.5, 0), t = tk(k % 2 ? C(0x3f5e24) : C(0x4a6a2a), 2.0);
+      for (let j = 0; j < 3; j++) { const dr = -0.3 + j * 0.45, ax = new THREE.Vector3(ca * Math.cos(dr), -Math.sin(dr), sa * Math.cos(dr)); cd.q(o, ax, ay, 0, 1.0, 1.1 - j * 0.25, t, ctr, 0.4); o.addScaledVector(ax, 0.97); } }
+    return leafy(L, cd, 'needle');
+  }
+  if (v === 13) {     // kidőlt rönk mohával
+    const L = [], cd = Cards(), r = rng(131), B = C(0x4a3828);
+    const g = new THREE.CylinderGeometry(0.28, 0.32, 3.2, 9, 3).rotateZ(Math.PI / 2).translate(0, 0.27, 0); L.push(vcol(g, B, 0.16, 3));
+    for (const s of [-1, 1]) L.push(vcol(new THREE.CylinderGeometry(0.25, 0.25, 0.02, 9).rotateZ(Math.PI / 2).translate(s * 1.605, 0.27, 0), C(0x8a6a48), 0.08, 4));
+    L.push(vcol(new THREE.CylinderGeometry(0.06, 0.09, 0.8, 5).rotateZ(-0.7).translate(0.4, 0.6, 0.1), B, 0.1, 5));
+    for (let i = 0; i < 7; i++) { const x = (r() - 0.5) * 2.6, a = r() * 6.28; cd.q(new THREE.Vector3(x, 0.5, 0), new THREE.Vector3(Math.cos(a), 0.15, Math.sin(a)).normalize(), new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)), -0.3, 0.3, 0.6, tk(C(0x3a5a22), 1.8), new THREE.Vector3(x, 0.2, 0), 0.8); }
+    return leafy(L, cd, 'leaf');
+  }
+  // (v82) kidolgozott ércek: a kőből kiálló kristályok / rögök (vas: rozsdás + fémes, kén: sárga kristályok, szén: fekete rögök); a kő mohás
+  if (v >= 3 && v <= 6) {
+    const r = rng(300 + v), base = [C(0x6a665e), C(0x5e5650), C(0x6a665c), C(0x45434a)][v - 3];
+    const g = rockGeo(30 + v, 1.0, 0.75, 0.85, base, null, 0), col = g.attributes.color, nor = g.attributes.normal;
+    for (let i = 0; i < col.count; i += 3) if (nor.getY(i) > 0.72 && r() < (v === 3 ? 0.55 : 0.3)) { const k = 0.85 + r() * 0.25; for (let j = 0; j < 3; j++) col.setXYZ(i + j, 0.06 * k, 0.1 * k, 0.03 * k); }      // moha a tetején
+    const L = [g];
+    if (v === 3) { L.push(rockGeo(41, 0.38, 0.28, 0.32, C(0x625e56)).translate(0.95, -0.05, 0.35)); L.push(rockGeo(42, 0.3, 0.22, 0.26, C(0x6e6a62)).translate(-0.8, -0.05, -0.6)); return mergeGeometries(L, false); }
+    const ore = v === 4 ? [C(0x9a5a2e), C(0x7a3e22), C(0xb4b8bc), C(0x8a4a26)] : v === 5 ? [C(0xd8c440), C(0xe8d860), C(0xb8a030)] : [C(0x141416), C(0x1e1e22), C(0x2a2a2e)], n = v === 6 ? 11 : 9;
+    for (let i = 0; i < n; i++) {
+      const a = r() * 6.283, el = 0.15 + r() * 1.05, dir = new THREE.Vector3(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)), s = 0.13 + r() * 0.15;
+      const c = v === 5 ? new THREE.CylinderGeometry(s * 0.42, s * 0.6, s * 2.8, 6).translate(0, s * 1.1, 0) : v === 6 ? new THREE.DodecahedronGeometry(s * 1.25, 0) : new THREE.OctahedronGeometry(s * 1.15, 0).scale(1, 1.5, 1);
+      c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir)); c.translate(dir.x * 0.78, 0.32 + dir.y * 0.52, dir.z * 0.68); L.push(vcol(c, ore[i % ore.length], 0.15, 300 + v * 20 + i));
+      if (v === 5 && r() < 0.6) { const c2 = new THREE.CylinderGeometry(s * 0.3, s * 0.42, s * 1.8, 6).translate(0, s * 0.7, 0).rotateZ(0.5).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir)).translate(dir.x * 0.78, 0.32 + dir.y * 0.52, dir.z * 0.68); L.push(vcol(c2, ore[(i + 1) % ore.length], 0.12, 400 + i)); }
+    }
+    return mergeGeometries(L, false);
+  }
+  if (v === 14) {     // tuskó
+    const L = [], B = C(0x4e3a2a);
+    L.push(vcol(new THREE.CylinderGeometry(0.32, 0.4, 0.55, 9).translate(0, 0.27, 0), B, 0.16, 7)); L.push(vcol(new THREE.CylinderGeometry(0.3, 0.3, 0.02, 9).translate(0, 0.555, 0), C(0x9a7a54), 0.1, 8));
+    for (let k = 0; k < 4; k++) { const a = k * 1.571 + 0.3; L.push(vcol(new THREE.ConeGeometry(0.14, 0.6, 5).translate(0, 0.3, 0).rotateZ(-1.95).rotateY(a).translate(Math.cos(a) * 0.25, 0.2, -Math.sin(a) * 0.25), B, 0.12, 9 + k)); }
+    return mergeGeometries(L, false);
+  }
+  return nodeGeoOld(v);
+}
 function rockGeo(seed, sx, sy, sz, base, spot, spotN) {
   let g = new THREE.DodecahedronGeometry(1, 0); g = g.toNonIndexed(); const p = g.attributes.position, r = rng(seed);
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.78 + 0.32 * vnoise(x * 2.1 + 3, z * 2.1 + y * 1.7, seed); p.setXYZ(i, x * sx * k, Math.max(-0.15, y) * sy * k + sy * 0.35, z * sz * k); }
@@ -144,7 +321,7 @@ function rockGeo(seed, sx, sy, sz, base, spot, spotN) {
   for (let i = 0; i < p.count; i += 3) { const sp = spot && r() < spotN, c = sp ? spot : base, k = 0.82 + r() * 0.3; for (let j = 0; j < 3; j++) { a[(i + j) * 3] = c[0] * k; a[(i + j) * 3 + 1] = c[1] * k; a[(i + j) * 3 + 2] = c[2] * k; } }
   g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g;
 }
-function nodeGeo(v) {
+function nodeGeoOld(v) {
   // (v81) visszafogott, természetes színek (nem virít); 8 = havas fenyő, 9 = pálma, 10 = kaktusz
   const L = [], B = C(0x5a4232), B2 = C(0x4a3626);
   const pine = (G, snow) => { L.push(vcol(new THREE.CylinderGeometry(0.15, 0.32, 3.2, 7).translate(0, 1.6, 0), B2, 0.12, 1)); for (let i = 0; i < 5; i++) { const g = new THREE.ConeGeometry(2.3 - i * 0.4, 2.0, 9, 1).rotateY(i * 0.5).translate(0, 2.2 + i * 1.05, 0), p = g.attributes.position; for (let j = 0; j < p.count; j++) if (p.getY(j) < 2.2 + i * 1.05 - 0.9) { const a = Math.atan2(p.getZ(j), p.getX(j)); p.setY(j, p.getY(j) - 0.25 - 0.2 * Math.sin(a * 3 + i)); } g.computeVertexNormals(); L.push(vcol(g, G[i % G.length], 0.2, 3 + i)); if (snow) L.push(vcol(new THREE.ConeGeometry(1.7 - i * 0.32, 0.9, 9).rotateY(i * 0.5).translate(0, 2.75 + i * 1.05, 0), C(0xe6ecf0), 0.05, 13 + i)); } };
@@ -169,8 +346,8 @@ function nodeGeo(v) {
   return mergeGeometries(L, false);
 }
 // ütköző (fal) és ütés-célpont mérete típusonként: [félszélesség, magasság]
-const NODE_COL = [[0.22, 6.5], [0.26, 6.5], null, [0.85, 1.1], [0.85, 1.1], [0.85, 1.1], [0.85, 1.1], null, [0.22, 6.5], [0.2, 6.5], [0.3, 3.2]];
-const NODE_HIT = [[0.42, 3.4], [0.45, 3.6], [0.95, 1.2], [1.0, 1.3], [1.0, 1.3], [1.0, 1.3], [1.0, 1.3], [0.38, 0.4], [0.42, 3.4], [0.4, 3.4], [0.45, 2.6]];
+const NODE_COL = [[0.22, 6.5], [0.26, 6.5], null, [0.85, 1.1], [0.85, 1.1], [0.85, 1.1], [0.85, 1.1], null, [0.22, 6.5], [0.2, 6.5], [0.3, 3.2], [0.26, 6.5], [0.16, 7], [0.3, 0.55], [0.36, 0.55], null];
+const NODE_HIT = [[0.42, 3.4], [0.45, 3.6], [0.95, 1.2], [1.0, 1.3], [1.0, 1.3], [1.0, 1.3], [1.0, 1.3], [0.38, 0.4], [0.42, 3.4], [0.4, 3.4], [0.45, 2.6], [0.45, 3.6], [0.35, 3.6], [1.4, 0.65], [0.45, 0.65], [0.6, 0.6]];
 
 // ============================================================
 export function buildIsland() {
@@ -194,7 +371,11 @@ export function buildIsland() {
     town: { g: [C(0x52683a), C(0x5e7240), C(0x465c30)], dirt: C(0x5a4a36), rock: C(0x6a665e), sand: C(0xb0a07a) },
     snow: { g: [C(0xdfe5ea), C(0xd2dae2), C(0xe9eef2)], dirt: C(0x9aa2aa), rock: C(0x4e5054), sand: C(0xa8a6a0) },
     desert: { g: [C(0xc9a462), C(0xd4b070), C(0xbe9858)], dirt: C(0xa88650), rock: C(0x9a7e5a), sand: C(0xd0b47a) },
+    mount: { g: [C(0x4e5e36), C(0x5a6840), C(0x44522e)], dirt: C(0x5a5040), rock: C(0x6a6660), sand: C(0xa89c80), snow: C(0xe4e9ee) },
+    indust: { g: [C(0x66673f), C(0x737048), C(0x5a5c38)], dirt: C(0x5a5448), rock: C(0x66625c), sand: C(0xb0a07a) },
+    autumn: { g: [C(0x5e6a2e), C(0x6e7034), C(0x526026)], dirt: C(0x5e4a30), rock: C(0x6e6a62), sand: C(0xb8a47a) },
   };
+  const cConc = C(0x5e5c58);
   const cSea = C(0x8a7d5e), cDeep = C(0x1a2e36), cQ = C(0x5e5a54), cAsph = C(0x3a3a38);
   const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
   const chunks = [], NC = Math.ceil(HALF * 2 / TCH), per = TCH / CELL;
@@ -208,11 +389,12 @@ export function buildIsland() {
       const nz2 = fbm(x * 0.16, z * 0.16, 43, 2), P = BIO[ISLES[isleAt(x, z)].b] || BIO.forest, G = P.g;
       if (h < 0.3) c = mix3(cSea, cDeep, Math.min(1, Math.max(0, -h / 5)));                            // tengerfenék
       else if (h < 1.1) c = P.sand;                                                                     // part
-      else if (s > 0.75 || h > 12.5) c = P.rock;                                                        // szikla
+      else if (s > 0.75 || h > (P.snow ? 19 : 30)) c = P.rock;                                                        // szikla
       else { c = nz > 0.55 ? mix3(G[0], G[2], (nz - 0.55) * 3) : mix3(G[1], G[0], nz / 0.55); if (nz2 > 0.62) c = mix3(c, P.dirt, Math.min(1, (nz2 - 0.62) * 5)); }      // fű, földes foltok
       if (h >= 1.1 && h < 1.7 && s <= 0.6) c = mix3(P.sand, c, (h - 1.1) / 0.6);
       if (s > 0.5 && s <= 0.75 && h >= 1.1) c = mix3(c, P.rock, (s - 0.5) * 4);
-      if (onRoad(x, z)) c = mix3(cAsph, P.dirt, nz2 * 0.3);
+      if (P.snow && h > 24) c = mix3(c, P.snow, Math.min(1, (h - 24) / 5) * (s < 1.2 ? 1 : 0.45));      // havas csúcsok
+      if (onRoad(x, z)) c = mix3(cAsph, P.dirt, nz2 * 0.3); else if (inYard(x, z)) c = mix3(cConc, P.dirt, nz2 * 0.35);
       { const k = 0.9 + nz2 * 0.2; c = [c[0] * k, c[1] * k, c[2] * k]; }
       for (const Q of QUARRY) { const d = Math.hypot(x - Q.x, z - Q.z); if (d < Q.r + 6) c = mix3(c, cQ, Math.min(1, Math.max(0, (Q.r + 6 - d) / 6))); }
       col[q * 3] = c[0]; col[q * 3 + 1] = c[1]; col[q * 3 + 2] = c[2];
@@ -316,9 +498,10 @@ void main(){ vec3 d = normalize(vD); vec3 c = mix(uHor, uTop, smoothstep(0.09, 0
   const L8 = o => new THREE.MeshLambertMaterial(o);
   const MATS = { stone: L8({ map: stoneTex() }), wood: L8({ map: woodTex(), color: 0xb8a090 }), tile: L8({ map: tileTex(), color: 0xa09890 }), roof: L8({ map: roofTex(), side: THREE.DoubleSide, color: 0x9a8a80 }), dark: L8({ color: 0x1e1b18 }), rope: L8({ color: 0x6a5c40 }), moss: L8({ color: 0x3a5a26 }),
     brick: L8({ map: brickTex() }), plank: L8({ map: plankTex() }), conc: L8({ map: concTex() }), metal: L8({ map: metalTex(), side: THREE.DoubleSide }), sand: L8({ map: sandTex() }), floor: L8({ map: floorTex() }),
-    furn: L8({ map: woodTex(), color: 0x8a7462 }), cloth: L8({ color: 0x5a5448 }), iron: L8({ color: 0x45484c }), snow: L8({ color: 0xe8edf0 }), asph: L8({ color: 0x2e2e2c }), glass: L8({ color: 0x1c2a30 }) };
+    furn: L8({ map: woodTex(), color: 0x8a7462 }), cloth: L8({ color: 0x5a5448 }), iron: L8({ color: 0x45484c }), snow: L8({ color: 0xe8edf0 }), asph: L8({ color: 0x2e2e2c }), glass: L8({ color: 0x1c2a30 }),
+    contR: L8({ map: metalTex(), color: 0x9a4c3a }), contB: L8({ map: metalTex(), color: 0x50687e }), contG: L8({ map: metalTex(), color: 0x5c6e4a }) };
   const PARTS = {}; for (const k in MATS) PARTS[k] = [];
-  const UVS = { stone: 2.4, wood: 1.2, tile: 1.6, roof: 2, dark: 1, rope: 1, moss: 1, brick: 2.2, plank: 2.4, conc: 2.5, metal: 2.4, sand: 2.2, floor: 2.4, furn: 1.2, cloth: 1, iron: 1, snow: 1, asph: 1, glass: 1 };
+  const UVS = { stone: 2.4, wood: 1.2, tile: 1.6, roof: 2, dark: 1, rope: 1, moss: 1, brick: 2.2, plank: 2.4, conc: 2.5, metal: 2.4, sand: 2.2, floor: 2.4, furn: 1.2, cloth: 1, iron: 1, snow: 1, asph: 1, glass: 1, contR: 2.4, contB: 2.4, contG: 2.4 };
   function part(m, geo, mat4) { geo.applyMatrix4(mat4); if (geo.index) geo = geo.toNonIndexed(); worldUV(geo, UVS[m]); PARTS[m].push(geo); }
   const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3();
 
@@ -437,9 +620,38 @@ void main(){ vec3 d = normalize(vD); vec3 c = mix(uHor, uTop, smoothstep(0.09, 0
       if (S.snow) B('snow', -2.55, 2.55, H + 2.55, H + 2.7, -2.55, 2.55, false);
       for (let i = 0; i < Math.floor(H / 0.4); i++) B('wood', -0.4, 0.4, 0.3 + i * 0.4, 0.36 + i * 0.4, 2.3, 2.36, false); for (const s of [-1, 1]) B('wood', s * 0.4 - 0.04, s * 0.4 + 0.04, 0, H + 0.4, 2.28, 2.38, false);
       { const c = W(0, 2.35); const b = box(c.x - 0.45, by, c.z - 0.1, c.x + 0.45, by + H, c.z + 0.1); b.ladder = 1; }
-      lootSpots.push({ o: W(0, -1.6).setY(by + H), n: N(0, 1) }); npcSpots.push({ p: W(0, 0).setY(by + H + 0.1), s: si }); return;
+      lootSpots.push({ o: W(0, -1.6).setY(by + H), n: N(0, 1), g: S.g ? 1 : 0 }); npcSpots.push({ p: W(0, 0).setY(by + H + 0.1), s: si, g: S.g ? 1 : 0 }); return;
     }
-    const wm = S.k === 'brick' || S.k === 'factory' ? 'brick' : S.k === 'sand' ? 'sand' : 'plank';
+    if (S.k === 'fence') {      // (v82) a gyár kerítése: betonfal, oszlopok, szögesdrót, nyitott kapu, lámpák, raklapok, hordók
+      const FH = H, gw = 7;
+      for (let sd = 0; sd < 4; sd++) {
+        const ns = sd === 0 || sd === 2, A0 = ns ? -hx : -hz + T, A1 = ns ? hx : hz - T, f = sd === 0 ? -hz : sd === 2 ? hz - T : sd === 1 ? hx - T : -hx;
+        const seg = (a, b) => { if (b - a < 0.05) return; if (ns) B('conc', a, b, -0.4, FH, f, f + T); else B('conc', f, f + T, -0.4, FH, a, b); };
+        if (sd === 1) { seg(A0, -gw / 2); seg(gw / 2, A1); } else seg(A0, A1);
+        for (let a = A0 + 0.2; a <= A1 - 0.1; a += 4) { if (sd === 1 && Math.abs(a) < gw / 2 + 0.3) continue; if (ns) B('iron', a - 0.12, a + 0.12, FH, FH + 0.6, f - 0.05, f + T + 0.05, false); else B('iron', f - 0.05, f + T + 0.05, FH, FH + 0.6, a - 0.12, a + 0.12, false); }
+        for (const y of [FH + 0.25, FH + 0.5]) { if (sd === 1) { B('iron', f + 0.13, f + 0.17, y, y + 0.03, A0, -gw / 2, false); B('iron', f + 0.13, f + 0.17, y, y + 0.03, gw / 2, A1, false); } else if (ns) B('iron', A0, A1, y, y + 0.03, f + 0.13, f + 0.17, false); else B('iron', f + 0.13, f + 0.17, y, y + 0.03, A0, A1, false); }
+      }
+      for (const s of [-1, 1]) B('metal', hx + 0.05, hx + gw / 2 - 0.2, 0, FH - 0.3, s * (gw / 2) - 0.05, s * (gw / 2) + 0.05, true);      // kinyitott kapuszárnyak
+      for (const [x, z] of [[-hx + 1.5, -hz + 1.5], [hx - 1.5, -hz + 1.5], [-hx + 1.5, hz - 1.5], [hx - 1.5, hz - 1.5]]) { B('iron', x - 0.1, x + 0.1, 0, 7, z - 0.1, z + 0.1); B('iron', x - 0.5, x + 0.5, 7, 7.25, z - 0.3, z + 0.3, false); B('snow', x - 0.4, x + 0.4, 6.94, 7.0, z - 0.25, z + 0.25, false); }      // lámpaoszlopok
+      const others = STRUCTS.filter(o => o.at === si), freeY = (x, z, m) => Math.abs(x) < hx - 1.5 && Math.abs(z) < hz - 1.5 && !(x > hx - 9 && Math.abs(z) < gw) && others.every(o => { const c0 = Math.abs(Math.cos(o.ry)), s0 = Math.abs(Math.sin(o.ry)), ow = c0 * o.w + s0 * o.d, od = s0 * o.w + c0 * o.d; return Math.abs(x - (o.x - S.x)) > ow / 2 + m || Math.abs(z - (o.z - S.z)) > od / 2 + m; });
+      let made = 0;
+      for (let t = 0; t < 160 && made < 16; t++) {
+        const x = (r() - 0.5) * (S.w - 4), z = (r() - 0.5) * (S.d - 4); if (!freeY(x, z, 3)) continue; made++; const k = r();
+        if (k < 0.35) { const n = 1 + ((r() * 4) | 0); for (let i = 0; i < n; i++) B('wood', x - 0.6, x + 0.6, i * 0.16, i * 0.16 + 0.14, z - 0.5, z + 0.5); }      // raklapok
+        else if (k < 0.7) { Cy(r() < 0.5 ? 'iron' : 'contR', 0.3, 0.3, 0.9, x, 0, z, 10); Cy('iron', 0.3, 0.3, 0.9, x + 0.65, 0, z, 10); if (r() < 0.5) Cy('contB', 0.3, 0.3, 0.9, x + 0.3, 0, z + 0.62, 10); }      // hordók
+        else { const s = 0.45 + r() * 0.2; B('wood', x - s, x + s, 0, s * 2, z - s, z + s); if (r() < 0.6) B('wood', x - s * 0.7, x + s * 0.7, s * 2, s * 3.4, z - s * 0.7, z + s * 0.7); }      // ládák
+      }
+      return;
+    }
+    if (S.k === 'cont') {      // (v82) hajókonténer: bordás fémláda, a végén ajtókeret és zárrudak
+      const m = ['contR', 'contB', 'contG'][S.c || 0], y0 = S.y0 || 0;
+      B(m, -hx, hx, y0, y0 + H, -hz, hz);
+      for (let i = 0; i < 9; i++) { const x = -hx + 0.35 + i * (S.w - 0.7) / 8; for (const s of [-1, 1]) B(m, x - 0.05, x + 0.05, y0 + 0.08, y0 + H - 0.08, s > 0 ? hz : -hz - 0.05, s > 0 ? hz + 0.05 : -hz, false); }
+      for (const s of [-1, 1]) B('iron', s > 0 ? hx : -hx - 0.06, s > 0 ? hx + 0.06 : -hx, y0 + 0.05, y0 + H - 0.05, -hz + 0.05, hz - 0.05, false);
+      for (const s of [-1, 1]) B('iron', hx + 0.06, hx + 0.1, y0 + 0.2, y0 + H - 0.2, s * 0.35 - 0.03, s * 0.35 + 0.03, false);
+      return;
+    }
+    const wm = S.wm || (S.k === 'brick' || S.k === 'factory' ? 'brick' : S.k === 'sand' ? 'sand' : 'plank');
     // padló
     B(S.k === 'factory' || S.k === 'brick' ? 'conc' : S.k === 'sand' ? 'sand' : 'floor', -hx + 0.01, hx - 0.01, -1.5, 0.12, -hz + 0.01, hz - 0.01);
     // falak ajtó- és ablaknyílásokkal; a két hosszabb (x irányú) fal a két oldalfal KÖZÖTT van (a sarkok nem lógnak egymásba)
@@ -488,10 +700,10 @@ void main(){ vec3 d = normalize(vD); vec3 c = mix(uHor, uTop, smoothstep(0.09, 0
       else if (t === 'machine') { bx(0.9, 0.5, 0.12, 1.4, 'iron'); bx(0.3, 0.3, 1.4, 1.9, 'dark', false); Cy('iron', 0.1, 0.1, H - 1.9, x, 1.9, z, 6, false); }
       else if (t === 'hay') { bx(0.7, 0.4, 0.12, 0.95, 'rope'); if (r() < 0.6) bx(0.6, 0.35, 0.95, 1.6, 'rope'); }
     }
-    for (const s of lootW) lootSpots.push(spot(s.x, s.z, s.nx, s.nz));
+    for (const s of lootW) lootSpots.push({ ...spot(s.x, s.z, s.nx, s.nz), g: S.g ? 1 : 0 });
     if (S.k === 'factory') for (let k = 0; k < 4; k++) { const x = -hx + 3 + k * 4; B('iron', x - 0.15, x + 0.15, 0.12, H, -0.15, 0.15); }      // oszlopok
     // NPC-k: egy bent, a többi kint az ajtók előtt (őrködnek)
-    for (let k = 0; k < (S.npc || 0); k++) { const d = doorsW[k % Math.max(1, doorsW.length)], p = k === 0 || !d ? W(0, 0) : W(d[0] - d[2] * 3, d[1] - d[3] * 3); const q = k === 0 || !d ? p.setY(by + 0.15) : p.setY(Math.max(by, O.y + Hl(p.x - O.x, p.z - O.z)) + 0.15); npcSpots.push({ p: q, s: si }); }
+    for (let k = 0; k < (S.npc || 0); k++) { const d = doorsW[k % Math.max(1, doorsW.length)], p = k === 0 || !d ? W(0, 0) : W(d[0] - d[2] * 3, d[1] - d[3] * 3); const q = k === 0 || !d ? p.setY(by + 0.15) : p.setY(Math.max(by, O.y + Hl(p.x - O.x, p.z - O.z)) + 0.15); npcSpots.push({ p: q, s: si, g: S.g ? 1 : 0 }); }
     // (törmelék, régi hordók kint)
     for (let k = 0; k < 4; k++) { const x = (r() - 0.5) * (S.w + 6), z = (r() < 0.5 ? -1 : 1) * (hz + 1.5 + r() * 2); if (!free(x, z, 2.2)) continue; const s1 = 0.3 + r() * 0.3; B(r() < 0.5 ? 'wood' : 'iron', x - s1, x + s1, -0.1, s1 * 1.4, z - s1, z + s1, true, 0, (r() - 0.5) * 0.3); }
   });
@@ -503,6 +715,19 @@ void main(){ vec3 d = normalize(vD); vec3 c = mix(uHor, uTop, smoothstep(0.09, 0
     for (const sd of [-1, 1]) { const x = ex + nx * sd * 2.4, z = ez + nz * sd * 2.4, y = Hl(x, z); _m4.makeTranslation(O.x + x, O.y + y + 2.6, O.z + z); part('wood', new THREE.BoxGeometry(0.3, 5.2, 0.3), _m4.clone()); box(O.x + x - 0.15, O.y + y, O.z + z - 0.15, O.x + x + 0.15, O.y + y + 5.2, O.z + z + 0.15); }
     _e.set(0, ang + Math.PI / 2, 0); _q.setFromEuler(_e); _p.set(O.x + ex, O.y + gy + 5.2, O.z + ez); _m4.compose(_p, _q, _s); part('wood', new THREE.BoxGeometry(0.3, 0.35, 5.4), _m4.clone());
     mines.push({ p: new THREE.Vector3(O.x + ex, O.y + gy + 4.4, O.z + ez), n: new THREE.Vector3(Math.cos(Q.a), 0, Math.sin(Q.a)), q: new THREE.Vector3(O.x + Q.x, O.y + Hl(Q.x, Q.z), O.z + Q.z) });
+    // (v82) bánya bejárat a gödör hegy felőli falában: fa keret, sötét akna, sín, csille, lámpák
+    {
+      const ux = -Math.cos(Q.a), uz = -Math.sin(Q.a), ex2 = Q.x + ux * (Q.r - 1.4), ez2 = Q.z + uz * (Q.r - 1.4), g0 = Hl(ex2, ez2), yaw = Math.atan2(ux, uz), sx = uz, sz = -ux;
+      _e.set(0, yaw, 0); _q.setFromEuler(_e);
+      const M = (m, w, h, d, a, y, b, col = true) => { const x = ex2 + sx * a + ux * b, z = ez2 + sz * a + uz * b; _p.set(O.x + x, O.y + g0 + y, O.z + z); _m4.compose(_p, _q, _s); part(m, new THREE.BoxGeometry(w, h, d), _m4.clone()); if (col) { const R = Math.max(w, d) / 2; box(O.x + x - R, O.y + g0 + y - h / 2, O.z + z - R, O.x + x + R, O.y + g0 + y + h / 2, O.z + z + R); } };
+      M('dark', 2.6, 3.0, 0.8, 0, 1.4, 0.9); M('stone', 4.4, 1.2, 1.2, 0, 3.4, 0.9, false);
+      for (const sd of [-1, 1]) { M('wood', 0.32, 3.1, 0.32, sd * 1.45, 1.45, 0.2); M('wood', 0.25, 2.2, 0.25, sd * 1.9, 1.0, -0.2, false); }
+      M('wood', 3.6, 0.38, 0.38, 0, 3.05, 0.2, false);
+      for (const sd of [-1, 1]) M('iron', 0.07, 0.06, 7, sd * 0.5, 0.06, -3.2, false);
+      for (let k = 0; k < 9; k++) M('wood', 1.5, 0.07, 0.22, 0, 0.03, 0.3 - k * 0.8, false);
+      M('iron', 1.1, 0.65, 1.5, 0, 0.55, -3.0); M('dark', 0.95, 0.06, 1.35, 0, 0.9, -3.0, false);
+      for (const sd of [-1, 1]) { M('iron', 0.08, 0.08, 0.5, sd * 1.45, 2.7, -0.1, false); M('snow', 0.14, 0.18, 0.14, sd * 1.45, 2.55, -0.36, false); }
+    }
   }
   // összeolvasztás anyagonként
   for (const k in PARTS) if (PARTS[k].length) { const m = new THREE.Mesh(mergeGeometries(PARTS[k], false), MATS[k]); m.name = 'isl_' + k; m.matrixAutoUpdate = false; group.add(m); }
@@ -515,31 +740,41 @@ void main(){ vec3 d = normalize(vD); vec3 c = mix(uHor, uTop, smoothstep(0.09, 0
   const bAt = (x, z) => ISLES[isleAt(x, z)].b;
   const nearBridge = (x, z) => bridges.some(b => { for (const P of [b.p1, b.p2]) if (Math.hypot(P.x - O.x - x, P.z - O.z - z) < 6) return true; return false; });
   const inQuarry = (x, z, m = 0) => QUARRY.some(Q => Math.hypot(x - Q.x, z - Q.z) < Q.r + m);
-  function addNode(v, x, z, d, s) { const q = { i: nodes.length, v, k: NODE_K[v], x: O.x + x, z: O.z + z, y: H(O.x + x, O.z + z), ry: R() * 6.283, s, d }; nodes.push(q); const k = shK(x, z); let c = sh.get(k); if (!c) sh.set(k, c = []); c.push({ x, z, d }); return q; }
+  function addNode(v, x, z, d, s) { const q = { i: nodes.length, v, k: NODE_K[v], x: O.x + x, z: O.z + z, y: H(O.x + x, O.z + z), ry: v === 13 ? (R() < 0.5 ? 0 : Math.PI / 2) : R() * 6.283, s, d }; nodes.push(q); const k = shK(x, z); let c = sh.get(k); if (!c) sh.set(k, c = []); c.push({ x, z, d }); return q; }
   function scatter(v, n, test, d, sMin, sMax, tries = 40) { let made = 0; for (let t = 0; t < n * tries && made < n; t++) { const x = (R() - 0.5) * HALF * 2, z = (R() - 0.5) * HALF * 2; if (!test(x, z)) continue; if (tooClose(x, z, d)) continue; addNode(v, x, z, d, sMin + R() * (sMax - sMin)); made++; } }
   const land = (lo, hi, sMax, chM = 6) => (x, z) => { const h = Hl(x, z); return h > lo && h < hi && slope(x, z) < sMax && !inChurch(x, z, chM) && !nearBridge(x, z) && !inQuarry(x, z, 8); };
   // fák csoportokban (erdők) + szórva; sok üres hely marad építkezni
-  const forest = (x, z) => fbm(x * 0.012, z * 0.012, 61, 3) > 0.5, gr = (x, z) => { const b = bAt(x, z); return b === 'forest' || b === 'town'; };
-  scatter(0, 560, (x, z) => land(1.6, 13, 0.5)(x, z) && gr(x, z) && forest(x, z), 4.0, 0.85, 1.35);
-  scatter(1, 320, (x, z) => land(1.4, 11, 0.45)(x, z) && gr(x, z) && (forest(x, z) || R() < 0.15), 4.6, 0.8, 1.2);
-  scatter(8, 260, (x, z) => land(1.4, 13, 0.55)(x, z) && bAt(x, z) === 'snow' && (forest(x, z) || R() < 0.35), 3.8, 0.8, 1.3);
-  scatter(9, 70, (x, z) => land(1.0, 7, 0.45)(x, z) && (bAt(x, z) === 'desert' || (Hl(x, z) < 2.2 && bAt(x, z) !== 'snow' && R() < 0.06)), 5, 0.85, 1.15);
-  scatter(10, 60, (x, z) => land(1.4, 9, 0.45)(x, z) && bAt(x, z) === 'desert', 4, 0.7, 1.2);
-  scatter(2, 620, (x, z) => land(1.1, 12, 0.5, 3)(x, z) && gr(x, z), 2.2, 0.8, 1.25);
-  scatter(3, 220, land(1.2, 14, 0.7), 3.5, 0.7, 1.15);
-  scatter(4, 70, land(2, 14, 0.7), 5, 0.8, 1.1); scatter(5, 55, land(2, 14, 0.7), 5, 0.8, 1.1); scatter(6, 55, land(1.5, 14, 0.7), 5, 0.8, 1.1);
-  scatter(7, 300, land(1.0, 12, 0.5, 2), 2, 0.8, 1.3);
+  // (v82) több fajta fa (fenyő, lombos, nyír, őszi), bokrok, páfrányok, kidőlt rönkök, tuskók; a hegyek alján erdő, fent havas fenyő
+  const forest = (x, z) => fbm(x * 0.012, z * 0.012, 61, 3) > 0.56, gr = (x, z) => { const b = bAt(x, z); return b === 'forest' || b === 'town' || b === 'autumn' || (b === 'mount' && Hl(x, z) < 18); };
+  // (v82) ritkább fák: erdőfoltok, köztük sok szabad rét
+  scatter(0, 900, (x, z) => land(1.6, 22, 0.55)(x, z) && gr(x, z) && bAt(x, z) !== 'autumn' && forest(x, z), 5.2, 0.85, 1.35);
+  scatter(1, 420, (x, z) => land(1.4, 18, 0.45)(x, z) && gr(x, z) && (forest(x, z) || R() < 0.08), 6, 0.8, 1.2);
+  scatter(12, 200, (x, z) => land(1.4, 18, 0.45)(x, z) && gr(x, z) && bAt(x, z) !== 'mount' && R() < 0.5, 4.8, 0.85, 1.2);
+  scatter(11, 450, (x, z) => land(1.4, 20, 0.5)(x, z) && (bAt(x, z) === 'autumn' || (bAt(x, z) === 'forest' && R() < 0.1)), 5.6, 0.8, 1.25);
+  scatter(8, 520, (x, z) => land(1.4, 30, 0.6)(x, z) && (bAt(x, z) === 'snow' || (bAt(x, z) === 'mount' && Hl(x, z) > 14)) && (forest(x, z) || R() < 0.25), 4.8, 0.8, 1.3);
+  scatter(15, 800, (x, z) => land(1.4, 20, 0.45, 2)(x, z) && gr(x, z) && forest(x, z), 1.4, 0.8, 1.3);
+  scatter(13, 150, (x, z) => land(1.4, 18, 0.2, 3)(x, z) && gr(x, z), 4, 0.8, 1.1);
+  scatter(14, 200, (x, z) => land(1.4, 18, 0.4, 3)(x, z) && gr(x, z), 3, 0.8, 1.2);
+  scatter(9, 120, (x, z) => land(1.0, 7, 0.45)(x, z) && (bAt(x, z) === 'desert' || (Hl(x, z) < 2.2 && bAt(x, z) !== 'snow' && R() < 0.06)), 5, 0.85, 1.15);
+  scatter(10, 110, (x, z) => land(1.4, 9, 0.45)(x, z) && bAt(x, z) === 'desert', 4, 0.7, 1.2);
+  scatter(2, 1000, (x, z) => land(1.1, 20, 0.5, 3)(x, z) && gr(x, z), 2.6, 0.8, 1.25);
+  scatter(3, 600, land(1.2, 34, 0.9), 3.5, 0.7, 1.3);
+  scatter(4, 150, land(2, 30, 0.8), 5, 0.8, 1.1); scatter(5, 110, land(2, 30, 0.8), 5, 0.8, 1.1); scatter(6, 110, land(1.5, 30, 0.8), 5, 0.8, 1.1);
+  scatter(7, 600, land(1.0, 24, 0.5, 2), 2, 0.8, 1.3);
   // a bányákban sok érc
-  for (const Q of QUARRY) { const inQ = (x, z) => Math.hypot(x - Q.x, z - Q.z) < Q.r - 1.5; scatter(4, 10, inQ, 2.6, 0.9, 1.2, 200); scatter(5, 8, inQ, 2.6, 0.9, 1.2, 200); scatter(6, 8, inQ, 2.6, 0.9, 1.2, 200); scatter(3, 6, inQ, 2.6, 0.8, 1.1, 200); }
+  // (v82) a bányákban SOK érc (a gödörben keres helyet, nem az egész térképen)
+  for (const Q of QUARRY) for (const [v, n] of [[4, 9], [5, 7], [6, 7], [3, 3], [4, 4]]) { let made = 0; for (let t = 0; t < 300 && made < n; t++) { const x = Q.x + (R() * 2 - 1) * Q.r, z = Q.z + (R() * 2 - 1) * Q.r; if (Math.hypot(x - Q.x, z - Q.z) > Q.r - 1.6 || tooClose(x, z, 2.3)) continue; addNode(v, x, z, 2.3, 0.85 + R() * 0.35); made++; } }
 
   // példányos kirajzolás: 128 m-es darabonként, típusonként
   const nodeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), NGEO = [], ich = new Map(), M1 = new THREE.Matrix4();
+  const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafTex(), alphaTest: 0.5 }), needleMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: needleTex(), alphaTest: 0.5 });
+  const nMat = v => NGEO[v].userData.leaf ? [nodeMat, NGEO[v].userData.leaf === 'needle' ? needleMat : leafMat] : nodeMat;
   for (let v = 0; v < NODE_K.length; v++) NGEO[v] = nodeGeo(v);
   for (const q of nodes) { const k = Math.floor((q.x - O.x + HALF) / ICH) * 100 + Math.floor((q.z - O.z + HALF) / ICH) + v100(q.v); let c = ich.get(k); if (!c) ich.set(k, c = { v: q.v, list: [] }); c.list.push(q); }
   function v100(v) { return v * 10000; }
   const ichunks = [];
   for (const c of ich.values()) {
-    const im = new THREE.InstancedMesh(NGEO[c.v], nodeMat, c.list.length); im.name = 'nodes'; const bb = new THREE.Box3();
+    const im = new THREE.InstancedMesh(NGEO[c.v], nMat(c.v), c.list.length); im.name = 'nodes'; const bb = new THREE.Box3();
     c.list.forEach((q, j) => { q.im = im; q.j = j; _q.setFromAxisAngle(_YA, q.ry); _s.set(q.s, q.s, q.s); _p.set(q.x, q.y - 0.05, q.z); M1.compose(_p, _q, _s); im.setMatrixAt(j, M1); bb.expandByPoint(_p); });
     _s.set(1, 1, 1); im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); bb.expandByScalar(8); group.add(im); ichunks.push({ g: im, box: bb });
   }
@@ -548,7 +783,9 @@ void main(){ vec3 d = normalize(vD); vec3 c = mix(uHor, uTop, smoothstep(0.09, 0
     const hb = NODE_HIT[q.v], c = NODE_COL[q.v], s = q.s;
     q.hit = new THREE.Box3(new THREE.Vector3(q.x - hb[0] * s, q.y - 0.2, q.z - hb[0] * s), new THREE.Vector3(q.x + hb[0] * s, q.y + hb[1] * s, q.z + hb[0] * s));
     q.p = new THREE.Vector3(q.x, q.y + Math.min(1.2, hb[1] * s * 0.5), q.z);
-    if (c) { q.col = new THREE.Box3(new THREE.Vector3(q.x - c[0] * s, q.y - 1, q.z - c[0] * s), new THREE.Vector3(q.x + c[0] * s, q.y + c[1] * s, q.z + c[0] * s)); q.col.node = q.i; if (q.v < 2) q.col.tree = 1; else q.col.rock = 1; colAdd(q.col); }
+    if (c) { q.col = new THREE.Box3(new THREE.Vector3(q.x - c[0] * s, q.y - 1, q.z - c[0] * s), new THREE.Vector3(q.x + c[0] * s, q.y + c[1] * s, q.z + c[0] * s));
+      if (q.v === 13) { const ax = Math.abs(Math.cos(q.ry)) > 0.5, lx = (ax ? 1.6 : 0.3) * s, lz = (ax ? 0.3 : 1.6) * s; q.col.min.set(q.x - lx, q.y - 1, q.z - lz); q.col.max.set(q.x + lx, q.y + 0.52 * s, q.z + lz); q.col.step = true; }      // a rönk: hosszú, át lehet lépni
+      q.col.node = q.i; if (q.k === 'tree') q.col.tree = 1; else q.col.rock = 1; colAdd(q.col); }
     q.alive = true;
   }
   function setNode(i, alive) {
@@ -562,28 +799,34 @@ void main(){ vec3 d = normalize(vD); vec3 c = mix(uHor, uTop, smoothstep(0.09, 0
   const nsh = new Map(); for (const q of nodes) { const k = Math.floor(q.x / 16) * 9973 + Math.floor(q.z / 16); let c = nsh.get(k); if (!c) nsh.set(k, c = []); c.push(q); }
 
   // ---- (v80) fűcsomók és virágok a fejed körül (26 m-en belül, ahogy mész, újra kiosztja) ----
-  const grassGeo = (() => {
+  const grassGeoOld = (() => {
     const pos = [], col = [], nor = [], lo = C(0x2c3e1c), hi = C(0x7a9440);
     for (let k = 0; k < 4; k++) { const a = k * 1.6 + 0.3, c = Math.cos(a), s = Math.sin(a), w = 0.05, hh = 0.2 + (k % 2) * 0.09, lx = (k - 1.5) * 0.05, tip = 0.06 * (k % 2 ? 1 : -1);
       pos.push(lx - c * w, 0, -s * w, lx + c * w, 0, s * w, lx + tip, hh, tip * 0.5); col.push(...lo, ...lo, ...hi); nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g;
   })();
   const flowerGeo = (() => { const s = vcol(new THREE.CylinderGeometry(0.008, 0.01, 0.3, 3).translate(0, 0.15, 0), C(0x3f8a2a), 0, 1), h = vcol(new THREE.OctahedronGeometry(0.055, 0).scale(1, 0.6, 1).translate(0, 0.31, 0), [1, 1, 1], 0.05, 2), m = mergeGeometries([s, h], false); const n = m.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); return m; })();
-  const GN = 2600, FN = 220, grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const grassGeo = (() => {      // (v82) 3 keresztben álló fűszál-kártya (átlátszó háttér), alul sötétebb
+    const pos = [], col = [], nor = [], uv = [], lo = C(0x22321a), hi = C(0x8aa452);
+    for (let k = 0; k < 3; k++) { const a = k * 1.047 + 0.2, c = Math.cos(a) * 0.32, s = Math.sin(a) * 0.32, hh = 0.55, V = [[-c, 0, -s, 0, 0, lo], [c, 0, s, 1, 0, lo], [c, hh, s, 1, 1, hi], [-c, hh, -s, 0, 1, hi]];
+      for (const t of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) { const v = V[t]; pos.push(v[0], v[1], v[2]); uv.push(v[3], v[4]); col.push(...v[5]); nor.push(0, 1, 0); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); return g;
+  })();
+  const GN = 4000, FN = 260, grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: grassTex(), alphaTest: 0.45 });
   const grass = new THREE.InstancedMesh(grassGeo, grassMat, GN), flowers = new THREE.InstancedMesh(flowerGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), FN);
   grass.frustumCulled = flowers.frustumCulled = false; grass.count = flowers.count = 0; group.add(grass, flowers);
   const FCOL = [0xd8d8d0, 0xc8b040, 0xb06a8a, 0x8a6ab0, 0xa84a3a].map(h => new THREE.Color(h)), gC = new THREE.Vector3(1e9, 0, 0), _gc = new THREE.Color();
   for (let i = 0; i < FN; i++) flowers.setColorAt(i, FCOL[0]);
   function placeGrass(head) {
-    gC.set(head.x, 0, head.z); const G = 0.95, R = 26, i0 = Math.floor((head.x - O.x - R) / G), i1 = Math.floor((head.x - O.x + R) / G), j0 = Math.floor((head.z - O.z - R) / G), j1 = Math.floor((head.z - O.z + R) / G); let n = 0, f = 0;
+    gC.set(head.x, 0, head.z); const G = 0.85, R = 30, i0 = Math.floor((head.x - O.x - R) / G), i1 = Math.floor((head.x - O.x + R) / G), j0 = Math.floor((head.z - O.z - R) / G), j1 = Math.floor((head.z - O.z + R) / G); let n = 0, f = 0;
     for (let i = i0; i <= i1 && n < GN; i++) for (let j = j0; j <= j1 && n < GN; j++) {
       const r1 = hash(i, j, 91), r2 = hash(i, j, 92), x = (i + r1) * G, z = (j + r2) * G;
       if (Math.hypot(x + O.x - head.x, z + O.z - head.z) > R) continue; if (hash(i, j, 93) > 0.25 + 0.6 * fbm(x * 0.07, z * 0.07, 95, 2)) continue;
-      const h = Hl(x, z); if (h < 1.5 || h > 12.3 || slope(x, z) > 0.55 || inChurch(x, z, 1) || inQuarry(x, z, 5)) continue;
-      const bb = bAt(x, z); if (bb === 'snow' || (bb === 'desert' && hash(i, j, 98) > 0.25)) continue;
+      const h = Hl(x, z); if (h < 1.5 || h > 24 || slope(x, z) > 0.6 || inChurch(x, z, 1) || inQuarry(x, z, 5)) continue;
+      const bb = bAt(x, z); if (bb === 'snow' || (bb === 'mount' && h > 18) || (bb === 'desert' && hash(i, j, 98) > 0.25)) continue;
       const s = 0.75 + hash(i, j, 94) * 0.6; _q.setFromAxisAngle(_YA, r1 * 6.28); _p.set(x + O.x, h + O.y - 0.03, z + O.z);
-      if (bb === 'forest' && f < FN && hash(i, j, 96) < 0.04) { _s.setScalar(0.8 + r2 * 0.5); M1.compose(_p, _q, _s); flowers.setMatrixAt(f, M1); flowers.setColorAt(f, FCOL[(hash(i, j, 97) * 5) | 0]); f++; continue; }
-      _s.set(s, s * (0.9 + r2 * 0.8), s); M1.compose(_p, _q, _s); grass.setMatrixAt(n, M1); if (bb === 'desert') grass.setColorAt(n, _gc.setRGB(2.4, 1.9, 1.1)); else grass.setColorAt(n, _gc.setRGB(0.8 + r2 * 0.35, 0.85 + r1 * 0.25, 0.75 + r2 * 0.15)); n++;
+      if ((bb === 'forest' || bb === 'autumn') && f < FN && hash(i, j, 96) < 0.04) { _s.setScalar(0.8 + r2 * 0.5); M1.compose(_p, _q, _s); flowers.setMatrixAt(f, M1); flowers.setColorAt(f, FCOL[(hash(i, j, 97) * 5) | 0]); f++; continue; }
+      _s.set(s, s * (0.9 + r2 * 0.8), s); M1.compose(_p, _q, _s); grass.setMatrixAt(n, M1); if (bb === 'desert') grass.setColorAt(n, _gc.setRGB(2.4, 1.9, 1.1)); else if (bb === 'autumn' || bb === 'indust') grass.setColorAt(n, _gc.setRGB(1.3 + r2 * 0.2, 1.1, 0.6)); else grass.setColorAt(n, _gc.setRGB(0.8 + r2 * 0.35, 0.85 + r1 * 0.25, 0.75 + r2 * 0.15)); n++;
     }
     _s.set(1, 1, 1); grass.count = n; flowers.count = f; grass.instanceMatrix.needsUpdate = flowers.instanceMatrix.needsUpdate = true; if (grass.instanceColor) grass.instanceColor.needsUpdate = true; if (flowers.instanceColor) flowers.instanceColor.needsUpdate = true;
   }

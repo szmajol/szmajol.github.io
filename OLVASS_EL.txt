@@ -212,6 +212,21 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v82-BEN
+------------
+- LIFT: visszakerültek a falak és a mennyezet (v81-ben véletlenül kimaradtak), nem lehet kisétálni
+  vagy kiesni belőle.
+- ÉPÍTÉS: a fát a tábládról (raktár) is elveszi, nem csak a hátadon lévő táskából. A padló kicsit
+  belelóghat a földbe vagy a domboldalba, de a föld alá nem kerülhet. Csak a templomban és közvetlenül
+  mellette nem lehet építeni.
+- 5x AKKORA TÉRKÉP: 11 új sziget körben (hegyláncok havas csúcsokkal, erdők, sivatag, havas táj,
+  őszi erdő), dombok mindenhol, hidak.
+- BÁNYÁK A HEGYOLDALAKBAN: bánya bejárat fa kerettel, sín, csille, lámpák, sok érc a gödörben.
+- Szebb ércek: vas (rozsdás és fémes rögök), kén (sárga kristályok), szén (fekete rögök); mohás kövek.
+- Részletes fák és bokrok: sok kis levélcsomó (nem egy színű gömb); fenyő, lombos, nyír, őszi fa,
+  páfrány, kidőlt rönk, tuskó; magas fű. A fák ritkábbak, sok a szabad rét.
+- A GYÁR (nyugati sziget): kerítés, csarnok, raktár, őrtornyok, konténerek, fegyveres őrök
+  (revolver, sörétes puska), jobb zsákmány a ládákban. A térképen: GYÁR (VESZÉLYES).
 ÚJ A v81-BEN
 ------------
 - LIFT: azonnal indul, és amíg megy, nem lehet kisétálni belőle. Ami a kezedben van, az a lifttel

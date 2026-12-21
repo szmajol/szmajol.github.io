@@ -4,19 +4,19 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=81';
-import * as TX from './textures.js?v=81';
-import { buildLabMap } from './labmap.js?v=81';
-import { FLASH, patchFlash, patchFlashTree, fixCoplanar } from './mapkit.js?v=81';
-import { buildSchoolMap } from './schoolmap.js?v=81';
-import { buildIsland, ISL_TEX } from './island.js?v=81';
-import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=81';
-import * as E8 from './items.js?v=81';
-import { makeSounds, pickTone } from './sounds.js?v=81';
+import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=82';
+import * as TX from './textures.js?v=82';
+import { buildLabMap } from './labmap.js?v=82';
+import { FLASH, patchFlash, patchFlashTree, fixCoplanar } from './mapkit.js?v=82';
+import { buildSchoolMap } from './schoolmap.js?v=82';
+import { buildIsland, ISL_TEX } from './island.js?v=82';
+import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=82';
+import * as E8 from './items.js?v=82';
+import { makeSounds, pickTone } from './sounds.js?v=82';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v81 – VR + PC';
-const BUILD = 81;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
+const GAME_VERSION = 'v82 – VR + PC';
+const BUILD = 82;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -3356,7 +3356,7 @@ function inSafe8(p, m = 0) { return inRect(p, SAFE8[0], m) || inIslSafe(p, m); }
 var isl = null;
 function inIsl(p) { return !!isl && isl.inside(p); }
 function inIslSafe(p, m = 0) { return !!isl && isl.inside(p) && isl.safes.some(s => inRect(p, s.rect, m)); }
-const ISL_FOG = { c: new THREE.Color(0xaebcc4), n: 70, f: 210 }, _wo8 = new THREE.Vector3();
+const ISL_FOG = { c: new THREE.Color(0xaebcc4), n: 80, f: 240 }, _wo8 = new THREE.Vector3();
 function wearOK() { return me.patch || inIsl(getHead(_wo8)); }       // a szigeteken tapasz nélkül is magadra teheted a fegyvert
 const axeK = k => k === 'axe' || k === 'stoneaxe' || k === 'woodaxe', pickK = k => k === 'pickaxe' || k === 'stonepick' || k === 'woodpick';
 var ECO = null;                                                // (v68) a tárgy- és pénzrendszer (a fájl vége felé épül fel)
@@ -6137,7 +6137,7 @@ for (let k = 0; k < BOT_MAX; k++) npcs.push({
 });
 const bots = npcs.slice(BOT_N0);
 // (v81) SZIGETI BANDITÁK: külön NPC-k a szigeten (ugyanúgy ütheted, lőheted, megfoghatod őket), az épületeknél laknak és megtámadnak
-const IB_MAX = 20, IB_N0 = npcs.length;
+const IB_MAX = 32, IB_N0 = npcs.length;
 for (let k = 0; k < IB_MAX; k++) npcs.push({
   i: IB_N0 + k, id: 'i' + k, bot: true, isl: true, home: new THREE.Vector3(), head: new THREE.Vector3(), vel: new THREE.Vector3(), q: new THREE.Quaternion(),
   flying: false, alive: false, cs: 0, ss: 0, avatar: null, tag: { visible: false, position: new THREE.Vector3() }, heldOff: null, holdKey: null, thrower: null, throwT: 0,
@@ -6329,7 +6329,10 @@ function navPath(x0, z0, x1, z1, max = 14000) {
   return out.length ? out : [[navX(g), navZ(g)]];
 }
 // ---- érzékelés ----
-const botSee = (p, q) => !acSeg(p, q, botCol || dl.colliders, 0.02, false) && !(botCol && isl && islHillBlock(p, q));
+// (v82) a szigeten csak a két pont közötti falakat nézi (nem az egész sziget összes ütközőjét)
+const _bcM = new THREE.Vector3(), _bcL = [];
+function botCols(a, b) { if (!botCol) return dl.colliders; _bcM.addVectors(a, b).multiplyScalar(0.5); _bcL.length = 0; return isl.staticNear(_bcM, a.distanceTo(b) / 2 + 0.6, _bcL); }
+const botSee = (p, q) => !acSeg(p, q, botCols(p, q), 0.02, false) && !(botCol && isl && islHillBlock(p, q));
 function islHillBlock(p, q) { for (let i = 1; i < 8; i++) { const t = i / 8, x = p.x + (q.x - p.x) * t, z = p.z + (q.z - p.z) * t, y = p.y + (q.y - p.y) * t; if (y < isl.H(x, z) + 0.1) return true; } return false; }
 function botNoise(p, r) { if (!BS.auth || !BS.on || !dl || !inDL(p)) return; let hn = 0; for (const n of bots) if (n.alive && n.b && (n.b.tgt || n.b.hunt > gameT)) hn++;      // (v72) egy zajra legfeljebb ketten indulnak el, a legközelebbiek
   // (v75) falon át csak a nagyon közeli zajt hallják (6 m), különben látniuk kell, honnan jött
@@ -6479,7 +6482,7 @@ function botFire(n, pl, hand, dir) {
   const b = n.b, sg_ = n.w === 'shotgun', mz = _zb3.copy(hand), dist = n.head.distanceTo(pl.h);
   if (n.mon === 2) mz.addScaledVector(dir, 0.15); else mz.add(_zb1.copy(sg_ ? SG_MUZZLE : REV_MUZZLE).applyQuaternion(_zbq.setFromEuler(_zbe.set(b.wp, b.wy, 0))));
   const o = mz.clone(), er = (sg_ ? 0.035 : 0.03) + Math.min(0.05, dist * 0.003); dir.x += (Math.random() - 0.5) * 2 * er; dir.y += (Math.random() - 0.5) * 2 * er; dir.z += (Math.random() - 0.5) * 2 * er; dir.normalize();
-  const L = 30, end = o.clone().addScaledVector(dir, L); let t = 1; for (const q of (botCol || dl.colliders)) { const h = segBox(o, end, q, 0.004); if (h && !h.inside && h.t < t) t = h.t; }
+  const L = 30, end = o.clone().addScaledVector(dir, L); let t = 1; for (const q of botCols(o, end)) { const h = segBox(o, end, q, 0.004); if (h && !h.inside && h.t < t) t = h.t; }
   // eltalál-e bárkit
   let hit = null, head = false; const K = pl.mon ? 1.4 : 1;
   for (const p of botPl) { const a = segSphere(o, end, p.h, 0.15 * K), c = segSphere(o, end, _zb2.copy(p.h).setY(p.h.y - 0.36 * K), 0.24 * K); if (a >= 0 && a < t) { t = a; hit = p; head = true; } if (c >= 0 && c < t) { t = c; hit = p; head = false; } }
@@ -6589,8 +6592,9 @@ function updateBots(dt) {
   }
 }
 // ---- (v81) szigeti banditák ----
-function ibBorn(n) {
-  botBorn(n, botRandCfg() & ~3, (n.gen + 1) % 9999, n.home.x, n.home.z); n.head.y = n.home.y + n.drop + 0.05; n.b.stP.copy(n.head);
+function ibBorn(n, k) {
+  let cfg = botRandCfg() & ~3; const s = isl.npcSpots[k]; if (s && s.g) cfg = botNoW(cfg) | ((Math.random() < 0.65 ? 1 : 2) << 9);      // (v82) a gyár őrei: revolver vagy sörétes puska
+  botBorn(n, cfg, (n.gen + 1) % 9999, n.home.x, n.home.z); n.head.y = n.home.y + n.drop + 0.05; n.b.stP.copy(n.head);
 }
 function ibThink(n, dt) {
   const b = n.b; b.thinkT -= dt; b.cd -= dt; if (b.mouth > 0) b.mouth -= dt;
@@ -6650,7 +6654,7 @@ function ibUpdate(dt) {
     for (const [id, r] of net.remotes) if (!r.d && r.h && inIsl(r.h) && !inIslSafe(r.h)) pl.push({ id, h: r.h, mon: r.m, lamp: false });
     IBS.pl = pl;
     if (!IBS.init) { IBS.init = true; ibots.forEach((n, k) => { const s = isl.npcSpots[k]; if (s) n.home.copy(s.p); }); }
-    BS.made = 0; ibots.forEach((n, k) => { if (!isl.npcSpots[k] || n.alive || gameT < n.respT) return; if (pl.some(p => p.h.distanceTo(n.home) < 75) && !pl.some(p => p.h.distanceTo(n.home) < 18)) ibBorn(n); });
+    BS.made = 0; ibots.forEach((n, k) => { if (!isl.npcSpots[k] || n.alive || gameT < n.respT) return; if (pl.some(p => p.h.distanceTo(n.home) < 75) && !pl.some(p => p.h.distanceTo(n.home) < 18)) ibBorn(n, k); });
   } else if (gameT - IBS.rx > 3) { for (const n of ibots) if (n.alive) ibQuiet(n); return; }
   const keepPl = botPl, keepC = colliders; botPl = IBS.pl; botCol = isl.colliders;
   for (const n of ibots) {
@@ -8244,7 +8248,9 @@ function liftCab(o, n, front, dw, col) {
   const mW = new THREE.MeshLambertMaterial({ color: 0x8c949a }), mD = new THREE.MeshPhongMaterial({ color: 0xb9c0c6, shininess: 90, specular: 0x666666 }), mF = new THREE.MeshLambertMaterial({ color: 0x3a3f44 }), mL = new THREE.MeshBasicMaterial({ color: 0xfff6dc });
   const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(t, new THREE.Vector3(0, 1, 0), n)), g = new THREE.Group(); scene.add(g);
   const B = (w, h, d, a, y, b, m, hit = true) => { const e = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); e.position.copy(P(a, y, b)); e.quaternion.copy(q); g.add(e); if (hit) { const x = P(a - w / 2, y - h / 2, b - d / 2), z = P(a + w / 2, y + h / 2, b + d / 2); col(new THREE.Box3().setFromPoints([x, z])); } return e; };
-  B(2.6, 0.3, 2.6, 0, -0.13, -1.3, mF);      // (v81) 2 cm-rel a padló fölött (nem villog egymásba) B(0.1, 2.9, 2.6, -1.25, 1.45, -1.3, mW); B(0.1, 2.9, 2.6, 1.25, 1.45, -1.3, mW); B(2.6, 2.9, 0.1, 0, 1.45, -2.55, mW); B(2.6, 0.1, 2.6, 0, 2.85, -1.3, mW);
+  B(2.6, 0.3, 2.6, 0, -0.13, -1.3, mF);      // (v81) 2 cm-rel a padló fölött (nem villog egymásba)
+  // (v82) a falak, a mennyezet (v81-ben véletlenül kimaradtak)
+  B(0.1, 2.9, 2.6, -1.25, 1.45, -1.3, mW); B(0.1, 2.9, 2.6, 1.25, 1.45, -1.3, mW); B(2.6, 2.9, 0.1, 0, 1.45, -2.55, mW); B(2.6, 0.1, 2.6, 0, 2.85, -1.3, mW);
   B(1.4, 0.03, 0.5, 0, 2.79, -1.3, mL, false); B(2.3, 0.06, 0.04, 0, 1.0, -2.48, mD, false);
   if (front) { const s = (1.25 - dw) / 2; for (const sd of [-1, 1]) B(1.25 - dw, 2.9, 0.12, sd * (dw + s), 1.45, 0, mW); B(dw * 2, 0.6, 0.12, 0, 2.6, 0, mW); }
   for (const sd of [-1, 1]) { const d = new THREE.Mesh(new THREE.BoxGeometry(dw, 2.3, 0.04), mD); d.quaternion.copy(q); g.add(d); c.doors.push({ m: d, sd }); }
@@ -8331,7 +8337,7 @@ function rsFx(q) {
   else { playSound('clank', q.p, 1.1); bdDust(q.p, 4, 0x8a8a88); fxFlash(q.p, 0xffc070, 1.2, 0.5, 0.06); }
 }
 function rsBreakFx(q) {
-  if (q.k === 'tree') {      // a fa kidől (a háló egy másolata eldől és elhalványul)
+  if (q.k === 'tree' && !(q.v >= 13)) {      // a fa kidől (a rönk / tuskó nem) (a háló egy másolata eldől és elhalványul)
     playSound('treeFall', q.p, 1.8); const m = new THREE.Mesh(q.im.geometry, q.im.material); m.position.set(q.x, q.y, q.z); m.rotation.y = q.ry; m.scale.setScalar(q.s); scene.add(m);
     getHead(_iw1); const ax = new THREE.Vector3(q.z - _iw1.z, 0, -(q.x - _iw1.x)).normalize(); if (!(ax.lengthSq() > 0.5)) ax.set(1, 0, 0); RS.fall.push({ m, ax, t: 0, q0: m.quaternion.clone() });
   } else { playSound(q.k === 'bush' ? 'rustle' : 'scrapBreak', q.p, 1.4); bdDust(q.p, 14, q.k === 'bush' ? 0x3f7a2a : 0x8a8a88); }
@@ -8469,7 +8475,8 @@ function hbFind(o, d, sel) {
     else if (r.P && hbWall(r.P.q.t)) { const top = r.P.q.y + 300; q.y = p.y > r.P.q.y / 100 + 1.5 && sel === 'fl' ? top : r.P.q.y; if (q.y === top) { const W = r.P.q; if (W.s === 0) { q.i = W.i; q.j = d.z > 0 ? W.j : W.j - 1; } else { q.j = W.j; q.i = d.x > 0 ? W.i : W.i - 1; } } }
     else if (r.ground) {
       const X = O.x + q.i * HG, Z = O.z + q.j * HG, hs = [isl.H(X + 0.2, Z + 0.2), isl.H(X + 2.8, Z + 0.2), isl.H(X + 0.2, Z + 2.8), isl.H(X + 2.8, Z + 2.8), isl.H(X + 1.5, Z + 1.5)], mx = Math.max(...hs), mn = Math.min(...hs);
-      if (sel === 'wb') q.y = Math.round(isl.H(X + 1.5, Z + 1.5) * 100); else { q.y = Math.round((mx + 0.12) * 20) * 5; const nb = hbFloorY(q.i, q.j, q.y); if (nb !== null && Math.abs(nb - q.y) < 90) q.y = nb; if (mx - mn > 2.6) why = 'TÚL MEREDEK ITT A FÖLD'; }
+      // (v82) a padló kicsit belelóghat a földbe / a domboldalba (legfeljebb 0,9 m-rel lehet a legmagasabb pont alatt), de a föld alá nem kerül
+      if (sel === 'wb') q.y = Math.round(isl.H(X + 1.5, Z + 1.5) * 100); else { const av = hs.reduce((a, b) => a + b, 0) / hs.length; q.y = Math.round((Math.max(av + 0.12, mx - 0.9)) * 20) * 5; const nb = hbFloorY(q.i, q.j, q.y); if (nb !== null && Math.abs(nb - q.y) < 90) q.y = nb; if (mx - mn > 4.2) why = 'TÚL MEREDEK ITT A FÖLD'; if (q.y / 100 < mx - 1.0) why = 'A FÖLD ALÁ NEM LEHET ÉPÍTENI'; }
       if (q.y / 100 < isl.WATER_Y + 0.3) why = 'VÍZBE NEM LEHET ÉPÍTENI';
     } else return null;
     if (sel === 'wb') q.s = (face + 2) & 3;
@@ -8491,7 +8498,7 @@ function hbFind(o, d, sel) {
 function hbValid(c) {
   if (c.why) return c.why; const q = c.q; if (HB.slot.has(hbSlot(q))) return 'ITT MÁR VAN VALAMI';
   const X = isl.O.x + q.i * HG + 1.5, Z = isl.O.z + q.j * HG + 1.5, Y = q.y / 100;
-  if (isl.safes.some(s => Math.hypot(s.spawn.x - X, s.spawn.z - Z) < 30)) return 'A TEMPLOM (SAFE ZONE) KÖZELÉBEN NEM LEHET ÉPÍTENI';
+  if (isl.safes.some(s => X > s.rect.x0 - 7 && X < s.rect.x1 + 7 && Z > s.rect.z0 - 7 && Z < s.rect.z1 + 7)) return 'A TEMPLOMBAN (SAFE ZONE) ÉS KÖZVETLENÜL MELLETTE NEM LEHET ÉPÍTENI';
   if (isl.noBuildAt(_hbF.set(X, Y, Z))) return 'IDE NEM: EZ EGY MÁSIK ÉPÜLET HELYE';
   if (HB.list.size >= HB.MAX) return 'TÚL SOK ÉPÜLETDARAB VAN MÁR A SZIGETEN';
   const S = hbShape(q); const bx = S.wb ? [hbB3(S.wb.o.x - 0.9, S.wb.o.x + 0.9, Y + 0.1, Y + 1.8, S.wb.o.z - 0.9, S.wb.o.z + 0.9)] : S.C; for (const a of S.G) a[0].dispose();
@@ -12204,7 +12211,7 @@ ECO = (() => {
   function openChest(i) { const c = chests8[i]; if (!c || c.open) return false; emit({ e: 'lch', i }); return true; }
   function onChest(i) {
     const c = chests8[i]; if (!c || c.open) return; c.open = true; c.re = gameT + REFILL; if (Math.abs(c.p.x - hv.x) < 14) playSound('chest', c.p, 1.2); if (!isAuth()) return;
-    const n = 2 + (Math.random() < 0.6 ? 1 : 0) + (Math.random() < 0.25 ? 1 : 0); for (let j = 0; j < n; j++) { const r = c.isl ? islLoot() : E8.rollLoot(true); pile(r, c.F.P((j - (n - 1) / 2) * 0.2, 0.26, 0.31), 1, undefined, 0.07); }
+    const n = 2 + (Math.random() < 0.6 ? 1 : 0) + (Math.random() < 0.25 ? 1 : 0); for (let j = 0; j < n; j++) { const r = c.isl ? (c.rich && Math.random() < 0.45 ? E8.rollLoot(true) : islLoot()) : E8.rollLoot(true); pile(r, c.F.P((j - (n - 1) / 2) * 0.2, 0.26, 0.31), 1, undefined, 0.07); }
   }
   const drop8 = (r, p, gl, v) => emit({ e: 'itDrop', id: myIdOr() + ':g' + (++itemSeq), k: r.k, r: 1, at: r.at | 0, p: A3(p), q: [0, 0, 0, 1], v: v ? A3(v) : [0, 0, 0], fz: -1, am: magCap(r.k, r.at), c: 0, ...(gl ? { gl: 1 } : {}) });
   // (v73) a nyersanyagokból (műanyag, szén, sulfur) egyszerre 2-4 darab van egy kupacban
@@ -12258,10 +12265,11 @@ ECO = (() => {
   const hasWood = () => !!woodAt();
   // (v81) nyersanyag számolás / elvétel (kézből és táskákból) az építkezéshez
   const resSrc = () => [me.pack && me.pack.ct, ...hands.map(h => h.item && h.item.real && isPack(h.item.k) ? h.item.ct : null)].filter(Boolean);
-  function resCount(k) { let n = 0; for (const h of hands) if (h.item && h.item.real && h.item.k === k) n++; for (const ct of resSrc()) for (const r of ct) if (r.k === k) n += r.n; return n; }
+  // (v82) a tábládon (raktár) lévő anyag is számít
+  function resCount(k) { let n = 0; for (const h of hands) if (h.item && h.item.real && h.item.k === k) n++; for (const ct of resSrc()) for (const r of ct) if (r.k === k) n += r.n; for (const r of S.slots) if (r && r.k === k) n += r.n || 1; return n; }
   function resTake(L) {
     for (const [k, n] of L) if (resCount(k) < n) { no('NINCS ELÉG: ' + n + ' ' + IT[k].n); return false; }
-    for (const [k, n0] of L) { let n = n0; for (const ct of resSrc()) for (let i = ct.length - 1; i >= 0 && n > 0; i--) { const r = ct[i]; if (r.k !== k) continue; const m = Math.min(n, r.n); r.n -= m; n -= m; if (r.n <= 0) ct.splice(i, 1); } for (const h of hands) if (n > 0 && h.item && h.item.real && h.item.k === k) { loseHand(h); n--; } }
+    for (const [k, n0] of L) { let n = n0; for (const ct of resSrc()) for (let i = ct.length - 1; i >= 0 && n > 0; i--) { const r = ct[i]; if (r.k !== k) continue; const m = Math.min(n, r.n); r.n -= m; n -= m; if (r.n <= 0) ct.splice(i, 1); } for (const h of hands) if (n > 0 && h.item && h.item.real && h.item.k === k) { loseHand(h); n--; } for (let i = 0; i < S.slots.length && n > 0; i++) { const r = S.slots[i]; if (!r || r.k !== k) continue; const m = Math.min(n, r.n || 1); r.n = (r.n || 1) - m; n -= m; if (r.n <= 0) S.slots[i] = null; } }
     ui8(); touch(); save(); return true;
   }
   const benchMake = (o, n, col) => buildBench(o, n, col, false, 'isl');
@@ -12749,16 +12757,17 @@ ECO = (() => {
     const gIsl = new THREE.Group(); scene.add(gIsl);
     function islMapTex(i) {
       const Z = 256, c = document.createElement('canvas'); c.width = c.height = Z; const g = c.getContext('2d'), im = g.createImageData(Z, Z), O = isl.O, H = isl.HALF;
-      for (let y = 0; y < Z; y++) for (let x = 0; x < Z; x++) { const h = isl.H(O.x - H + (x + 0.5) / Z * H * 2, O.z - H + (y + 0.5) / Z * H * 2) - O.y, o = (y * Z + x) * 4, c3 = h < 0 ? [40 + h * 2, 95 + h * 3, 115 + h * 3] : h < 1 ? [205, 190, 140] : h > 12 ? [130, 128, 120] : [70 + h * 4, 120 + h * 3, 60]; im.data[o] = c3[0]; im.data[o + 1] = c3[1]; im.data[o + 2] = c3[2]; im.data[o + 3] = 255; }
+      for (let y = 0; y < Z; y++) for (let x = 0; x < Z; x++) { const h = isl.H(O.x - H + (x + 0.5) / Z * H * 2, O.z - H + (y + 0.5) / Z * H * 2) - O.y, o = (y * Z + x) * 4, c3 = h < 0 ? [40 + h * 2, 95 + h * 3, 115 + h * 3] : h < 1 ? [205, 190, 140] : h > 26 ? [222, 226, 230] : h > 16 ? [130, 128, 120] : [70 + h * 4, 120 + h * 3, 60]; im.data[o] = c3[0]; im.data[o + 1] = c3[1]; im.data[o + 2] = c3[2]; im.data[o + 3] = 255; }
       g.putImageData(im, 0, 0); const P = v => [(v.x - O.x + H) / (H * 2) * Z, (v.z - O.z + H) / (H * 2) * Z]; g.textAlign = 'center';
       g.strokeStyle = '#6a4a2a'; g.lineWidth = 3; for (const b of isl.bridges) { g.beginPath(); g.moveTo(...P(b.p1)); g.lineTo(...P(b.p2)); g.stroke(); }
       g.font = 'bold 14px Arial'; for (const m of isl.mines) { const [x, y] = P(m.q); g.fillStyle = '#1a1a1a'; g.fillText('BÁNYA', x, y + 5); }
+      for (const S of isl.structs || []) if (S.k === 'fence') { const [x, y] = P({ x: O.x + S.x, z: O.z + S.z }); g.fillStyle = '#7a1a14'; g.fillText('GYÁR (VESZÉLYES)', x, y + 5); }
       isl.safes.forEach((s, j) => { const [x, y] = P(s.spawn); g.fillStyle = j === i ? '#ff3030' : '#ffffff'; g.fillRect(x - 3, y - 9, 6, 18); g.fillRect(x - 7, y - 5, 14, 5); g.font = 'bold 14px Arial'; g.fillText((j + 1) + (j === i ? ' ITT VAGY' : ''), x, y - 12); });
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
     }
     function buildIslThings() {
       if (!isl) return; const col = b => isl.colAdd(b);
-      for (const s of isl.lootSpots || []) { const c = buildLoot(s.o, s.n, col); c.isl = true; }      // (v81) ládák az NPC épületekben
+      for (const s of isl.lootSpots || []) { const c = buildLoot(s.o, s.n, col); c.isl = true; c.rich = !!s.g; }      // (v82) a gyárban jobb zsákmány      // (v81) ládák az NPC épületekben
       isl.safes.forEach((s, i) => {
         buildStation(s.station.o, s.station.n, gIsl, col, 2.75); buildBench(s.bench.o, s.bench.n, col, true, 'isl'); buildBench(s.furnace.o, s.furnace.n, col, true, 'furn');
         const F = frame(s.map.o, s.map.n, gIsl, col); F.bx(1.66, 1.66, 0.05, 0, 2.0, 0.03, mDark); F.add(new THREE.PlaneGeometry(1.56, 1.56), new THREE.MeshBasicMaterial({ map: islMapTex(i) }), 0, 2.0, 0.06); label(F, signTex('TÉRKÉP', 'TEMPLOMOK, BÁNYÁK, HIDAK', '#3dff7a', '#141a16', 4), 1.3, 0.32, 0, 3.05, 0.06);
@@ -12833,7 +12842,7 @@ function stepGame(dt, inXR) {
   { getHead(_head); const mm = mapAt(_head); colliders = mm ? mm.colliders : collidersAt(_head); for (const m of GMS) m.group.visible = m === mm; setEcho(mm ? (mm === gm ? 0.75 : 0.55) : inDL(_head) ? 0.8 : 0.22); updateSecretLab(_head, dt); updateDust(dt, _head); updateLightPool(_head); updateSBZones(_head); updateShop(_head);
     // (v50) a tükör csak a közelében rajzol (VR-ban szemenként egy teljes plusz rajzolás volt); a látótáv = a köd vége
     mirror.visible = _head.x < 8.5 && Math.hypot(_head.x - mirror.position.x, _head.z - mirror.position.z) < 11 && !(GFX.lv > 2 && !renderer.xr.isPresenting);
-    { const far = inIsl(_head) ? 240 : Math.min(60, (scene.fog ? scene.fog.far : 30) + 2); if (Math.abs(camera.far - far) > 0.01) { camera.far = far; camera.updateProjectionMatrix(); } } for (const k of kbList) k.visible = Math.hypot(k.position.x - _head.x, k.position.z - _head.z) < 10; }
+    { const far = inIsl(_head) ? 265 : Math.min(60, (scene.fog ? scene.fog.far : 30) + 2); if (Math.abs(camera.far - far) > 0.01) { camera.far = far; camera.updateProjectionMatrix(); } } for (const k of kbList) k.visible = Math.hypot(k.position.x - _head.x, k.position.z - _head.z) < 10; }
   for (const h of hands) readButtons(h);
   if (!me.dead) {
     snapTurn();
