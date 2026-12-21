@@ -81,7 +81,7 @@ export const IT = {
   woodaxe:   { n: 'FA BALTA', s: [3, 0], sl: 1 },
   woodpick:  { n: 'FA CSÁKÁNY', s: [3, 0], sl: 1 },
   c4:        { n: 'C4', s: [900, 40], sl: 1 },
-  wbench:    { n: 'BARKÁCSASZTAL (LERAKHATÓ)', s: [20, 1], sl: 3 },
+  wbench:    { n: 'BARKÁCSASZTAL', s: [20, 1], sl: 3 },
 };
 // (v79) ezek csak a SURVIVAL szigetek barkácsasztalán (i: 1) vagy a kemencében (f: 1) készülnek; also: mellé ez is lesz
 export const ISL_KEYS = ['stone', 'oreiron', 'oresulf', 'sawdust', 'leaves', 'twig', 'berry', 'ironbar', 'ironrod', 'magnet', 'calc', 'semiauto', 'accu', 'battery', 'pbarrel', 'gas', 'paper', 'can', 'fruitcan', 'stoneaxe', 'stonepick', 'woodaxe', 'woodpick', 'c4', 'wbench'];
@@ -406,9 +406,11 @@ export function buildPart(k, at = 0) {
       add(box(0.05, 0.012, 0.035), ph(0x1a1a1a, 40), 0, 0.027, -0.07); add(box(0.034, 0.002, 0.02), sc, 0, 0.034, -0.07);
       for (const [c, x] of [[0xc02020, -0.012], [0x2040c0, 0.012]]) add(cyl(0.0025, 0.0025, 0.06, 6), lam(c), x, 0.03, -0.03, H); break;
     }
-    case 'wbench': {      // (v81) összecsukott barkácsasztal: deszka lap, lábak, szerszámok
-      const w = mat('saw', () => new THREE.MeshLambertMaterial({ color: 0x8a6a3c })), d = mat('wbd', () => new THREE.MeshLambertMaterial({ color: 0x5a3e22 }));
-      add(box(0.36, 0.03, 0.2), w, 0, 0, -0.1); for (const x of [-0.15, 0.15]) add(box(0.025, 0.025, 0.19), d, x, -0.028, -0.1); add(box(0.02, 0.06, 0.02), Mt.steel, 0.1, 0.03, -0.06); add(box(0.08, 0.02, 0.02), Mt.steel, -0.08, 0.025, -0.13); break;
+    case 'wbench': {      // (v84) a megszokott (labor) barkácsasztal kicsiben: lerakva ugyanaz a nagy asztal lesz
+      const s = 0.2, P = (w, h, d, x, y, z, m) => add(box(w * s, h * s, d * s), m, x * s, y * s - 0.08, -z * s - 0.01);
+      const wd = mat('wbw', () => new THREE.MeshLambertMaterial({ color: 0x6b4a2b })), bd = mat('wbb', () => new THREE.MeshLambertMaterial({ color: 0x3a4540 })), dk = mat('wbk', () => new THREE.MeshLambertMaterial({ color: 0x1b1f1d })), gr = mat('wbg', () => new THREE.MeshLambertMaterial({ color: 0x2d6b43 })), ye = mat('wby', () => new THREE.MeshLambertMaterial({ color: 0xc9971a }));
+      P(1.7, 0.09, 0.78, 0, 0.51, 0.41, wd); P(1.5, 0.012, 0.6, 0, 0.562, 0.41, Mt.steel); for (const x of [-0.78, 0.78]) for (const z of [0.08, 0.74]) P(0.08, 0.465, 0.08, x, 0.2325, z, bd); P(1.6, 0.04, 0.66, 0, 0.1, 0.41, bd);
+      P(0.5, 0.24, 0.4, -0.45, 0.24, 0.4, gr); P(0.34, 0.17, 0.3, 0.45, 0.205, 0.4, ye); P(1.5, 1.06, 0.06, 0, 1.32, 0.05, dk); P(1.56, 0.06, 0.1, 0, 1.87, 0.06, ye); P(1.56, 0.06, 0.1, 0, 0.78, 0.06, ye); break;
     }
     case 'laser': {
       add(cyl(0.011, 0.011, 0.13, 18), ph(0x17191d, 100, 0x888888), 0, 0, -0.035, -H); add(cyl(0.0122, 0.0122, 0.014, 18), ph(0x8a1c1c, 90, 0xff8888), 0, 0, -0.098, -H); add(cyl(0.0122, 0.0122, 0.01, 18), Mt.steel, 0, 0, 0.03, -H);

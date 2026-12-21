@@ -593,7 +593,7 @@ void main(){ vec3 d = normalize(vD); vec3 c = mix(uHor, uTop, smoothstep(0.09, 0
     // oltár: deszkákkal befedve
     B('stone', -1.6, 1.6, 0.15, 1.05, -hz + 1.2, -hz + 2.4); for (let k = 0; k < 6; k++) B('wood', -1.75, 1.75, 1.05, 1.11, -hz + 1.12 + k * 0.23, -hz + 1.32 + k * 0.23, false, (r() - 0.5) * 0.05);
     // törött padok, törmelék, moha
-    for (let k = 0; k < 6; k++) { if (k === 2) continue; const z = 4 + (k % 3) * 2.3, sx = k < 3 ? -1 : 1; B('wood', sx * 1.4, sx * (1.4 + 2.6 * (0.5 + r() * 0.5)), 0.15, 0.6, z, z + 0.45, true, (r() - 0.5) * 0.15); }      // (v83) a padoknak is van ütközője
+    // (v84) a padok kikerültek a templomból
     for (let k = 0; k < 10; k++) { const x = (r() - 0.5) * 18, z = hz + 1 + r() * 7; if (Math.abs(x) < 3) continue; const s = 0.3 + r() * 0.6; B('stone', x, x + s, -0.1, s * 0.6, z, z + s * 0.8, true); }
     // (v83) moha: apró, halvány zöld foltok a fal tövében (nem nagy sötét lapok)
     for (let k = 0; k < 30; k++) { const sd = r() < 0.5 ? -1 : 1, z = (r() - 0.5) * CL, x = sd * (hx + 0.012), y = 0.15 + r() * r() * 3.2, s = 0.05 + r() * 0.15; B('moss', x - 0.01, x + 0.01, y, y + s * (0.5 + r() * 0.6), z, z + s, false); }

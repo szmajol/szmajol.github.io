@@ -212,6 +212,15 @@ JÁTÉK VÁRÓ ÉS JÁTÉKOK (v14)
 - Player modell: a szem körüli bőrszínű rész megmarad, a többi a választott
   szín; a szem fekete, benne egy fehér pötty.
 
+ÚJ A v84-BEN
+------------
+- JAVÍTVA: lefagyott a játék, ha a kalapáccsal a FERDE TETŐ után a FEJLESZTÉS-re váltottál, és
+  egy épített darabra néztél. A tető már nem foglalja el a padló helyét.
+- Templom: a padok kikerültek; egyetlen barkácsasztal van, rajta a kemence (mindent ott gyártasz,
+  az ércet is ott olvasztod).
+- A lerakható barkácsasztal ugyanaz a megszokott asztal (kézben is úgy néz ki, kicsiben).
+- Újabb survival nullázás minden kódban: mindenki újra megkapja a kezdő csomagot. A labor és a pénz marad.
+- A szigeti térképen nincsenek feliratok (bánya: sötét pötty, gyár: piros keret, templom: kereszt).
 ÚJ A v83-BAN
 ------------
 - GYORSABB: sérüléskor nem esik le a kép (a vércseppek és húsdarabok eddig a sziget összes

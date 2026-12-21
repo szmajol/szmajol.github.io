@@ -4,19 +4,19 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=83';
-import * as TX from './textures.js?v=83';
-import { buildLabMap } from './labmap.js?v=83';
-import { FLASH, patchFlash, patchFlashTree, fixCoplanar } from './mapkit.js?v=83';
-import { buildSchoolMap } from './schoolmap.js?v=83';
-import { buildIsland, ISL_TEX } from './island.js?v=83';
-import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=83';
-import * as E8 from './items.js?v=83';
-import { makeSounds, pickTone } from './sounds.js?v=83';
+import { loadAvatarModel, createAvatar, avatarReady, modelInfo, PART_BIT } from './avatar.js?v=84';
+import * as TX from './textures.js?v=84';
+import { buildLabMap } from './labmap.js?v=84';
+import { FLASH, patchFlash, patchFlashTree, fixCoplanar } from './mapkit.js?v=84';
+import { buildSchoolMap } from './schoolmap.js?v=84';
+import { buildIsland, ISL_TEX } from './island.js?v=84';
+import { HATS, HAT_BY_KEY, HAT_R, makeHat, hatThumbs } from './hats.js?v=84';
+import * as E8 from './items.js?v=84';
+import { makeSounds, pickTone } from './sounds.js?v=84';
 
 // ---------------- beállítások ----------------
-const GAME_VERSION = 'v83 – VR + PC';
-const BUILD = 83;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
+const GAME_VERSION = 'v84 – VR + PC';
+const BUILD = 84;   // (v53) a hálózaton is elküldjük: ha valakinél újabb verzió fut, a régi verzió szól / újratölt
 const BLEED_TIME = 10;           // letépett kar után ennyi mp múlva elvérzik
 const FORMS = ['player', 'monster1', 'monster2', 'monster3'];   // 0 = majom, 1 = karmos szörny, 2 = lövős szörny, 3 = ütős szörny
 // sebzés (az életerő része): [alap majom célpont, szörny célpont]
@@ -8384,7 +8384,7 @@ const HB_COST = { fl: 6, wl: 6, wd: 5, dr: 5, st: 6, rf: 4, wb: 0 };
 const HB_T = [{ n: 'FA', hp: 8, need: [] }, { n: 'KŐ', hp: 16, need: [['stone', 10]] }, { n: 'TÉGLA', hp: 24, need: [['stone', 8], ['coal', 3]] }, { n: 'VAS', hp: 40, need: [['ironbar', 4]] }];
 const HG = 3, HWH = 2.75, HWT = 0.24, HDIR = [[0, 1], [1, 0], [0, -1], [-1, 0]];
 const hbWall = t => t === 'wl' || t === 'wd' || t === 'dr';
-const hbSlot = q => (hbWall(q.t) ? 'w' + q.s : q.t === 'st' ? 's' : q.t === 'wb' ? 'b' : 'f') + '_' + q.i + '_' + q.j + '_' + q.y;
+const hbSlot = q => (hbWall(q.t) ? 'w' + q.s : q.t === 'st' ? 's' : q.t === 'wb' ? 'b' : q.t === 'rf' ? 'r' : 'f') + '_' + q.i + '_' + q.j + '_' + q.y;      // (v84) a tetőnek saját helye (eddig a padlóét foglalta)
 let _hbM = null, _hbHM = null, _hbUM = null;
 function hbMats() {
   if (_hbM) return _hbM; const L = (t, c = 0xffffff) => new THREE.MeshLambertMaterial({ map: t, color: c });
@@ -8462,7 +8462,7 @@ function hbDel(id, quiet) {
   if (P.bench) { P.bench.gone = true; P.bench.g.position.y -= 2000; P.bench.p.y -= 2000; }
   HB.dead.add(id); HB.dirty = true; if (!quiet) { playSound('scrapBreak', V(P.cx, P.cy, P.cz), 1.6); bdDust(V(P.cx, P.cy, P.cz), 26, [0x8a6a48, 0x8a8a88, 0x7a3a2a, 0x6a6e72][P.q.m]); }
 }
-const hbOK = q => !!q && typeof q.id === 'string' && q.id.length < 48 && ['fl', 'wl', 'wd', 'dr', 'st', 'rf', 'wb'].includes(q.t) && [q.i, q.j, q.y].every(Number.isInteger) && Math.abs(q.i) < 115 && Math.abs(q.j) < 115 && q.y > -800 && q.y < 9000 && (q.s === undefined || [0, 1, 2, 3].includes(q.s)) && q.id.startsWith(hbSlot(q) + '~');
+const hbOK = q => !!q && typeof q.id === 'string' && q.id.length < 48 && ['fl', 'wl', 'wd', 'dr', 'st', 'rf', 'wb'].includes(q.t) && [q.i, q.j, q.y].every(Number.isInteger) && Math.abs(q.i) < 115 && Math.abs(q.j) < 115 && q.y > -800 && q.y < 9000 && (q.s === undefined || [0, 1, 2, 3].includes(q.s)) && (q.id.startsWith(hbSlot(q) + '~') || (q.t === 'rf' && q.id.startsWith('f' + hbSlot(q).slice(1) + '~')));
 const hbBench = id => { const P = HB.list.get(id); return P && P.bench && !P.bench.gone ? P.bench : null; };
 // ---- hova kerülne: a célkereszt / a kalapács irányában az első felület ----
 function hbRay(o, d, L) {
@@ -8525,7 +8525,7 @@ function hbValid(c) {
   if (q.t !== 'wb' && ECO && ECO.resCount('wood') < HB_COST[q.t]) return 'KELL HOZZÁ ' + HB_COST[q.t] + ' FA (NÁLAD: ' + ECO.resCount('wood') + ')';
   return '';
 }
-function hbNeedTxt(L) { return L.map(([k, n]) => n + ' ' + IT[k].n).join(' + '); }
+function hbNeedTxt(L) { return L.map(([k, n]) => n + ' ' + E8.IT[k].n).join(' + '); }      // (v84) eddig hibára futott (lefagyott a játék), ha a FEJLESZTÉS-sel egy darabra néztél
 // ---- minden képkockában ----
 const hbHeld = () => !!(isl && hands.some(h => h.item && h.item.real && h.item.k === 'hammer') && inIsl(getHead(_hbE)));
 function hbCycle(dir) { if (!hbHeld()) return false; HB.sel = (HB.sel + HB_P.length + dir) % HB_P.length; HB.key = '#'; beep(640 + HB.sel * 40, 0.05, 0.05, 'square'); showPts('KALAPÁCS: ' + HB_NAME[HB_P[HB.sel]] + (HB_P[HB.sel] === 'up' ? '' : '  (' + HB_COST[HB_P[HB.sel]] + ' FA)') + (desk.on ? '   [R / GÖRGŐ = KÖVETKEZŐ]' : '   [A GOMB = KÖVETKEZŐ]')); return true; }
@@ -11896,8 +11896,8 @@ ECO = (() => {
   //  a labor tábla minden kódban ugyanaz. A pénz közös.
   const SV = { on: false, key: '', lab: null };
   // (v83) egyszeri nullázás: MINDEN kódban újrakezdődik a survival (a sziget tárgyai, táblája), és mindenki újra megkapja a kezdő csomagot; a labor és a pénz marad
-  const svKey = () => 'lab_sv2_' + (net.room || 'OFFLINE');
-  try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('lab_sv_')) localStorage.removeItem(k); } } catch (e) {}
+  const svKey = () => 'lab_sv3_' + (net.room || 'OFFLINE');      // (v84) újabb nullázás (csak a survival)
+  try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && (k.startsWith('lab_sv_') || k.startsWith('lab_sv2_'))) localStorage.removeItem(k); } } catch (e) {}
   const wr8 = r => r ? r.ct ? [r.k, r.at, r.am, r.n, r.ct.map(wr8)] : [r.k, r.at, r.am, r.n] : 0;
   function save() {
     if (!loaded) return; dirty = false; saveT = 3;
@@ -12132,7 +12132,7 @@ ECO = (() => {
   //  BARKÁCSASZTAL
   // ============================================================
   const benches = [];
-  const RLAB = E8.RECIPES.filter(r => !r.i && !r.f), RISL = E8.RECIPES.filter(r => !r.f), RFUR = E8.RECIPES.filter(r => r.f), RL = b => b.kind === 'furn' ? RFUR : b.isl ? RISL : RLAB, pages = b => RL(b).length + (b.kind === 'furn' ? 1 : 2);      // (v79) sziget: saját receptek, kemence
+  const RLAB = E8.RECIPES.filter(r => !r.i && !r.f), RISL = E8.RECIPES.filter(r => !r.f), RFUR = E8.RECIPES.filter(r => r.f), RALL = RISL.concat(RFUR), RL = b => b.kind === 'furn' ? RFUR : b.kind === 'islf' ? RALL : b.isl ? RISL : RLAB, pages = b => RL(b).length + (b.kind === 'furn' ? 1 : 2);      // (v79) sziget: saját receptek, kemence
   const bL = [20, 530, 90, 90], bR = [790, 530, 90, 90], bT = [124, 530, 200, 90], bB = [334, 530, 200, 90], bM = [544, 530, 236, 90];
   const have = (b, k) => b.inv.reduce((a, r) => a + (r.k === k ? r.n : 0), 0), full = (b, R) => R.need.every(([k, n]) => have(b, k) >= n);
   const times = (b, R) => R.batch ? Math.min(R.batch, ...R.need.map(([k, n]) => Math.floor(have(b, k) / n))) : 1;      // (v73) hány adag készül egyszerre
@@ -12212,7 +12212,7 @@ ECO = (() => {
     F.bx(1.5, 1.06, 0.06, 0, 1.32, 0.05, mDark); F.bx(1.56, 0.06, 0.1, 0, 1.87, 0.06, M.hazard); F.bx(1.56, 0.06, 0.1, 0, 0.78, 0.06, M.hazard); for (const s of [-1, 1]) F.bx(0.06, 0.24, 0.06, s * 0.6, 0.66, 0.05, mSteel);
     // satu, kalapács, kulcs a szélén
     F.bx(0.14, 0.1, 0.12, 0.74, 0.61, 0.66, mBody); F.bx(0.16, 0.07, 0.035, 0.74, 0.69, 0.7, mSteel); F.bx(0.16, 0.07, 0.035, 0.74, 0.69, 0.62, mSteel); F.add(new THREE.CylinderGeometry(0.008, 0.008, 0.2, 8), mSteel, 0.74, 0.64, 0.75, 0, 0, Math.PI / 2); F.add(new THREE.CylinderGeometry(0.012, 0.014, 0.26, 8), mWood, -0.76, 0.572, 0.5, Math.PI / 2); F.bx(0.11, 0.04, 0.04, -0.76, 0.58, 0.37, mSteel);
-    if (kind === 'furn') {      // (v79) KEMENCE: kő test, kémény, izzó nyílás az asztal bal oldalán
+    if (kind === 'furn' || kind === 'islf') {      // (v79) KEMENCE: kő test, kémény, izzó nyílás az asztal bal oldalán (v84: a templomban az egyetlen barkácsasztal mellett)
       const mSt = lam(0x6e6a62), mFi = new THREE.MeshBasicMaterial({ color: 0xff7a20 }); F.bx(0.95, 1.25, 0.9, -1.5, 0.625, 0.45, mSt, true); F.bx(0.42, 1.5, 0.42, -1.5, 2.0, 0.3, mSt, true); F.bx(0.52, 0.34, 0.02, -1.5, 0.42, 0.905, mFi); F.bx(1.0, 0.08, 0.95, -1.5, 1.27, 0.45, lam(0x4a4640));
       label(F, signTex('IDE TEDD: ÉRC + FA', 'A FA ELÉG, SZÉN MARAD', '#ffb43d', '#1a1408', 4), 0.9, 0.22, -1.5, 1.05, 0.91);
     }
@@ -12789,16 +12789,17 @@ ECO = (() => {
       for (let y = 0; y < Z; y++) for (let x = 0; x < Z; x++) { const h = isl.H(O.x - H + (x + 0.5) / Z * H * 2, O.z - H + (y + 0.5) / Z * H * 2) - O.y, o = (y * Z + x) * 4, c3 = h < 0 ? [40 + h * 2, 95 + h * 3, 115 + h * 3] : h < 1 ? [205, 190, 140] : h > 26 ? [222, 226, 230] : h > 16 ? [130, 128, 120] : [70 + h * 4, 120 + h * 3, 60]; im.data[o] = c3[0]; im.data[o + 1] = c3[1]; im.data[o + 2] = c3[2]; im.data[o + 3] = 255; }
       g.putImageData(im, 0, 0); const P = v => [(v.x - O.x + H) / (H * 2) * Z, (v.z - O.z + H) / (H * 2) * Z]; g.textAlign = 'center';
       g.strokeStyle = '#6a4a2a'; g.lineWidth = 3; for (const b of isl.bridges) { g.beginPath(); g.moveTo(...P(b.p1)); g.lineTo(...P(b.p2)); g.stroke(); }
-      g.font = 'bold 14px Arial'; for (const m of isl.mines) { const [x, y] = P(m.q); g.fillStyle = '#1a1a1a'; g.fillText('BÁNYA', x, y + 5); }
-      for (const S of isl.structs || []) if (S.k === 'fence') { const [x, y] = P({ x: O.x + S.x, z: O.z + S.z }); g.fillStyle = '#7a1a14'; g.fillText('GYÁR (VESZÉLYES)', x, y + 5); }
-      isl.safes.forEach((s, j) => { const [x, y] = P(s.spawn); g.fillStyle = j === i ? '#ff3030' : '#ffffff'; g.fillRect(x - 3, y - 9, 6, 18); g.fillRect(x - 7, y - 5, 14, 5); g.font = 'bold 14px Arial'; g.fillText((j + 1) + (j === i ? ' ITT VAGY' : ''), x, y - 12); });
+      // (v84) feliratok nélkül: a bánya sötét pötty, a gyár piros keret, a templom kereszt (ahol vagy: piros)
+      for (const m of isl.mines) { const [x, y] = P(m.q); g.fillStyle = '#1a1a1a'; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
+      for (const S of isl.structs || []) if (S.k === 'fence') { const a = P({ x: O.x + S.x - S.w / 2, z: O.z + S.z - S.d / 2 }), b = P({ x: O.x + S.x + S.w / 2, z: O.z + S.z + S.d / 2 }); g.strokeStyle = '#a02018'; g.lineWidth = 2; g.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); }
+      isl.safes.forEach((s, j) => { const [x, y] = P(s.spawn); g.fillStyle = j === i ? '#ff3030' : '#ffffff'; g.fillRect(x - 3, y - 9, 6, 18); g.fillRect(x - 7, y - 5, 14, 5); });
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
     }
     function buildIslThings() {
       if (!isl) return; const col = b => isl.colAdd(b);
       for (const s of isl.lootSpots || []) { const c = buildLoot(s.o, s.n, col); c.isl = true; c.rich = !!s.g; }      // (v82) a gyárban jobb zsákmány      // (v81) ládák az NPC épületekben
       isl.safes.forEach((s, i) => {
-        buildStation(s.station.o, s.station.n, gIsl, col, 2.75); buildBench(s.bench.o, s.bench.n, col, true, 'isl'); buildBench(s.furnace.o, s.furnace.n, col, true, 'furn'); if (s.codes) addStationIsl(s.codes.o, s.codes.n, col);      // (v83) ugyanaz a gép, mint a laborban (kód váltás)
+        buildStation(s.station.o, s.station.n, gIsl, col, 2.75); buildBench(s.bench.o, s.bench.n, col, true, 'islf');      // (v84) egy barkácsasztal (a kemence rajta, az ércet is ott olvasztod) if (s.codes) addStationIsl(s.codes.o, s.codes.n, col);      // (v83) ugyanaz a gép, mint a laborban (kód váltás)
         const F = frame(s.map.o, s.map.n, gIsl, col); F.bx(1.66, 1.66, 0.05, 0, 2.0, 0.03, mDark); F.add(new THREE.PlaneGeometry(1.56, 1.56), new THREE.MeshBasicMaterial({ map: islMapTex(i) }), 0, 2.0, 0.06); label(F, signTex('TÉRKÉP', 'TEMPLOMOK, BÁNYÁK, HIDAK', '#3dff7a', '#141a16', 4), 1.3, 0.32, 0, 3.05, 0.06);
       });
     }
